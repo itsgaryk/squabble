@@ -96,7 +96,7 @@ void CParticles3D::BuildVertices(const CCamera& camera, const CTexture* texture)
 }
 
 Vec3 CParticles3D::RetSortPosition() const {
-    if (mParticles.empty()) return IRenderObject3D::RetSortPosition();
+    if (mParticles.empty()) return CRenderObject3D::RetSortPosition();
     Vec3 sum;
     for (const SParticle& p : mParticles) sum = sum + p.position;
     return mWorld.TransformPoint(sum * (1.0f / float(mParticles.size())));

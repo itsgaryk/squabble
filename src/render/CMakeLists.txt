@@ -23,7 +23,7 @@ add_library(squabble_render STATIC
   gles3/GLES3Device.cpp
   gles3/Shaders.cpp)
 target_include_directories(squabble_render PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(squabble_render PUBLIC squabble_platform)
+target_link_libraries(squabble_render PUBLIC squabble_engine squabble_platform)
 
 if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
   add_executable(squabble_render_tests tests/RenderTests.cpp)

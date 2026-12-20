@@ -15,7 +15,7 @@ namespace XBJam {
 
 class CTexture;
 
-class CSprite : public IRenderObject {
+class CSprite : public CRenderObject {
 public:
     enum EType { Type_Normal = 1, Type_Stencil = 2 };
 

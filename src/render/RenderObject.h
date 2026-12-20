@@ -1,6 +1,12 @@
 #pragma once
-// 2D scene graph: XBJam::IRenderObject and XBJam::CRenderTree
-// (..\Source\Render\IRenderObject.cpp, CRenderTree.cpp).
+// 2D scene graph: XBJam::CRenderObject and XBJam::CRenderTree.
+//
+// In the original every render object is a pimpl pair: the game and the
+// engine core hold a small XBJam::IRenderObject / IRenderTree interface
+// (0x82200380 SetPosition, 0x82200420 SetScale, 0x82200778 AddRenderObject,
+// 0x822007c0 RemoveRenderObject) whose first virtual returns the real object.
+// Here the real objects derive from the interfaces the engine core declares in
+// engine/RenderObject.h, so CEntity drives them directly.
 //
 // Original layout of the shared node base (constructor 0x82219800, 0x15c+ bytes):
 //   +0x04 u8  visible            +0x08 s32 depth (sort key)
@@ -24,6 +30,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "engine/RenderObject.h"
 #include "render/RenderMath.h"
 
 namespace XBJam {
@@ -31,12 +38,12 @@ namespace XBJam {
 class CRenderTree;
 class CRenderContext;
 
-class IRenderObject {
+class CRenderObject : public IRenderObject {
 public:
-    IRenderObject();
-    virtual ~IRenderObject();
-    IRenderObject(const IRenderObject&) = delete;
-    IRenderObject& operator=(const IRenderObject&) = delete;
+    CRenderObject();
+    ~CRenderObject() override;
+    CRenderObject(const CRenderObject&) = delete;
+    CRenderObject& operator=(const CRenderObject&) = delete;
 
     // Draws the object (and children, for trees). Only called when visible.
     virtual void Render(CRenderContext& ctx) = 0;
@@ -48,7 +55,10 @@ public:
     void SetDepth(int depth);
     int RetDepth() const { return miDepth; }
 
-    void SetPosition(Vec2 p);
+    // Screen pixels, y down (0x82200380 IRenderObject::SetPosition). Takes the
+    // engine core's CVector2; Vec2 converts to it.
+    void SetPosition(const CVector2& p) override;
+    void SetScale(float x, float y) override { SetScale(Vec2{x, y}); } // 0x82200420
     Vec2 RetPosition() const { return mvPosition; }
     void SetScale(Vec2 s);
     Vec2 RetScale() const { return mvScale; }
@@ -89,15 +99,18 @@ protected:
     bool mbTransformDirty = true;
 };
 
-class CRenderTree : public IRenderObject {
+class CRenderTree : public CRenderObject, public IRenderTree {
 public:
     CRenderTree() = default;
     ~CRenderTree() override;
 
     // 0x82207da0. Asserts (logs) if the object was already added.
-    bool AddRenderObject(IRenderObject* object);
+    bool AddRenderObject(CRenderObject* object);
     // 0x82207900
-    bool RemoveRenderObject(IRenderObject* object);
+    bool RemoveRenderObject(CRenderObject* object);
+    // IRenderTree (engine core). Objects that are not CRenderObjects are ignored.
+    void AddRenderObject(IRenderObject* object) override;
+    void RemoveRenderObject(IRenderObject* object) override;
     // 0x82207a20
     void RemoveAllRenderObjects();
 
@@ -106,15 +119,15 @@ public:
 
     // 0x82208050
     void SortRenderObjects();
-    const std::vector<IRenderObject*>& RetRenderObjects() const { return mpcRenderObjectsList; }
+    const std::vector<CRenderObject*>& RetRenderObjects() const { return mpcRenderObjectsList; }
     size_t RetNumRenderObjects() const { return mpcRenderObjectsList.size(); }
 
 private:
-    friend class IRenderObject;
+    friend class CRenderObject;
     void ChildDepthChanged() { mbNeedsSort = true; }
     void MarkChildrenDirty();
 
-    std::vector<IRenderObject*> mpcRenderObjectsList;
+    std::vector<CRenderObject*> mpcRenderObjectsList;
     bool mbNeedsSort = false;
 };
 

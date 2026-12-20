@@ -1,9 +1,11 @@
 #pragma once
-// 3D scene: XBJam::IRenderObject3D and XBJam::CRenderTree3D
-// (..\Source\Render\3D\IRenderObject3D.cpp, CRenderTree3D.cpp).
+// 3D scene: XBJam::CRenderObject3D and XBJam::CRenderTree3D. The real objects
+// derive from the engine core's XBJam::IRenderObject3D / IRenderTree3D
+// interfaces (engine/RenderObject.h; see render/RenderObject.h).
 //
-// CRenderTree3D::AddRenderObject (0x8220a8c0) puts each object in one of two
-// lists: +0x120 opaque objects and +0x130 transparent objects. Before drawing,
+// CRenderTree3D::AddRenderObject(object, bTransparent) (0x8220a8c0) puts each
+// object in one of two lists: +0x120 opaque objects and +0x130 transparent
+// objects (when the bool argument is set). Before drawing,
 // 0x8220aa08 sorts them:
 //   opaque:      ascending view depth (front to back)            pred 0x82209c00
 //   transparent: ascending layer, then descending view depth     pred 0x82209b70
@@ -15,6 +17,7 @@
 // factor per pixel, and the main colour pass.
 #include <vector>
 
+#include "engine/RenderObject.h"
 #include "render/RenderDevice.h"
 
 namespace XBJam {
@@ -66,12 +69,12 @@ private:
 
 class CRenderTree3D;
 
-class IRenderObject3D {
+class CRenderObject3D : public IRenderObject3D {
 public:
-    IRenderObject3D() = default;
-    virtual ~IRenderObject3D();
-    IRenderObject3D(const IRenderObject3D&) = delete;
-    IRenderObject3D& operator=(const IRenderObject3D&) = delete;
+    CRenderObject3D() = default;
+    ~CRenderObject3D() override;
+    CRenderObject3D(const CRenderObject3D&) = delete;
+    CRenderObject3D& operator=(const CRenderObject3D&) = delete;
 
     virtual void Render(CRenderContext3D& ctx) = 0;
     // World-space point used for depth sorting.
@@ -80,6 +83,12 @@ public:
     virtual bool RetDrawsInPass(ERenderPass3D pass) const { return pass != ERenderPass3D::ShadowMap || mbCastsShadow; }
 
     void SetWorldMatrix(const Mat4& m) { mWorld = m; }
+    // IRenderObject3D (engine core): moves the object, keeping rotation and scale.
+    void SetPosition(const CVector3& p) override {
+        mWorld.m[3][0] = p.x;
+        mWorld.m[3][1] = p.y;
+        mWorld.m[3][2] = p.z;
+    }
     const Mat4& RetWorldMatrix() const { return mWorld; }
     void SetVisible(bool v) { mbVisible = v; }
     bool RetVisible() const { return mbVisible; }
@@ -105,15 +114,18 @@ protected:
     CRenderTree3D* mpcTree = nullptr;
 };
 
-class CRenderTree3D {
+class CRenderTree3D : public IRenderTree3D {
 public:
     CRenderTree3D() = default;
-    ~CRenderTree3D();
+    ~CRenderTree3D() override;
 
     // 0x8220a8c0. Logs "You've already added this object" on duplicates.
-    bool AddRenderObject(IRenderObject3D* object);
+    bool AddRenderObject(CRenderObject3D* object);
     // 0x8220a5c0
-    bool RemoveRenderObject(IRenderObject3D* object);
+    bool RemoveRenderObject(CRenderObject3D* object);
+    // IRenderTree3D (engine core): the flag picks the transparent list.
+    void AddRenderObject(IRenderObject3D* object, bool bTransparent) override;
+    void RemoveRenderObject(IRenderObject3D* object) override;
     void RemoveAllRenderObjects();
 
     void SetCamera(CCamera* camera) { mpcCamera = camera; }
@@ -126,12 +138,12 @@ public:
     // Draws one pass: opaque list then transparent list.
     void Render(CRenderContext3D& ctx);
 
-    const std::vector<IRenderObject3D*>& RetOpaqueObjects() const { return mpcOpaque; }
-    const std::vector<IRenderObject3D*>& RetTransparentObjects() const { return mpcTransparent; }
+    const std::vector<CRenderObject3D*>& RetOpaqueObjects() const { return mpcOpaque; }
+    const std::vector<CRenderObject3D*>& RetTransparentObjects() const { return mpcTransparent; }
 
 private:
-    std::vector<IRenderObject3D*> mpcOpaque;      // +0x120
-    std::vector<IRenderObject3D*> mpcTransparent; // +0x130
+    std::vector<CRenderObject3D*> mpcOpaque;      // +0x120
+    std::vector<CRenderObject3D*> mpcTransparent; // +0x130
     CCamera* mpcCamera = nullptr;
     bool mbVisible = true;
 };

@@ -68,8 +68,7 @@ int main(int, char**) {
             platform::PumpEvents();
             platform::DrawableSize(&w, &h);
             if (w <= 0 || h <= 0) { w = 1280; h = 720; }
-            rm.Update(1.0f / 60);
-            rm.Render(w, h);
+            rm.Update(1.0f / 60); // IRenderManager::Update: draw, callback, present
         }
         // The sprite covers the centre of the screen; the post chain must have
         // carried it through to the back buffer. (Read after the swap: the

@@ -25,13 +25,13 @@ void CRenderContext3D::FillConstants(const Mat4& world, ShaderConstants* c) cons
     c->time = s.time;
 }
 
-IRenderObject3D::~IRenderObject3D() {
+CRenderObject3D::~CRenderObject3D() {
     if (mpcTree) mpcTree->RemoveRenderObject(this);
 }
 
 CRenderTree3D::~CRenderTree3D() { RemoveAllRenderObjects(); }
 
-bool CRenderTree3D::AddRenderObject(IRenderObject3D* o) {
+bool CRenderTree3D::AddRenderObject(CRenderObject3D* o) {
     if (!o) return false;
     if (o->mpcTree == this) {
         SDL_Log("CRenderTree3D::AddRenderObject: You've already added this object");
@@ -43,7 +43,7 @@ bool CRenderTree3D::AddRenderObject(IRenderObject3D* o) {
     return true;
 }
 
-bool CRenderTree3D::RemoveRenderObject(IRenderObject3D* o) {
+bool CRenderTree3D::RemoveRenderObject(CRenderObject3D* o) {
     for (auto* list : {&mpcOpaque, &mpcTransparent}) {
         auto it = std::find(list->begin(), list->end(), o);
         if (it != list->end()) {
@@ -56,9 +56,21 @@ bool CRenderTree3D::RemoveRenderObject(IRenderObject3D* o) {
     return false;
 }
 
+// 0x8220a8c0 CRenderTree3D::AddRenderObject (interface form, as the engine core calls it)
+void CRenderTree3D::AddRenderObject(IRenderObject3D* object, bool bTransparent) {
+    auto* o = dynamic_cast<CRenderObject3D*>(object);
+    if (!o) return;
+    o->SetTransparent(bTransparent);
+    AddRenderObject(o);
+}
+
+void CRenderTree3D::RemoveRenderObject(IRenderObject3D* object) {
+    if (auto* o = dynamic_cast<CRenderObject3D*>(object)) RemoveRenderObject(o);
+}
+
 void CRenderTree3D::RemoveAllRenderObjects() {
     for (auto* list : {&mpcOpaque, &mpcTransparent}) {
-        for (IRenderObject3D* o : *list) o->mpcTree = nullptr;
+        for (CRenderObject3D* o : *list) o->mpcTree = nullptr;
         list->clear();
     }
 }
@@ -72,10 +84,10 @@ void CRenderTree3D::Sort(const CCamera& camera) {
         if (!(*it)->mbTransparent) { mpcOpaque.push_back(*it); it = mpcTransparent.erase(it); } else ++it;
     }
     for (auto* list : {&mpcOpaque, &mpcTransparent})
-        for (IRenderObject3D* o : *list) o->mfViewDepth = camera.RetViewDepth(o->RetSortPosition());
+        for (CRenderObject3D* o : *list) o->mfViewDepth = camera.RetViewDepth(o->RetSortPosition());
     std::stable_sort(mpcOpaque.begin(), mpcOpaque.end(),
-                     [](const IRenderObject3D* a, const IRenderObject3D* b) { return a->mfViewDepth < b->mfViewDepth; });
-    std::stable_sort(mpcTransparent.begin(), mpcTransparent.end(), [](const IRenderObject3D* a, const IRenderObject3D* b) {
+                     [](const CRenderObject3D* a, const CRenderObject3D* b) { return a->mfViewDepth < b->mfViewDepth; });
+    std::stable_sort(mpcTransparent.begin(), mpcTransparent.end(), [](const CRenderObject3D* a, const CRenderObject3D* b) {
         if (a->miLayer != b->miLayer) return a->miLayer < b->miLayer;
         return a->mfViewDepth > b->mfViewDepth;
     });
@@ -84,7 +96,7 @@ void CRenderTree3D::Sort(const CCamera& camera) {
 void CRenderTree3D::Render(CRenderContext3D& ctx) {
     if (!mbVisible) return;
     for (auto* list : {&mpcOpaque, &mpcTransparent})
-        for (IRenderObject3D* o : *list)
+        for (CRenderObject3D* o : *list)
             if (o->mbVisible && o->RetDrawsInPass(ctx.mePass)) o->Render(ctx);
 }
 

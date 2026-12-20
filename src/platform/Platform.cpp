@@ -17,6 +17,12 @@ bool Init(const Config& config) {
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (config.openGL) flags |= SDL_WINDOW_OPENGL;
     g_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
+    if (!g_window && config.openGL) {
+        // Video drivers without GL (e.g. "dummy" for headless runs): carry on
+        // without it; CreateGLContext then fails and rendering is skipped.
+        SDL_Log("SDL_CreateWindow with OpenGL failed (%s); retrying without OpenGL", SDL_GetError());
+        g_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags & ~SDL_WINDOW_OPENGL);
+    }
     if (!g_window) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;

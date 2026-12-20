@@ -111,7 +111,7 @@ void TestMath() {
     CHECK(PackColour({1, 0, 0, 1}) == 0xFF0000FFu);
 }
 
-struct Probe : IRenderObject {
+struct Probe : CRenderObject {
     std::vector<int>* log;
     int id;
     Probe(std::vector<int>* l, int i) : log(l), id(i) {}
@@ -335,7 +335,7 @@ void TestCamera() {
     CHECK_NEAR(cam.RetPosition().y, 10);
 }
 
-struct Probe3D : IRenderObject3D {
+struct Probe3D : CRenderObject3D {
     std::vector<int>* log;
     int id;
     Probe3D(std::vector<int>* l, int i, Vec3 p) : log(l), id(i) { SetWorldMatrix(Mat4::Translation(p)); }
@@ -354,7 +354,7 @@ void TestRenderTree3D() {
     for (auto* t : {&t1, &t2, &t3}) t->SetTransparent(true);
     t3.SetLayer(-1); // lower layer first regardless of depth
     CRenderTree3D tree;
-    for (IRenderObject3D* o : std::initializer_list<IRenderObject3D*>{&t1, &o1, &t2, &o2, &t3, &o3}) CHECK(tree.AddRenderObject(o));
+    for (CRenderObject3D* o : std::initializer_list<CRenderObject3D*>{&t1, &o1, &t2, &o2, &t3, &o3}) CHECK(tree.AddRenderObject(o));
     CHECK(!tree.AddRenderObject(&o1));
     tree.Sort(cam);
     SScene3D scene;
@@ -485,8 +485,12 @@ void TestRenderManagerFrame() {
     CModelData* md = rm.ModelDataManager().AddModelData(std::move(data));
     rm.CreateModel3D(world, md);
     rm.CreateBillboard3D(world, t, 2)->SetPosition({0, 1, 0});
-    rm.Update(1.0f / 60);
-    rm.Render(1280, 720);
+    const int framesBefore = f.device.framesEnded;
+    bool callbackRan = false;
+    rm.SetRenderCallback([&] { callbackRan = true; });
+    rm.Update(1.0f / 60); // IRenderManager::Update: whole frame at 1280x720 (no window)
+    CHECK(f.device.framesEnded == framesBefore + 1);
+    CHECK(callbackRan);
     std::vector<ETechnique> seq;
     for (auto& d : f.device.draws) seq.push_back(d.call.technique);
     auto indexOf = [&](ETechnique tq) {
@@ -516,6 +520,35 @@ void TestRenderManagerFrame() {
 
 } // namespace
 
+// The engine core drives render objects through the engine/RenderObject.h
+// interfaces (CEntity, CEntity3D).
+void TestEngineInterfaces() {
+    std::vector<int> log;
+    CRenderTree tree;
+    Probe a(&log, 1);
+    IRenderTree& itree = tree;
+    IRenderObject& iobj = a;
+    itree.AddRenderObject(&iobj);
+    CHECK(tree.RetNumRenderObjects() == 1);
+    iobj.SetPosition(CVector2{100, 50});
+    iobj.SetScale(2, 3);
+    CHECK_NEAR(a.RetPosition().x, 100);
+    CHECK_NEAR(a.RetScale().y, 3);
+    itree.RemoveRenderObject(&iobj);
+    CHECK(tree.RetNumRenderObjects() == 0);
+
+    CRenderTree3D tree3d;
+    std::vector<int> log3;
+    Probe3D b(&log3, 1, {0, 0, 0});
+    IRenderTree3D& itree3d = tree3d;
+    itree3d.AddRenderObject(&b, true);
+    CHECK(tree3d.RetTransparentObjects().size() == 1 && tree3d.RetOpaqueObjects().empty());
+    static_cast<IRenderObject3D&>(b).SetPosition(CVector3{1, 2, 3});
+    CHECK_NEAR(b.RetSortPosition().z, 3);
+    itree3d.RemoveRenderObject(&b);
+    CHECK(tree3d.RetTransparentObjects().empty());
+}
+
 int main() {
     TestViewport();
     TestMath();
@@ -530,6 +563,7 @@ int main() {
     TestJson();
     TestGltf();
     TestRenderManagerFrame();
+    TestEngineInterfaces();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

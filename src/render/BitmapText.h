@@ -47,7 +47,7 @@ private:
     bool mbMultiPage = false;
 };
 
-class CBitmapText : public IRenderObject {
+class CBitmapText : public CRenderObject {
 public:
     explicit CBitmapText(CBitmapFont* font) : mpcFont(font) {}
 

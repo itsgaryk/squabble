@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "engine/RenderObject.h" // CVector2 / CVector3 (engine core vector types)
+
 namespace XBJam {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -22,6 +24,8 @@ struct Vec2 {
     constexpr Vec2 operator-(Vec2 o) const { return {x - o.x, y - o.y}; }
     constexpr Vec2 operator*(float s) const { return {x * s, y * s}; }
     constexpr bool operator==(const Vec2&) const = default;
+    // The engine core's vector type (CRenderObject::SetPosition takes one).
+    constexpr operator CVector2() const { return {x, y}; }
 };
 
 struct Vec3 {

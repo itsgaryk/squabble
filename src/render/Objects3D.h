@@ -17,7 +17,7 @@ namespace XBJam {
 class CTexture;
 
 // Base for objects that rebuild a dynamic vertex buffer each frame.
-class CDynamicObject3D : public IRenderObject3D {
+class CDynamicObject3D : public CRenderObject3D {
 public:
     CDynamicObject3D() { SetTransparent(true); SetCastsShadow(false); }
     ~CDynamicObject3D() override;

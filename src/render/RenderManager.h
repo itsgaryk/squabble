@@ -20,14 +20,21 @@
 //   light direction (0,-1,0); shadow camera height 100, ortho 40x40, far plane 2000;
 //   0x8284f8f8 = 20.0 and 0x8284f904 = 0.3 (shadow bias / ambient, unconfirmed).
 //
-// Integration (core engine, DECOMP-21):
-//   auto device = XBJam::CreateGLES3Device();            // after platform::Init
-//   XBJam::CRenderManager rm(*device, assets, decoder);
-//   each frame: rm.Update(dt); rm.Render(drawableW, drawableH);  // presents
+// Integration with the engine core (DECOMP-21): CRenderManager is the real
+// IRenderManager (engine/Managers.h). Install it before ISystem::CreateSystem:
+//   XBJam::ISystem::Factories().render = XBJam::MakeRenderManagerFactory(assets, decoder);
+// ISystem::Update then calls IRenderManager::Update(dt) once per frame, which
+// runs UpdateCamera, UpdateRenderTrees, DrawRenderTrees, the front-end render
+// callback (drawn into the same frame, before post copy) and Present.
+// Without a GL context (headless) the factory returns nullptr and the engine
+// keeps its no-op manager.
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "engine/Managers.h"
+#include "engine/System.h"
 #include "render/AssetSource.h"
 #include "render/BitmapText.h"
 #include "render/Camera.h"
@@ -53,11 +60,14 @@ struct SRenderManagerConfig {
     Colour clearColour{0, 0, 0, 1};
 };
 
-class CRenderManager {
+class CRenderManager : public IRenderManager {
 public:
     CRenderManager(IRenderDevice& device, IAssetSource& assets, IImageDecoder& decoder,
                    const SRenderManagerConfig& config = {});
-    ~CRenderManager();
+    // Takes ownership of the device (used by MakeRenderManagerFactory).
+    CRenderManager(std::unique_ptr<IRenderDevice> device, IAssetSource& assets, IImageDecoder& decoder,
+                   const SRenderManagerConfig& config = {});
+    ~CRenderManager() override;
     CRenderManager(const CRenderManager&) = delete;
     CRenderManager& operator=(const CRenderManager&) = delete;
 
@@ -103,21 +113,31 @@ public:
     void SetPostTechnique(ETechnique t) { mePostTechnique = t; } // +0x240
 
     // ---- Frame ---------------------------------------------------------
-    // Advances cameras and particles.
-    void Update(float dt);
-    // Draws every tree and post-processes, then presents (device EndFrame).
+    // IRenderManager::Update(dt) (0x821fcdc0) runs a whole frame through the
+    // overrides below, sizing the back buffer from the platform window.
+    // Render draws and presents one frame at an explicit drawable size,
+    // without advancing time (tools and tests).
     void Render(int drawableWidth, int drawableHeight);
+    void DrawFrame(int drawableWidth, int drawableHeight);
+    void PresentFrame();
 
     CTextureManager& TextureManager() { return mTextures; }
     CModelDataManager& ModelDataManager() { return mModels; }
     IRenderDevice& Device() { return mDevice; }
     int RetLastFrame2DDrawCalls() const { return miLast2DDrawCalls; }
 
+protected:
+    void UpdateCamera(float dt) override;
+    void UpdateRenderTrees(float dt) override;
+    void DrawRenderTrees() override;
+    void Present() override;
+
 private:
     template <class T> bool DestroyFrom(std::vector<std::unique_ptr<T>>& list, T* obj, const char* what);
     void Render3D();
     void Render2D();
 
+    std::unique_ptr<IRenderDevice> mOwnedDevice;
     IRenderDevice& mDevice;
     SRenderManagerConfig mConfig;
     CTextureManager mTextures;
@@ -148,5 +168,11 @@ private:
 // Creates the OpenGL ES 3.0 / WebGL 2 device on the platform window
 // (platform::CreateGLContext). Returns nullptr if no context could be made.
 std::unique_ptr<IRenderDevice> CreateGLES3Device();
+
+// ISystem::Factories().render entry: creates the GL context and device on the
+// platform window and returns a CRenderManager, or nullptr when no context can
+// be made. assets and decoder must outlive the system.
+std::function<std::unique_ptr<IRenderManager>(const SSystemDesc&)> MakeRenderManagerFactory(
+    IAssetSource& assets, IImageDecoder& decoder, SRenderManagerConfig config = {});
 
 } // namespace XBJam

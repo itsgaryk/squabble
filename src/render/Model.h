@@ -84,7 +84,7 @@ private:
     std::vector<std::unique_ptr<CModelData>> mModels;
 };
 
-class CModel3D : public IRenderObject3D {
+class CModel3D : public CRenderObject3D {
 public:
     explicit CModel3D(CModelData* data) : mpcData(data) {}
     void SetModelData(CModelData* data) { mpcData = data; }

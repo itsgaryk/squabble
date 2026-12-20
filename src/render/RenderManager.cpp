@@ -4,6 +4,9 @@
 
 #include <algorithm>
 
+#include "platform/Platform.h"
+#include "render/Viewport.h"
+
 namespace XBJam {
 
 CRenderManager::CRenderManager(IRenderDevice& device, IAssetSource& assets, IImageDecoder& decoder,
@@ -14,6 +17,12 @@ CRenderManager::CRenderManager(IRenderDevice& device, IAssetSource& assets, IIma
     mPost.Init(mConfig.shadows ? mConfig.shadowMapSize : 0);
     mScene.lightDirection = {0, -1, 0};
     SDL_Log("CRenderManager: Initialised render manager successfully");
+}
+
+CRenderManager::CRenderManager(std::unique_ptr<IRenderDevice> device, IAssetSource& assets,
+                               IImageDecoder& decoder, const SRenderManagerConfig& config)
+    : CRenderManager(*device, assets, decoder, config) {
+    mOwnedDevice = std::move(device);
 }
 
 CRenderManager::~CRenderManager() {
@@ -167,12 +176,31 @@ CParticles3D* CRenderManager::CreateParticles3D(CRenderTree3D* tree, CTexture* t
 void CRenderManager::DestroyParticles3D(CParticles3D* p) { DestroyFrom(mParticles3D, p, "particles"); }
 
 // ---- Frame ----------------------------------------------------------------
-void CRenderManager::Update(float dt) {
-    mfTime += dt;
+// 0x821fcdc0 CRenderManager::Update, step 1: the camera.
+void CRenderManager::UpdateCamera(float dt) {
     for (auto& c : mCameras) c->Update(dt);
+}
+
+// Step 2: time and the simulated objects (particles) in the render trees.
+void CRenderManager::UpdateRenderTrees(float dt) {
+    mfTime += dt;
     for (auto& p : mParticles) p->Update(dt);
     for (auto& p : mParticles3D) p->Update(dt);
 }
+
+// Step 3: draw, sized to the window's drawable (1280x720 when there is none).
+void CRenderManager::DrawRenderTrees() {
+    int w = 0, h = 0;
+    platform::DrawableSize(&w, &h);
+    if (w <= 0 || h <= 0) {
+        w = kLogicalWidth;
+        h = kLogicalHeight;
+    }
+    DrawFrame(w, h);
+}
+
+// Step 5: 0x821fa7b0 present.
+void CRenderManager::Present() { PresentFrame(); }
 
 void CRenderManager::Render3D() {
     bool any = false;
@@ -243,12 +271,30 @@ void CRenderManager::Render2D() {
     miLast2DDrawCalls = mBatch.RetDrawCalls();
 }
 
-void CRenderManager::Render(int drawableWidth, int drawableHeight) {
+void CRenderManager::DrawFrame(int drawableWidth, int drawableHeight) {
     mDevice.BeginFrame(drawableWidth, drawableHeight);
     Render3D();
     Render2D();
+    // The final target stays bound so the front-end callback draws on top.
+}
+
+void CRenderManager::PresentFrame() {
     mPost.Present();
     mDevice.EndFrame();
+}
+
+void CRenderManager::Render(int drawableWidth, int drawableHeight) {
+    DrawFrame(drawableWidth, drawableHeight);
+    PresentFrame();
+}
+
+std::function<std::unique_ptr<IRenderManager>(const SSystemDesc&)> MakeRenderManagerFactory(
+    IAssetSource& assets, IImageDecoder& decoder, SRenderManagerConfig config) {
+    return [&assets, &decoder, config](const SSystemDesc&) -> std::unique_ptr<IRenderManager> {
+        std::unique_ptr<IRenderDevice> device = CreateGLES3Device();
+        if (!device) return nullptr;
+        return std::make_unique<CRenderManager>(std::move(device), assets, decoder, config);
+    };
 }
 
 } // namespace XBJam
