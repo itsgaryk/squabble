@@ -176,6 +176,9 @@ struct SState {
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
         quarrelHost->SetReturnAmbience([] { audio::CGameSounds::ReturnAmbience(); });
+        quarrelHost->SetDynamicTextKeySink([this](int token, std::string_view key) {
+            gameTextHost->SetDynamicText(token, gameTextHost->RetText(key));
+        });
         quarrelHost->SetDynamicTextSink([this](int token, std::string_view text) {
             gameTextHost->SetDynamicText(token, std::string(text));
         });

@@ -331,6 +331,23 @@ struct SQuarrelCeremonyState {
     std::string loserName;            // 0x827e49d4
     std::vector<std::string> names;   // players in the quarrel
     std::vector<std::string> words;   // their words
+    std::vector<std::string> anagramSolvers;  // 0x827e4964 names for SetAnagramSolverNames
+};
+
+// What the Quarrel.* ceremony calls ask the screen to show (the original sets flags at
+// 0x8284cd72..0x8284cd7a that CQuarrel / CGame poll once per frame). The app takes the
+// pending ones with CQuarrelHost::TakeFx and draws them (ui::CCeremonyHud).
+struct SQuarrelFx {
+    bool popLoserBubble = false;          // 0x821d5a08 -> 0x8284cd7a
+    bool popWinnerBubble = false;         // 0x821d5a20 -> 0x8284cd79
+    bool awardCashBonus = false;          // 0x821d5a68 -> 0x8284cd73
+    bool showSuddenDeathPlayers = false;  // 0x821d5ad8 -> 0x8284cd72
+    bool startDeaths = false;             // 0x821d6560
+    bool startGiantKillerCeremony = false;  // 0x821d5660
+    bool any() const {
+        return popLoserBubble || popWinnerBubble || awardCashBonus || showSuddenDeathPlayers || startDeaths ||
+               startGiantKillerCeremony;
+    }
 };
 
 // Quarrel (0x827e45e8).
@@ -369,6 +386,23 @@ public:
         if (mReturnAmbience) mReturnAmbience();
     }
     void SetReturnAmbience(std::function<void()> fn) { mReturnAmbience = std::move(fn); }
+
+    // Ceremony presentation (DECOMP-88): the Quarrel.* calls queue effects for the screen.
+    void StartDeaths() override { mFx.startDeaths = true; }                          // 0x821d6560
+    void PopLoserBubble() override { mFx.popLoserBubble = true; }                    // 0x821d5a08
+    void PopWinnerBubble() override { mFx.popWinnerBubble = true; }                  // 0x821d5a20
+    void AwardCashBonus() override { mFx.awardCashBonus = true; ++mCashBonuses; }    // 0x821d5a68
+    void ShowSuddenDeathPlayers() override { mFx.showSuddenDeathPlayers = true; }    // 0x821d5ad8
+    void StartGiantKillerCeremony() override { mFx.startGiantKillerCeremony = true; }  // 0x821d5660
+    void SetLinkingVerb() override;                                                  // 0x821d9960
+    void SetAnagramSolverNames() override;                                           // 0x821d7100
+    // Achievements are Xbox Live; squabble logs and drops the call (DECOMP-28).
+    void TriggerAchievement() override { LoggingQuarrelHost::TriggerAchievement(); }  // 0x8272a640
+    // Returns the pending effects and clears them.
+    SQuarrelFx TakeFx() { SQuarrelFx fx = mFx; mFx = SQuarrelFx{}; return fx; }
+    int RetCashBonuses() const { return mCashBonuses; }
+    void ResetCashBonuses() { mCashBonuses = 0; }
+    void SetDynamicTextKeySink(std::function<void(int, std::string_view)> sink) { mSetDynamicTextKey = std::move(sink); }
 
     // Result details (DECOMP-67/59).
     void SetDynamicTextSink(std::function<void(int, std::string_view)> sink) { mSetDynamicText = std::move(sink); }
@@ -410,6 +444,9 @@ private:
         if (mSetDynamicText) mSetDynamicText(1, name);
     }
     std::function<void(int, std::string_view)> mSetDynamicText;
+    std::function<void(int, std::string_view)> mSetDynamicTextKey;  // token <- text of a game text key
+    SQuarrelFx mFx;
+    int mCashBonuses = 0;
     SQuarrelCeremonyState mState;
     bool mbTutorial = false;
     std::function<void()> mReturnAmbience;

@@ -303,6 +303,25 @@ void CQuarrelHost::SetOpponentName(int player, int which) {
     mSetDynamicText(which, mState.names[player]);
 }
 
+// 0x821d9960: dynamic text 2 becomes "ARE" when the winner is a local player
+// (flag 0x8284cdb3: "you are"), else "IS".
+void CQuarrelHost::SetLinkingVerb() {
+    if (mSetDynamicTextKey)
+        mSetDynamicTextKey(2, mState.winnerLocal ? "Script_LinkingVerb_Are" : "Script_LinkingVerb_Is");
+}
+
+// 0x821d7100: the names of the players who solved the anagram, joined as
+// "A", "A and B" or "A, B and C" (dynamic text 1).
+void CQuarrelHost::SetAnagramSolverNames() {
+    const std::vector<std::string>& n = mState.anagramSolvers;
+    std::string text;
+    for (size_t i = 0; i < n.size(); ++i) {
+        if (i > 0) text += i + 1 == n.size() ? " and " : ", ";
+        text += n[i];
+    }
+    if (mSetDynamicText) mSetDynamicText(1, text);
+}
+
 std::string CQuarrelHost::RetOpponentWord(int player) {
     if (player < 0 || player >= static_cast<int>(mState.words.size())) return std::string();
     return mState.words[player];
