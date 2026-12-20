@@ -83,8 +83,20 @@ struct SHudCardRow {
     int cursor = -1;           // highlighted card
 };
 
+// Player avatar badge (stands in for the Xbox avatars): portrait ring with
+// the player's name; the team character portrait goes inside the ring later
+// (DECOMP-110).
+struct SHudAvatar {
+    int owner = -1;
+    std::string name;
+    float x = 0, y = 0;
+    float scale = 1.0f;
+    bool visible = false;
+};
+
 struct SHudModel {
     bool visible = false;
+    std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
     int cursor = -1;           // territory under the selector
@@ -140,6 +152,7 @@ private:
     void SetText(XBJam::CBitmapText* t, const std::string& s);
     void SyncMap(float dt);
     void SyncQuarrel();
+    void SyncAvatars();
 
     IFrontEndServices& mServices;
     XBJam::CRenderManager* mpRM;
@@ -169,6 +182,8 @@ private:
     std::vector<XBJam::CBitmapText*> mQuarrelPrompts;
     std::vector<std::vector<SCard>> mRows;
     XBJam::CSprite* mpCardCursor = nullptr;
+    std::vector<XBJam::CSprite*> mAvatarRings;
+    std::vector<XBJam::CBitmapText*> mAvatarNames;
     XBJam::CBitmapText* mpTimer = nullptr;
     XBJam::CBitmapText* mpMessage = nullptr;
     XBJam::CBitmapText* mpStatus = nullptr;
