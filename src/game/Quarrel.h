@@ -77,6 +77,9 @@ struct SQuarrelResult {
     bool bGiantKillerAchievement = false;  // ... 4+ fewer
     int iAttackerPoints = 0;            // RetQuarrelPoints for the attacker's word
     int iDefenderPoints = 0;
+    // Score of the rack's whole (8-letter) word. When set, CGame adds a Word
+    // IQ sample for both sides (CPlayerData::AddWordIQSample); 0 skips it.
+    int iAnagramScore = 0;
 };
 
 // One player's entry in a multi-player quarrel (who-goes-first and sudden

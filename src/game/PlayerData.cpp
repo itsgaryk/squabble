@@ -148,6 +148,35 @@ int CPlayerData::RetGrudgeTarget(int iOwner) const {
 }
 
 // 0x821cdd08
+// SetGameReviewStat 0x821cdea0, case 9.
+void CPlayerData::AddPrisoners(int iOwner, int iPrisoners) {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return;
+    m_aiPrisoners[iOwner] += iPrisoners;
+}
+
+// 0x821ce6a0
+void CPlayerData::AddWordIQSample(int iOwner, int iPossible, int iAchieved) {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return;
+    const int n = ++m_aiWordIQSamples[iOwner];
+    const float fPrevious = static_cast<float>(n - 1);
+    const float fCount = static_cast<float>(n);
+    m_afAvgPossible[iOwner] =
+        (m_afAvgPossible[iOwner] * fPrevious + static_cast<float>(iPossible)) / fCount;
+    m_afAvgAchieved[iOwner] =
+        (m_afAvgAchieved[iOwner] * fPrevious + static_cast<float>(iAchieved)) / fCount;
+}
+
+// 0x821ce780
+int CPlayerData::RetWordIQ(int iOwner) const {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return 0;
+    const float fHalfPossible = m_afAvgPossible[iOwner] * 0.5f;
+    // The original divides anyway; with no samples 0/0 converts to a
+    // negative integer, which the final mask turns into 0.
+    if (fHalfPossible == 0.0f) return 0;
+    const int iIQ = static_cast<int>(m_afAvgAchieved[iOwner] / fHalfPossible * 100.0f + 0.5f);
+    return iIQ < 0 ? 0 : iIQ;
+}
+
 void CPlayerData::AddSpoilsOfWar(int iOwner, int iSpoils) {
     SOwnerTurnData& o = m_aOwners[iOwner];
     int iTotal = o.iSpoilsOfWar + iSpoils;

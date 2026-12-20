@@ -24,7 +24,18 @@ const char* RetGameStateName(EGameState e) {
 }
 
 void CGame::Create(const SLevelData& level) {
-    m_map.Create(level);
+    if (m_pChallengeData) {
+        // 0x821c1d20: challenge and showdown levels set the starting owners
+        // and troops; CanAttack (0x821f1c90) reads the challenge flag.
+        SLevelData challengeLevel = level;
+        ApplyChallengeTerritories(challengeLevel, *m_pChallengeData, m_eChallengeType,
+                                  m_iChallengeLevelId,
+                                  m_pChallengeData->RetLevelName(m_eChallengeType, m_iChallengeLevelId));
+        m_map.Create(challengeLevel);
+    } else {
+        m_map.Create(level);
+    }
+    m_map.SetChallengeMode(RetIsChallengeMode());
     m_aiOrder.clear();
     m_iOrderIndex = 0;
     m_iRound = 0;
@@ -138,6 +149,11 @@ void CGame::EnterState(EGameState e) {
         m_bDraw = false;
         m_iGameWinner = kNoOwner;
         m_fElapsed = 0.0f;
+        // 0x8218bd0c
+        m_iChallengeCount = 0;
+        m_bUnbeaten = true;
+        m_bChallengeOver = false;
+        m_challengeResult = SChallengeResult{};
         m_aiFinalOrder.assign(m_aiOrder.size(), kNoOwner);
         if (m_pRandom) FillStartingTroops(m_options.bStorm, *m_pRandom);
         else m_map.ResetTroopsToStart();
@@ -167,6 +183,11 @@ void CGame::EnterState(EGameState e) {
     case EGameState::Quarrel:
         m_iDefenderOwner = m_map.RetTerritory(m_iTo).RetOwnership();
         ++m_iQuarrels;
+        // 0x821903dc: outside challenge mode the local player's attacks are
+        // counted (the showdown score, 0x8284b6fc).
+        if (!RetIsChallengeMode() && m_options.iLocalOwner != kNoOwner &&
+            m_map.RetTerritory(m_iFrom).RetOwnership() == m_options.iLocalOwner)
+            ++m_iChallengeCount;
         break;
     case EGameState::RampageEnded:
         // 0x821ba420 -> CPlayerData 0x821cf3c0.
@@ -200,6 +221,8 @@ void CGame::EnterState(EGameState e) {
             if (!m_aiFinalOrder.empty()) m_aiFinalOrder[0] = m_iGameWinner;
             if (m_iGameWinner < kMaxOwners) m_aTally[m_iGameWinner].iGamesWon += 1;
         }
+        // 0x82190ffc -> 0x8218d400 / 0x8218d160
+        if (m_pChallengeData) EvaluateChallenge();
         break;
     }
     default:
@@ -220,8 +243,12 @@ EGameState CGame::SelectingTerritory(IGameController& controller) {
     // game goes to sudden death.
     if (m_options.fTimeLimit > 0.0f && m_fElapsed >= m_options.fTimeLimit)
         return EGameState::SuddenDeathCeremony;
-    // EnterState(SelectingTerritory) 0x821bbf78: nothing left to move.
-    if (m_map.IsTurnOver(iCurrent)) return EGameState::EndTurn;
+    // EnterState(SelectingTerritory) 0x821bbf78: nothing left to move. In
+    // challenge mode the local player gets no end-of-turn prompt (0x8218fba0)
+    // and is still asked.
+    if (m_map.IsTurnOver(iCurrent) &&
+        !(RetIsChallengeMode() && iCurrent == m_options.iLocalOwner))
+        return EGameState::EndTurn;
     SPlayerMove move = controller.ChooseMove(*this, iCurrent);
     const int n = m_map.RetNumTerritories();
     const bool bValid = move.iFrom >= 0 && move.iFrom < n && move.iTo >= 0 && move.iTo < n &&
@@ -280,6 +307,16 @@ EGameState CGame::ResolveMultiQuarrel(IGameController& controller, bool bSuddenD
 
 // 0x82193608 CGame::Update: the transition out of the current state.
 EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
+    // Tutorial suspension (0x82195bdc and the per-state checks).
+    if (m_eState == EGameState::TutorialSuspend) {
+        if (m_bSuspendProceed) {
+            m_bSuspendProceed = false;
+            ChangeState(controller, m_eResumeState);
+        }
+        return m_eState;
+    }
+    if (m_bSuspendRequested && !m_bSuspendBeforeChange && m_eState == m_eSuspendState)
+        return m_eState;
     EGameState eNext = m_eState;
     switch (m_eState) {
     case EGameState::NoState:
@@ -312,13 +349,41 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
     case EGameState::Quarrel: {
         m_lastQuarrel = controller.PlayQuarrel(*this, m_iFrom, m_iTo);
         const int iAttacker = m_map.RetTerritory(m_iFrom).RetOwnership();
+        if (m_lastQuarrel.iAnagramScore > 0) {
+            // CQuarrel 0x821dc8d8 / 0x821dc904 -> CPlayerData 0x821ce6a0.
+            CPlayerData& data = m_map.RetPlayerData();
+            data.AddWordIQSample(iAttacker, m_lastQuarrel.iAnagramScore, m_lastQuarrel.iAttackerScore);
+            data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iAnagramScore,
+                                 m_lastQuarrel.iDefenderScore);
+        }
         m_historyFlags = SQuarrelHistoryFlags{};
         if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker && iAttacker == m_options.iLocalOwner)
             m_historyFlags = m_map.RetPlayerData().UpdateQuarrelHistory(
                 m_iDefenderOwner, m_map.RetNumTerritories(iAttacker), m_map.RetNumTerritories());
         ApplyQuarrelResult(m_iFrom, m_iTo, m_lastQuarrel);
+        const int iCurrent = RetCurrentPlayer();
+        if (iCurrent == m_options.iLocalOwner && iCurrent != kNoOwner) {
+            // 0x821927a0: the local player's attack was won when both
+            // territories now share an owner.
+            if (m_map.RetTerritory(m_iTo).RetOwnership() == m_map.RetTerritory(m_iFrom).RetOwnership()) {
+                if (RetIsChallengeMode()) ++m_iChallengeCount;
+            } else {
+                m_bUnbeaten = false;
+            }
+        }
+        if (RetIsChallengeMode() && !m_bChallengeOver) {
+            // 0x821927e0: with two or more owners left, challenge mode ends
+            // (Ceremony_ChallengeOver) once the current player has no
+            // enemy territory joined to its own (0x821bfd08).
+            int iOwnersLeft = 0;
+            for (int i = 0; i < RetNumPlayers(); ++i)
+                if (m_map.HasTerritories(i)) ++iOwnersLeft;
+            if (iOwnersLeft > 1 && m_map.RetAttackLinks(iCurrent).empty()) m_bChallengeOver = true;
+        }
         // Update 0x821953cc.
-        if (m_iDefenderOwner != kNoOwner && !m_map.HasTerritories(m_iDefenderOwner))
+        if (m_bChallengeOver)
+            eNext = EGameState::GameOver;
+        else if (m_iDefenderOwner != kNoOwner && !m_map.HasTerritories(m_iDefenderOwner))
             eNext = EGameState::PlayerWipedOut;
         else if (m_map.RetPlayerData().RetIsRampage())
             eNext = EGameState::RampageEnded;
@@ -351,10 +416,131 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
     }
     // +0x2d0 match clock (not advanced in the review/leaving states).
     m_fElapsed += fDeltaTime;
+    ChangeState(controller, eNext);
+    return m_eState;
+}
+
+// 0x82193130
+void CGame::ChangeState(IGameController& controller, EGameState eNext) {
     ExitCurrentState();
+    if (m_bSuspendRequested && m_bSuspendBeforeChange && eNext == m_eSuspendState) {
+        m_bSuspendRequested = false;
+        m_bSuspendProceed = false;
+        m_eResumeState = eNext;
+        m_eState = EGameState::TutorialSuspend;  // EnterState(0x1d)
+        return;
+    }
     EnterState(eNext);
     if (eNext == EGameState::StartTurn) controller.StartTurn(*this, RetCurrentPlayer());
-    return m_eState;
+}
+
+// ---------------------------------------------------------------------------
+// Challenge levels
+// ---------------------------------------------------------------------------
+
+void CGame::SetChallenge(EChallengeType eType, int iLevelId, const CChallengeData* pData) {
+    m_eChallengeType = eType;
+    m_iChallengeLevelId = iLevelId;
+    m_pChallengeData = pData;
+}
+
+SAnagramOptions CGame::RetAnagramOptions() const {
+    SAnagramOptions options;
+    if (RetIsChallengeMode()) {
+        options.iMinWordScore = m_pChallengeData->RetChallengeMinWordScore();
+        options.bRestrictToCommon = m_iChallengeLevelId >= 6 && m_iChallengeLevelId <= 8;
+    }
+    if (m_options.bTutorial) options.sTutorialRack = m_sTutorialRack;
+    return options;
+}
+
+// 0x8218d400 (showdown, domination) and 0x8218d160 (challenge). The level
+// is complete when the game ends on the local player's turn without a draw
+// (CGame +0x1ec is the current player, 0x821a2348 the local one).
+void CGame::EvaluateChallenge() {
+    const CChallengeData& data = *m_pChallengeData;
+    const int iLocal = m_options.iLocalOwner;
+    const int iCurrent = RetCurrentPlayer();
+    const bool bLocalFinished = iLocal != kNoOwner && iCurrent == iLocal && !m_bDraw;
+    SChallengeResult r;
+    r.bValid = true;
+    switch (m_eChallengeType) {
+    case EChallengeType::Domination:
+        r.iScore = m_map.RetPlayerData().RetWordIQ(iLocal);  // 0x821ba390
+        r.bCompleted = bLocalFinished;
+        break;
+    case EChallengeType::Showdown:
+        r.iScore = m_iChallengeCount;
+        r.bCompleted = bLocalFinished;
+        // 0x8218d660: a win in fewer attacks than the gold mark (possible
+        // only when an opponent leaves) is scored as silver + 1.
+        if (r.bCompleted && r.iScore < data.RetTreshhold(EChallengeType::Showdown, m_iChallengeLevelId, 2))
+            r.iScore = data.RetTreshhold(EChallengeType::Showdown, m_iChallengeLevelId, 1) + 1;
+        break;
+    case EChallengeType::Challenge: {
+        // Ids 0..8 count won attacks; the Prisoners levels (9..11) count
+        // prisoners taken (review stat 9 of the current player).
+        r.iScore = m_iChallengeLevelId >= 0 && m_iChallengeLevelId <= 8
+                       ? m_iChallengeCount
+                       : m_map.RetPlayerData().RetPrisoners(iCurrent);
+        const bool bPassed =
+            r.iScore >= data.RetTreshhold(EChallengeType::Challenge, m_iChallengeLevelId, 0);
+        r.bCompleted = bLocalFinished && bPassed;
+        break;
+    }
+    }
+    r.eMedal = r.bCompleted ? data.RetMedalType(m_eChallengeType, m_iChallengeLevelId, r.iScore)
+                            : EMedal::None;
+    m_challengeResult = r;
+}
+
+// ---------------------------------------------------------------------------
+// Tutorial
+// ---------------------------------------------------------------------------
+
+void CGame::SuspendAt(EGameState eState, bool bBeforeChange) {
+    m_bSuspendBeforeChange = bBeforeChange;
+    m_eSuspendState = eState;
+    m_bSuspendRequested = true;
+    m_bSuspendReleased = false;
+}
+
+// 0x82187cb0: the name is looked up in the state name table (0x827e3fa0).
+bool CGame::SuspendAt(std::string_view sState, bool bBeforeChange) {
+    for (int i = 0; i < static_cast<int>(EGameState::Total); ++i) {
+        if (sState == kStateNames[i]) {
+            SuspendAt(static_cast<EGameState>(i), bBeforeChange);
+            return true;
+        }
+    }
+    return false;  // "Couldn't find suspend state %s"
+}
+
+bool CGame::RetTutorialSuspended() const {
+    if (m_bSuspendBeforeChange)
+        return m_eState == EGameState::TutorialSuspend && !m_bSuspendProceed;
+    return m_eState == m_eSuspendState && !m_bSuspendReleased && m_bSuspendRequested;
+}
+
+void CGame::TutorialProceed() {
+    m_bSuspendProceed = true;
+    m_eResumeState = m_eSuspendState;
+    if (!m_bSuspendBeforeChange) {
+        m_bSuspendReleased = true;
+        m_bSuspendRequested = false;
+        // 0x82187d80 also stops the territory flashing (UI).
+    }
+}
+
+void CGame::SetNextAnagram(std::string_view sRack, std::string_view sWord0,
+                           std::string_view sWord1, std::string_view sWord2) {
+    m_sTutorialRack = std::string(sRack);
+    m_asTutorialWords = {std::string(sWord0), std::string(sWord1), std::string(sWord2)};
+}
+
+std::string_view CGame::RetTutorialWord(int iSlot) const {
+    if (iSlot < 0 || iSlot >= static_cast<int>(m_asTutorialWords.size())) return {};
+    return m_asTutorialWords[iSlot];
 }
 
 int CGame::RunToCompletion(IGameController& controller, int iMaxSteps) {

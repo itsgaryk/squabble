@@ -10,6 +10,10 @@
 // territory's troops) and CQuarrel::Resolve for the winner; both sides then
 // record CPlayerData::SetQuarrelHistory.
 //
+// Challenge mode uses the challenge rack rules (CGame::RetAnagramOptions).
+// In the tutorial (SGameOptions::bTutorial) the racks, the computer's words
+// and its attacks come from Game.SetNextAnagram / Game.SetNextAIMove.
+//
 // Not reconstructed: the AI's answer time (the original animates typing at
 // a speed set by the thinking performance field). Here the time is
 // 4 + 3 * thinking + RandFloat(4) seconds.
@@ -44,6 +48,9 @@ public:
 
 private:
     float AnswerTime(const CPlayerArtificial* pPlayer);
+    // The controller's options, with the game's challenge rack rules and
+    // tutorial rack applied (CGame::RetAnagramOptions).
+    SAnagramOptions RetAnagramOptions(const CGame& game) const;
 
     CWordList& m_wordList;
     CRandom& m_rng;

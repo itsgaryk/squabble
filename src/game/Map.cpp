@@ -410,9 +410,27 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     const int iPrisoners = iAttackers < iDefenders ? iDefenders - iAttackers : 0;
     const int iDifficulty =
         iDefenderOwner >= 0 && iDefenderOwner < kMaxOwners ? m_aiOwnerDifficulty[iDefenderOwner] : 0;
+    // 0x821bed24: review stat 9 (prisoners) for the attacking owner.
+    if (iPrisoners > 0) m_playerData.AddPrisoners(to.m_iOwner, iPrisoners);
     m_playerData.AttackerWon(*this, m_playerData.RetSquadForTerritory(iFrom), iKilled, iPrisoners,
                              iTo, iDifficulty);
     ClearExhausted();  // 0x821bf0b0
+}
+
+// 0x821bfd08 (busy territories, +0x64, are skipped; the rules model has
+// none).
+std::vector<std::pair<int, int>> CMap::RetAttackLinks(int iOwner) const {
+    std::vector<std::pair<int, int>> aLinks;
+    for (int i = 0; i < RetNumTerritories(); ++i) {
+        const CTerritory& src = m_aTerritories[i];
+        if (src.m_iOwner != iOwner) continue;
+        for (int j = 0; j < RetNumTerritories(); ++j) {
+            const CTerritory& dst = m_aTerritories[j];
+            if (src.CanAttack(dst.m_sName, m_bChallengeMode, dst.m_iOwner) && dst.m_iOwner != src.m_iOwner)
+                aLinks.emplace_back(i, j);
+        }
+    }
+    return aLinks;
 }
 
 // 0x821be3d0
@@ -423,7 +441,11 @@ void CMap::DefenderWins(int iFrom, int iTo) {
     const int iDefenders = to.m_iTroops;
     const int iDamage = to.m_iDamage;
     m_iLastConquered = -1;
-    if (iDefenders < iAttackers) to.m_iTroops = std::min(iAttackers, kMaxTroops);  // prisoners
+    if (iDefenders < iAttackers) {
+        to.m_iTroops = std::min(iAttackers, kMaxTroops);  // prisoners
+        // 0x821be45c: review stat 9 (prisoners) for the defending owner.
+        m_playerData.AddPrisoners(to.m_iOwner, iAttackers - iDefenders);
+    }
     if (iDamage > 0) {
         to.m_iDamage = 0;
         to.m_iTroops -= iDamage;

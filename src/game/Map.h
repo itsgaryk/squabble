@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "game/PlayerData.h"
@@ -163,6 +164,10 @@ public:
     // Owners that still hold at least one territory.
     std::vector<int> RetActiveOwners() const;
 
+    // 0x821bfd08: every (own territory, joined enemy territory) pair the
+    // owner could attack along, whatever the troop counts. Challenge mode
+    // ends when this is empty for the current player.
+    std::vector<std::pair<int, int>> RetAttackLinks(int iOwner) const;
     // 0x821bba60: what selecting iTo after iFrom would do.
     ESelectionType RetSelectionType(int iFrom, int iTo) const;
 

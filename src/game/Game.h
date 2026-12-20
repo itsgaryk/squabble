@@ -14,9 +14,12 @@
 //    transition of CGame::Update (0x82193608) and the matching
 //    CGame::EnterState (0x8218e4a8). Ceremonies take no time; the decisions
 //    that need a player (moves, quarrels) come from an IGameController.
+#include <array>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "game/ChallengeData.h"
 #include "game/Map.h"
 #include "game/Quarrel.h"
 
@@ -69,6 +72,17 @@ struct SGameOptions {
     int iLocalOwner = kNoOwner;     // the local (human) player, for the shout-out history
     bool bLocalMultiplayer = false;  // 0x8284b6a1: losing a local player does not end the game
     float fTimeLimit = 0.0f;        // seconds of play before sudden death (0 = none)
+    bool bTutorial = false;         // match type 8 (0x82139478): Game.SetNextAnagram / SetNextAIMove apply
+};
+
+// Outcome of a challenge, showdown or domination level, decided when the
+// game ends (0x8218d400 / 0x8218d160). Profile writes, unlocks and
+// achievements are left to the front end.
+struct SChallengeResult {
+    bool bValid = false;      // a challenge level was played to GameOver
+    bool bCompleted = false;  // Ceremony_*_LevelComplete (else Ceremony_ChallengeFailed)
+    int iScore = 0;           // see ChallengeData.h
+    EMedal eMedal = EMedal::None;
 };
 
 // Per-owner tallies the original reports as profile statistics
@@ -153,12 +167,69 @@ public:
     const SQuarrelResult& RetLastQuarrel() const { return m_lastQuarrel; }
     float RetElapsedTime() const { return m_fElapsed; }  // +0x2d0
 
+    // ---- challenge levels ----
+    // Selects a challenge level (front-end globals: 0x8284b6d8 challenge,
+    // 0x8284b6d3 showdown, 0x8284b6d2 domination; 0x8284b6e4 level id). Set
+    // before Create: challenge and showdown levels override the map's owners
+    // and troops (ApplyChallengeTerritories). pData must outlive the game.
+    void SetChallenge(EChallengeType eType, int iLevelId, const CChallengeData* pData);
+    void ClearChallenge() { m_pChallengeData = nullptr; }
+    bool RetIsChallengeLevel() const { return m_pChallengeData != nullptr; }
+    // 0x8284b6d8: the Challenge type only (not showdown or domination).
+    bool RetIsChallengeMode() const {
+        return m_pChallengeData && m_eChallengeType == EChallengeType::Challenge;
+    }
+    EChallengeType RetChallengeType() const { return m_eChallengeType; }
+    int RetChallengeLevelId() const { return m_iChallengeLevelId; }
+    // +0x2a8: challenge mode counts the local player's won attacks; other
+    // matches count the local player's attacks (the showdown score).
+    int RetChallengeCount() const { return m_iChallengeCount; }
+    // +0x2ac: the local player has not lost a quarrel it attacked in.
+    bool RetIsUnbeaten() const { return m_bUnbeaten; }
+    // Ceremony_ChallengeOver: challenge mode ended because the current
+    // player had nothing left to attack.
+    bool RetIsChallengeOver() const { return m_bChallengeOver; }
+    const SChallengeResult& RetChallengeResult() const { return m_challengeResult; }
+    // Rack options for this match: the challenge minimum word score
+    // (0x821f4848) and the common-words-only rack of challenges 6..8
+    // (0x821d94a8) in challenge mode; the tutorial rack in the tutorial.
+    SAnagramOptions RetAnagramOptions() const;
+
+    // ---- tutorial (Tutorial.lua) ----
+    // 0x82187cb0 Game.SuspendAt. bBeforeChange: the game stops in
+    // TutorialSuspend instead of entering eState; otherwise it enters
+    // eState and stays there. Returns false for an unknown state name.
+    bool SuspendAt(std::string_view sState, bool bBeforeChange);
+    void SuspendAt(EGameState eState, bool bBeforeChange);
+    // 0x8218a118 Game.RetTutorialSuspended
+    bool RetTutorialSuspended() const;
+    // 0x8218ab38 Game.TutorialProceed
+    void TutorialProceed();
+    // 0x82187e70 Game.SetNextAnagram: the next rack (0x82848138) and the
+    // words the artificial players answer with, one per owner slot
+    // (0x8284811c, 9 bytes each; CPlayer +0x18 picks the slot).
+    void SetNextAnagram(std::string_view sRack, std::string_view sWord0, std::string_view sWord1,
+                        std::string_view sWord2);
+    const std::string& RetTutorialRack() const { return m_sTutorialRack; }
+    std::string_view RetTutorialWord(int iSlot) const;
+    // 0x82187f68 Game.SetNextAIMove (0x82848114 / 0x82848118). In the
+    // tutorial the artificial player attacks iFrom -> iTo, or ends its turn
+    // when iFrom is -1 (CPlayerArtificial::Update 0x821cc950). The move is
+    // not cleared after use.
+    void SetNextAIMove(int iFrom, int iTo) { m_iNextAIMoveFrom = iFrom; m_iNextAIMoveTo = iTo; }
+    int RetNextAIMoveFrom() const { return m_iNextAIMoveFrom; }
+    int RetNextAIMoveTo() const { return m_iNextAIMoveTo; }
+
 private:
     void EnterState(EGameState e);
     void ExitCurrentState();
     EGameState SelectingTerritory(IGameController& controller);
     EGameState ResolveMultiQuarrel(IGameController& controller, bool bSuddenDeath);
     void RecordElimination(int iOwner);
+    void EvaluateChallenge();
+    // 0x82193130: a state change, diverted to TutorialSuspend when the
+    // tutorial asked to stop before eNext.
+    void ChangeState(IGameController& controller, EGameState eNext);
 
     CMap m_map;
     std::vector<int> m_aiOrder;
@@ -180,6 +251,25 @@ private:
     SQuarrelHistoryFlags m_historyFlags;
     SQuarrelResult m_lastQuarrel;
     SPlayerMove m_pendingTransfer;
+
+    const CChallengeData* m_pChallengeData = nullptr;
+    EChallengeType m_eChallengeType = EChallengeType::Challenge;
+    int m_iChallengeLevelId = -1;       // 0x8284b6e4
+    int m_iChallengeCount = 0;          // +0x2a8
+    bool m_bUnbeaten = true;            // +0x2ac
+    bool m_bChallengeOver = false;      // +0x38 in challenge mode
+    SChallengeResult m_challengeResult;
+
+    bool m_bSuspendRequested = false;   // +0x380
+    bool m_bSuspendProceed = false;     // +0x381
+    bool m_bSuspendBeforeChange = false;  // +0x382
+    bool m_bSuspendReleased = false;    // +0x383
+    EGameState m_eSuspendState = EGameState::NoState;  // +0x384
+    EGameState m_eResumeState = EGameState::NoState;   // +0x388
+    std::string m_sTutorialRack;                       // 0x82848138
+    std::array<std::string, 3> m_asTutorialWords;      // 0x8284811c
+    int m_iNextAIMoveFrom = -1;  // 0x82848114
+    int m_iNextAIMoveTo = -1;    // 0x82848118
 };
 
 }  // namespace game

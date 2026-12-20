@@ -106,6 +106,21 @@ public:
     const SOwnerTurnData& RetOwnerData(int iOwner) const { return m_aOwners[iOwner]; }
     // +0x24 (0xb0-byte review record): longest rampage this match.
     int RetBestRampage(int iOwner) const { return m_aiBestRampage[iOwner]; }
+    // Review stat 9 (+0x34, SetGameReviewStat 0x821cdea0 case 9 adds, +0x38
+    // keeps the last amount): prisoners taken. CMap::AttackerWins and
+    // DefenderWins add the troops by which the loser outnumbered the winner.
+    // The Prisoners challenges (ids 9..11) score this.
+    void AddPrisoners(int iOwner, int iPrisoners);
+    int RetPrisoners(int iOwner) const { return m_aiPrisoners[iOwner]; }  // 0x821ce3e8(9)
+
+    // 0x821ce6a0: after each quarrel (CQuarrel 0x821dc4b8) both sides add the
+    // score of the rack's whole word (iPossible) and their own best word
+    // that fits their troops (iAchieved) to running averages (+0x5c count,
+    // +0x60, +0x64).
+    void AddWordIQSample(int iOwner, int iPossible, int iAchieved);
+    // 0x821ce780 Word IQ: avg achieved / (avg possible * 0.5) * 100 + 0.5,
+    // truncated, never negative. Domination levels score this.
+    int RetWordIQ(int iOwner) const;
 
     // 0x821cdd08 (via CAvatar::AddSpoilsOfWar): every 50 spoils is a powerup.
     void AddSpoilsOfWar(int iOwner, int iSpoils);
@@ -154,6 +169,10 @@ public:
 private:
     std::array<SOwnerTurnData, kMaxOwners> m_aOwners{};
     std::array<int, kMaxOwners> m_aiBestRampage{};
+    std::array<int, kMaxOwners> m_aiPrisoners{};      // review +0x34
+    std::array<int, kMaxOwners> m_aiWordIQSamples{};  // review +0x5c
+    std::array<float, kMaxOwners> m_afAvgPossible{};  // review +0x60
+    std::array<float, kMaxOwners> m_afAvgAchieved{};  // review +0x64
     std::vector<SSquad> m_aSquads;
     std::array<std::vector<SQuarrelHistoryEntry>, kMaxOwners> m_aHistory;
     int m_iBaseSkill = 50;  // +0x3c0
