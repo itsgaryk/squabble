@@ -50,6 +50,7 @@ int main(int, char**) {
         return 0;
     }
     if (!std::getenv("SDL_VIDEO_DRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!std::getenv("SDL_AUDIO_DRIVER")) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     platform::Config cfg;
     cfg.title = "squabble ui smoke";
     if (!platform::Init(cfg)) {
