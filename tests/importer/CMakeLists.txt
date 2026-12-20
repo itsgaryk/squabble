@@ -1,0 +1,5 @@
+if(TARGET squabble_import_lib)
+  add_executable(squabble_importer_tests ImporterTests.cpp)
+  target_link_libraries(squabble_importer_tests PRIVATE squabble_import_lib squabble_test_support)
+  add_test(NAME importer COMMAND squabble_importer_tests)
+endif()
