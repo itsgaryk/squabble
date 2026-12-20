@@ -59,11 +59,19 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
       - name: Collect
-        run: cp android/app/build/outputs/apk/release/*.apk squabble-android-nodata.apk
+        run: |
+          cp android/app/build/outputs/apk/release/*.apk squabble-android-nodata.apk
+          # apksigner + zipalign (Google's build-tools) for adding data and re-signing locally.
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p android-tools
+          cp "$BT/lib/apksigner.jar" "$BT/zipalign" android-tools/
+          (cd android-tools && zip -r ../android-signing-tools.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: android
-          path: squabble-android-nodata.apk
+          path: |
+            squabble-android-nodata.apk
+            android-signing-tools.zip
 
   release:
     needs: [windows, android]
@@ -83,4 +91,4 @@ jobs:
           gh release create "test-build-${{ github.run_number }}" --draft \
             --title "Test build ${{ github.run_number }}" \
             --notes "Code only, no game data. Commit ${{ github.sha }}" \
-            squabble-windows-x64.zip squabble-android-nodata.apk
+            squabble-windows-x64.zip squabble-android-nodata.apk android-signing-tools.zip
