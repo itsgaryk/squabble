@@ -1,0 +1,66 @@
+#pragma once
+// Full-screen passes of XBJam's frame (CRenderManager::InitD3D 0x821fa860 creates
+// the surfaces; the frame function 0x821fcae8 runs them).
+//
+// Original surfaces (1280x720 unless noted):
+//   front buffer texture, scene resolve texture (A8R8G8B8), scaled scene resolve
+//   (320x180), blur texture, tiling render target + depth (predicated tiling,
+//   Xbox only), post render target + depth, scaled post render target (320x180),
+//   shadow depth buffer / variance shadow map (G16R16F, square, size from the
+//   render manager config).
+// Pass order of 0x821fcae8:
+//   1. 0x821fb800 shadow map: scene with DefaultShadowMap(AlphaTest); VSM blurs
+//      it with HorizontalDepthVariance + VerticalDepthVariance (0x821f93f0).
+//   2. 0x821fbea0 depth-of-field factor: scene with DefaultGlowAndBlur(AlphaTest),
+//      alpha = ComputeDepthBlur(view z) into the blur texture.
+//   3. 0x821f9958 + 0x821fc4d0 main colour pass (lit, fogged, shadowed).
+//   4. 0x821f9fb0(1) downsample the blur texture to 320x180.
+//   5. 0x821fa160 post: CalcBlur (scene rgb + blur alpha -> scene resolve),
+//      Scaled (5-tap box filter to 320x180), PostEffect (8-tap Poisson
+//      depth-of-field mixing full and quarter resolution), drawn with an
+//      orthographic 1280x720 (or 1280x960) projection, z range 0..10, as a
+//      3-vertex RECTLIST.
+// Then the 2D render trees are drawn on top and the frame is presented.
+//
+// GL port: shadow moments are packed into RGBA8 (two 16-bit fixed-point values)
+// because float colour targets are optional on GLES 3.0 / WebGL 2.
+#include "render/RenderDevice.h"
+
+namespace XBJam {
+
+class CPostProcess {
+public:
+    explicit CPostProcess(IRenderDevice& device);
+    ~CPostProcess();
+
+    // (Re)creates targets. Shadow map size 0 disables shadows.
+    void Init(int shadowMapSize);
+
+    RenderTargetHandle RetSceneTarget() const { return mScene; }       // main colour pass
+    RenderTargetHandle RetBlurTarget() const { return mBlur; }         // DoF factor pass
+    RenderTargetHandle RetShadowTarget() const { return mShadow; }     // shadow moments
+    RenderTargetHandle RetFinalTarget() const { return mFinal; }       // post output + 2D
+    TextureHandle RetShadowTexture() const;
+    int RetShadowMapSize() const { return miShadowSize; }
+
+    // Separable 5-tap Gaussian blur of the shadow moments (VSM).
+    void BlurShadowMap();
+    // CalcBlur + Scaled + PostEffect into the final target. When depthOfField is
+    // false the scene is copied straight to the final target.
+    void ApplyDepthOfField(bool depthOfField, ETechnique postTechnique = ETechnique::DefaultPostEffect);
+    // Copies the final target to the back buffer (letterboxed by the device).
+    void Present();
+
+    // Draws a textured full-screen quad into the current target.
+    void DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1 = 0, const ShaderConstants* c = nullptr);
+
+private:
+    void Release();
+    IRenderDevice& mDevice;
+    BufferHandle mQuad = 0;
+    RenderTargetHandle mScene = 0, mBlur = 0, mResolve = 0, mScaled = 0, mFinal = 0;
+    RenderTargetHandle mShadow = 0, mShadowTemp = 0;
+    int miShadowSize = 0;
+};
+
+} // namespace XBJam

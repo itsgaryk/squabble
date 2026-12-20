@@ -10,6 +10,7 @@ struct Config {
     std::string title = "Squabble";
     int width = 1280;   // original renders 1280x720
     int height = 720;
+    bool openGL = true; // create the window for an OpenGL (ES) context (render backend)
 };
 
 bool Init(const Config& config);
@@ -23,6 +24,22 @@ double TimeSeconds();
 
 // Directory holding imported game assets (see tools/importer).
 std::string AssetRoot();
+
+// ---- OpenGL context (used by the GLES3 render backend) --------------------
+// Creates a GL context on the main window: OpenGL ES 3.0 on mobile/web,
+// a 3.3 core context on desktop (falls back to ES 3.0 where only GLES exists).
+// Returns false if no window exists or no context could be made.
+struct GLContextInfo {
+    bool es = false;    // true when the context is OpenGL ES / WebGL
+    int major = 0;
+    int minor = 0;
+};
+bool CreateGLContext(GLContextInfo* info = nullptr);
+void DestroyGLContext();
+void* GLGetProcAddress(const char* name);
+void GLSwapWindow();
+// Size of the window's drawable in pixels (may differ from window size on HiDPI).
+void DrawableSize(int* width, int* height);
 
 } // namespace platform
 
