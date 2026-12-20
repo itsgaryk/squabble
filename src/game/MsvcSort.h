@@ -8,6 +8,7 @@
 // equal keys land where they landed on the console. The original instantiation
 // for the word lists is at 0x821a8528 (_Sort), 0x821a7420 (_Unguarded_partition)
 // and 0x821a71a8 (_Insertion_sort).
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <utility>
