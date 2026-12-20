@@ -127,16 +127,16 @@ void CLuaManager::RegisterTable(const char* tableName, const luaL_Reg* functions
 }
 
 // 0x82219110 CLuaManager::RunScript
-void CLuaManager::RunScript(std::string_view path) {
+bool CLuaManager::RunScript(std::string_view path) {
     for (const std::string& loaded : mLoadedScripts) {
-        if (EqualsNoCase(loaded, path)) return;
+        if (EqualsNoCase(loaded, path)) return true;
     }
     mLoadedScripts.emplace_back(path);
 
     std::optional<std::string> source = mFiles ? mFiles->ReadFile(path) : std::nullopt;
     if (!source) {
         Log("Failed to find script file '" + std::string(path) + "'");
-        return;
+        return false;
     }
     const std::string chunkName(path);
     if (luaL_loadbuffer(mMasterState, source->data(), source->size(), chunkName.c_str()) != 0 ||
@@ -144,7 +144,9 @@ void CLuaManager::RunScript(std::string_view path) {
         const char* message = lua_tostring(mMasterState, -1);
         Log(message ? message : "(error object is not a string)");
         lua_pop(mMasterState, 1);
+        return false;
     }
+    return true;
 }
 
 // 0x82219668 CLuaManager::StartThread

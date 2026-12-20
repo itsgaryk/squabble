@@ -42,7 +42,9 @@ public:
 
     // 0x82219110 (wrapper 0x82200210): runs a script file once; later calls
     // with the same path (any case) do nothing. This is also Lua `require`.
-    void RunScript(std::string_view path);
+    // Returns false when the file is missing or fails (the original returns
+    // nothing and only logs).
+    bool RunScript(std::string_view path);
 
     // 0x82219668 (wrapper 0x82200218): starts global function `function` as a
     // thread and returns its id.

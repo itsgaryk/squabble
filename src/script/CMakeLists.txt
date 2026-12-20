@@ -11,7 +11,8 @@ add_library(squabble_script STATIC
   SystemBindings.cpp
   EngineBindings.cpp
   FolderFileSystem.cpp
+  EngineLuaManager.cpp
   ${SQUABBLE_SCRIPT_HOSTS})
 target_include_directories(squabble_script PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(squabble_script PUBLIC squabble_platform squabble_lua)
+target_link_libraries(squabble_script PUBLIC squabble_engine squabble_lua)
 
