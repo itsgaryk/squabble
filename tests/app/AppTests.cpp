@@ -1,4 +1,6 @@
 // Unit tests for the game-backed Lua hosts and the level transform. No game data.
+#include "app/FrontEndHost.h"
+#include "ui/FrontEnd.h"
 #include "support/Check.h"
 
 #include <cmath>
@@ -36,6 +38,17 @@ TEST(GameCameraDataStreamsTables) {
     const float frontEnd[] = {4, 1, 2, 3, 4, 5, 6, 0.005f};
     for (int i = 0; i < 8; ++i) data.SetFrontEndCameraData(i + 1, frontEnd[i]);
     CHECK_EQ(data.RetFrontEndTable(script::CGameCameraData::kFrontEndMatchSelect).size(), size_t{1});
+}
+
+TEST(FrontEndLevelChoice) {
+    CHECK_EQ(app::CFrontEndHost::LevelFromFile("Q0_Paradise_4Player.txt"), std::string("Q0_Paradise_4Player"));
+    CHECK_EQ(app::CFrontEndHost::LevelFromFile("Levels/Q3_Lava_2Player.json"), std::string("Q3_Lava_2Player"));
+    ui::SFrontEndState s;
+    s.playerSlots[1] = 0;
+    s.playerSlots[2] = 4;
+    CHECK_EQ(app::CFrontEndHost::LevelForSetup(s), std::string("Q1_Forest_3Player"));
+    s.levelName = "Q2_Jungle_3Player";
+    CHECK_EQ(app::CFrontEndHost::LevelForSetup(s), std::string("Q2_Jungle_3Player"));
 }
 
 TEST(LevelIndexFollowsLevelTable) {

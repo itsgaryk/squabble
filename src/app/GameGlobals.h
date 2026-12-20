@@ -131,6 +131,10 @@ public:
     // empty, for Ceremony_LevelAssemble (Game.AddTerritory reveals them,
     // Game.AddLittlePerson fills them). Returns false if the level cannot be read.
     static bool LoadLevel(std::string_view name, bool assemble = false);
+    // DECOMP-66: the challenge, showdown or domination level the next
+    // LoadLevel plays (CGame::SetChallenge before Create, with the
+    // ChallengeLevelData). iType < 0 clears it. One LoadLevel uses it.
+    static void SetNextChallenge(int iType, int iLevelId);
     // Starts a global Lua function as a script thread (CLuaManager::StartThread
     // 0x82219668), e.g. "Ceremony_LevelAssemble". Returns the thread id or -1.
     static int StartScriptThread(std::string_view function);

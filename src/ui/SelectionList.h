@@ -1,0 +1,100 @@
+#pragma once
+// CSelectionList: the left/right option wheel of the match setup scenes
+// (opponents, maps, cups, challenges). ctor 0x8215fc30 (0x5c bytes), one
+// 0xe4-byte item per entry (0x82161a88).
+//
+//   +0x00 render tree, +0x04 / +0x08 arrow sprites (General frame 0x57)
+//   +0x0c item vector, +0x1c count, +0x20 position, +0x28 current index
+//   +0x2c type, +0x30 state, +0x34 queued scrolls, +0x38 scroll speed,
+//   +0x3c scroll direction, +0x50 / +0x51 shown, +0x54 fade time
+//
+// The original draws the entries on a rotating wheel (each entry's angle is
+// in its table, e.g. 324, 288 ... for the opponents) and fades the wheel in
+// once the play pal avatar is ready. Squabble keeps the selection logic and
+// draws the arrows plus the current entry (label and picture); the wheel
+// animation is not reconstructed yet.
+#include <string>
+#include <vector>
+
+namespace XBJam {
+class CBitmapText;
+class CRenderTree;
+class CSprite;
+}  // namespace XBJam
+
+namespace ui {
+
+class IFrontEndServices;
+
+// One 0x30-byte entry of a list table (e.g. the opponents at 0x827e2748).
+struct SListEntry {
+    float scale;         // +0x08 picture scale
+    float depth;         // +0x0c wheel depth scale
+    float angle;         // +0x10 position on the wheel (degrees)
+    const char* textKey; // +0x18 GameText key (map lists: the level file)
+    const char* playPal; // +0x20 play pal line when the entry comes round
+    int value;           // +0x24 RetValue
+    int frame;           // +0x28 General.xbjampack picture
+    int stat;            // +0x2c profile statistic of the cup/challenge (-1 none)
+};
+
+class CSelectionList {
+public:
+    // 0x8215fc30 types: 1 opponents, 2 maps, 3 cups and challenges (wait
+    // for the play pal avatar), 4 player cup (waits for avatar 0).
+    enum EType { Type_Opponents = 1, Type_Maps = 2, Type_Cups = 3, Type_PlayerCup = 4 };
+    // +0x30
+    enum EState { State_Hidden = 0, State_Browsing = 1, State_Selected = 2 };
+
+    CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* frontEndTree, int count,
+                   const SListEntry* entries, float x, float y, int type);
+    ~CSelectionList();
+    CSelectionList(const CSelectionList&) = delete;
+    CSelectionList& operator=(const CSelectionList&) = delete;
+
+    // 0x8215f050 / 0x8215f3c8: one entry back / forward (wrapping). False
+    // while hidden or selected.
+    bool ScrollLeft();
+    bool ScrollRight();
+    void Update(float dt);                        // 0x8215f758
+
+    int RetIndex() const { return miIndex; }
+    int RetValue() const;                         // 0x8215ea88
+    int RetValueAt(int index) const;
+    int RetCount() const { return static_cast<int>(mEntries.size()); }
+    const SListEntry& RetEntry(int index) const { return mEntries[index]; }
+    // 0x8215ebe8 / 0x8215eb98: entries taken already (opponents).
+    bool RetIsUsed(int value) const;
+    void SetIsUsed(int value, bool used);
+    // 0x8215ec88: locked entries cannot be chosen (cups and challenges not
+    // unlocked yet). Squabble has no profile yet: nothing is locked.
+    bool RetIsLocked(int index) const;
+    void SetLocked(int index, bool locked);
+    // 0x8215ea40: a scroll is still moving.
+    bool RetIsScrolling() const { return false; }
+
+    int RetState() const { return miState; }
+    void SetState(int state) { miState = state; }
+    // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
+    void Select() { miState = State_Selected; }
+    void Unselect() { miState = State_Browsing; }
+    void SetIndex(int index);
+
+private:
+    void Refresh();
+
+    IFrontEndServices& mServices;
+    std::vector<SListEntry> mEntries;
+    std::vector<bool> mUsed;
+    std::vector<bool> mLocked;
+    float mfX, mfY;
+    int miType;
+    int miIndex = 0;
+    int miState = State_Browsing;
+    XBJam::CRenderTree* mpcTree = nullptr;
+    XBJam::CSprite* mpcArrow[2] = {};
+    XBJam::CSprite* mpcPicture = nullptr;
+    XBJam::CBitmapText* mpcLabel = nullptr;
+};
+
+}  // namespace ui

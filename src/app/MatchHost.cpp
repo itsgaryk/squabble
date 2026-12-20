@@ -246,7 +246,10 @@ game::CPlayerArtificial MakePlayer(int owner, int persona) {
     game::CAIData& data = CGameGlobals::RetAIData();
     if (persona < 0 || persona >= data.RetNumArtificialPlayers()) persona = game::kPersonaGood;
     if (persona >= data.RetNumArtificialPlayers()) return game::CPlayerArtificial();
-    const game::SArtificialPlayerData& d = data.RetArtificialPlayerData(persona);
+    // DECOMP-66: a challenge level's think time and word skills replace the
+    // persona's own (CPlayerArtificial ctor 0x821ca554..0x821ca5d4).
+    game::SArtificialPlayerData d = data.RetArtificialPlayerData(persona);
+    CFrontEndHost::RetChallengeOverrides().ApplyToArtificialPlayer(persona, d);
     const auto& memory = data.RetMemoryLevels();
     const int rounds = d.iMemory >= 0 && d.iMemory < static_cast<int>(memory.size()) ? memory[d.iMemory] : 0;
     return game::CPlayerArtificial(owner, d, persona, rounds);

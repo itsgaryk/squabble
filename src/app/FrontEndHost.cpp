@@ -1,5 +1,6 @@
 #include "app/FrontEndHost.h"
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "engine/Debug.h"
 #include "engine/File.h"
 #include "engine/System.h"
+#include "game/ChallengeData.h"
 #include "input/FrontEndInput.h"
 #include "render/RenderManager.h"
 #include "ui/FrontEnd.h"
@@ -44,6 +46,8 @@ public:
         return true;
     }
     void OnAction(ui::EFrontEndAction action) override;
+    int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
+    void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
 };
 
 struct SHost {
@@ -56,6 +60,9 @@ struct SHost {
     // Actions that change the scene chain wait for the end of the frame:
     // they arrive from inside a scene's message handler.
     bool startGamePending = false;
+    // Opponent overrides of the chosen challenge level (0x8284b290), taken
+    // by the CPlayerArtificial constructors.
+    game::CChallengeOverrides challengeOverrides;
 };
 
 SHost& H() {
@@ -86,6 +93,23 @@ void CAppFrontEndServices::OnAction(ui::EFrontEndAction action) {
     }
 }
 
+// 0x821a2de0 (challenge), 0x821a2bd0 (showdown), 0x821a29c0 (domination).
+void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) {
+    const game::CChallengeData& data = CGameGlobals::RetChallengeData().RetData();
+    const auto eType = static_cast<game::EChallengeType>(type);
+    for (int slot = 1; slot < 4; ++slot) state.playerSlots[slot] = 13;  // 0x82139188(slot, 13)
+    const std::array<int, 3> players = H().challengeOverrides.SetFromLevel(data, eType, levelId);
+    int count = 1;
+    for (int i = 0; i < 3; ++i) {
+        if (players[i] >= game::kChallengeEmptyPlayer) continue;
+        state.playerSlots[i + 1] = players[i];
+        ++count;
+    }
+    state.playerSlots[0] = 10;  // the local human
+    state.numPlayers = count;
+    state.levelName = CFrontEndHost::LevelFromFile(data.RetLevelName(eType, levelId));
+}
+
 // The local stand-in for GameConnectScene -> LoadingScene -> GamePlayScene
 // (the console's QNet session in between is not needed locally): the match
 // for the chosen player count runs in CMatchHost (DECOMP-67), which loads
@@ -95,9 +119,18 @@ void StartLocalGame() {
     const ui::SFrontEndState& state = h.frontEnd->State();
     const int players = PlayersInSetup(state);
     SMatchSetup setup;
-    setup.level = CFrontEndHost::LevelForPlayers(players);
+    setup.level = CFrontEndHost::LevelForSetup(state);  // DECOMP-66: the chosen map or challenge level
     setup.numPlayers = players;
     setup.localOwner = 0;
+    setup.timer = state.timerOn || state.matchType != 5;  // TimerSelectScene only asks for free play
+    // Player slots 1..3 hold the AI player types (0x82139188): persona = type + 1.
+    for (int slot = 0; slot < 4; ++slot)
+        if (state.playerSlots[slot] >= 0 && state.playerSlots[slot] <= 8)
+            setup.personas[slot] = state.playerSlots[slot] + 1;
+    // Challenge levels: CGame::SetChallenge before Create (in LoadLevel);
+    // other matches drop the previous level's opponent overrides.
+    CGameGlobals::SetNextChallenge(state.challengeType, state.challengeLevelId);
+    if (state.challengeType < 0) h.challengeOverrides.Reset();
     XBJam::Debug_SetChannel("FrontEnd");
     XBJam::Debug_Printf("Start local game: %d players, %s", players, setup.level.c_str());
     if (XBJam::ISystem* system = XBJam::ISystem::Get()) {
@@ -107,6 +140,7 @@ void StartLocalGame() {
     }
     h.frontEnd->NavigateFirst("GamePlayScene.xur");
     CMatchHost::Start(setup);
+    CGameGlobals::SetNextChallenge(-1, -1);
 }
 
 }  // namespace
@@ -171,6 +205,21 @@ bool CFrontEndHost::InjectKey(std::uint16_t vk, int user) {
 
 ui::CFrontEnd* CFrontEndHost::RetFrontEnd() { return H().frontEnd.get(); }
 void CFrontEndHost::SetQuitHandler(std::function<void()> quit) { H().quit = std::move(quit); }
+
+std::string CFrontEndHost::LevelForSetup(const ui::SFrontEndState& state) {
+    if (!state.levelName.empty()) return state.levelName;
+    return LevelForPlayers(PlayersInSetup(state));
+}
+
+std::string CFrontEndHost::LevelFromFile(std::string_view file) {
+    const size_t slash = file.find_last_of("/\\");
+    if (slash != std::string_view::npos) file.remove_prefix(slash + 1);
+    const size_t dot = file.rfind('.');
+    if (dot != std::string_view::npos) file = file.substr(0, dot);
+    return std::string(file);
+}
+
+game::CChallengeOverrides& CFrontEndHost::RetChallengeOverrides() { return H().challengeOverrides; }
 
 std::string CFrontEndHost::LevelForPlayers(int players) {
     if (players < 2) players = 2;

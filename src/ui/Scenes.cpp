@@ -6,6 +6,7 @@
 #include "render/Texture.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
+#include "ui/MatchSetupScenes.h"
 
 namespace ui {
 
@@ -299,6 +300,8 @@ void CMatchTypeScene::OnButtonPressed(CButton* button, int user, bool* handled) 
     const int index = RetButtonIndex(button);
     s.rankedMatch = false;
     s.matchType = index;
+    s.challengeType = -1;  // set again by the cup and challenge scenes
+    s.levelName.clear();
     switch (index) {
         case 0:
             // 0x82139188 slot types as the console sets them (the trial
@@ -533,6 +536,7 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
     add("CPauseScene", [](CFrontEnd& f) { return std::make_unique<CPauseScene>(f); });
     add("CConfirmScene", [](CFrontEnd& f) { return std::make_unique<CConfirmScene>(f); });
     add("CPlayAgainScene", [](CFrontEnd& f) { return std::make_unique<CPlayAgainScene>(f); });
+    RegisterMatchSetupScenes(frontEnd);  // MatchSetupScenes.h (DECOMP-66)
 
     // Scenes not reconstructed yet, and Xbox LIVE / marketplace scenes,
     // with the title their console version shows.
@@ -542,23 +546,9 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
         int action;
     };
     static const SStub kStubs[] = {
-        {"CHowToPlayScene", "Title_HowToPlay", -1},
-        {"CControlsScene", "Title_Controls_MakingWords", -1},
-        {"CSettingsScene", "Title_Settings", -1},
         {"CSettingsCameraScene", "Title_SettingsCamera", -1},
-        {"CLegalsScene", "Title_Legals", -1},
-        {"CCreditsScene", "Title_Credits", -1},
-        {"CPlayerStatisticsScene", "Title_PlayerStats", -1},
-        {"COpponentSelectScene", "Title_ChooseOpponents", -1},
-        {"CMapSelectScene", "Title_ChooseMap", -1},
-        {"CTimerSelectScene", "Title_TimerSelect", -1},
-        {"CCupSelectScene", "Title_CupSelect", -1},
-        {"CPlayerCupSelectScene", "Title_PlayerCupSelect", -1},
-        {"CChallengeModeScene", "Title_ChallengeSelect", -1},
         {"CGameOptionsScene", "Title_GameSetup", -1},
-        {"CGameReadyScene", "Title_GameReady", -1},
         {"CGameTypeScene", "Title_MultiplayerGameType", -1},
-        {"CGameConnectScene", "Title_Connecting_01", static_cast<int>(EFrontEndAction::StartGame)},
         {"CGameStartScene", "Title_Starting_01", static_cast<int>(EFrontEndAction::StartGame)},
         {"CLoadingScene", nullptr, -1},
         {"CGamePlayScene", nullptr, -1},
