@@ -1,0 +1,76 @@
+#include "engine/App.h"
+
+#include <algorithm>
+
+#include "engine/Debug.h"
+#include "engine/Globals.h"
+
+namespace {
+AppClass::Factory& RetFactory() {
+    static AppClass::Factory factory;
+    return factory;
+}
+} // namespace
+
+void AppClass::SetFactory(Factory factory) { RetFactory() = std::move(factory); }
+
+std::unique_ptr<AppClass> AppClass::Create() {
+    if (auto& factory = RetFactory()) {
+        if (auto app = factory()) return app;
+    }
+    return std::make_unique<AppClass>();
+}
+
+float AppClass::ClampFrameTime(float dt) {
+    // Same comparisons as 0x82133434: above max -> max, below min -> min.
+    if (dt > kMaxFrameTime) return kMaxFrameTime;
+    if (dt < kMinFrameTime) return kMinFrameTime;
+    return dt;
+}
+
+// 0x82133188 AppClass::Run
+int AppClass::Run(const XBJam::SSystemDesc& desc, long maxFrames) {
+    if (!CGlobals::RetInitialised() && !CGlobals::Init(desc)) return 1;
+    if (!InitialiseFrontEnd()) {
+        XBJam::Debug_SetChannel("Game");
+        XBJam::Debug_Printf("Failed to load the scene.");
+        CGlobals::Shutdown();
+        return 1;
+    }
+    CGlobals::RetSystem()->RetRenderManager().SetRenderCallback([this] { RenderFrontEnd(); });
+
+    while (!mQuit) {
+        if (mPump && !mPump()) break;
+        RunFrame();
+        if (maxFrames > 0 && mFrameCount >= maxFrames) break;
+    }
+
+    CGlobals::RetSystem()->RetRenderManager().SetRenderCallback({});
+    ShutdownFrontEnd();
+    CGlobals::Shutdown();
+    return 0;
+}
+
+float AppClass::RunFrame() {
+    float dt = CGlobals::RetSystem()->Update();
+    dt = ClampFrameTime(dt);
+    Update(dt);
+    return dt;
+}
+
+// 0x821371f0 AppClass::Update
+void AppClass::Update(float dt) {
+    HandleSystemNotifications();
+    XBJam::Debug_SetChannel("App");
+    ++mFrameCount;
+    ApplyFrontEndTransition();
+    UpdateMenuState();
+    UpdatePlayerAvatars(dt);
+    UpdateGlobals(dt);
+    ProcessNetworkMessages(dt);
+    UpdateFrontEndInput(dt);
+    UpdateGame(dt);
+    UpdateHousekeeping();
+}
+
+void AppClass::UpdateGlobals(float dt) { CGlobals::Update(dt); }
