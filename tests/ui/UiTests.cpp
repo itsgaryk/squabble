@@ -146,7 +146,9 @@ TEST(XuiInterpolation) {
     b.push(10.0); b.push(30.0);
     Value v = xui::Interpolate(a, b, 0.5f);
     CHECK(Near(v[0].asFloat(), 5.0f) && Near(v[1].asFloat(), 20.0f));
-    CHECK_EQ(xui::Interpolate(Value("#FF000000"), Value("#FF0000FF"), 0.5f).asString(), std::string("#FF000080"));
+    // Keep the result alive: asString() returns a reference into it.
+    const Value colour = xui::Interpolate(Value("#FF000000"), Value("#FF0000FF"), 0.5f);
+    CHECK_EQ(colour.asString(), std::string("#FF000080"));
     CHECK(xui::Interpolate(Value(true), Value(false), 0.5f).asBool());
     CHECK(!xui::Interpolate(Value(true), Value(false), 1.0f).asBool());
     xui::SKeyframe k;
