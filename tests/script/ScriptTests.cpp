@@ -317,7 +317,7 @@ public:
 class TestAIDataHost final : public script::LoggingAIDataHost {
 public:
     using LoggingAIDataHost::LoggingAIDataHost;
-    void SetArtificialPlayerData(double key, double value) override { pairs.emplace_back(key, value); }
+    void SetArtificialPlayerData(double key, const script::ScriptValue& value) override { pairs.emplace_back(key, value.number); }
     std::vector<std::pair<double, double>> pairs;
 };
 

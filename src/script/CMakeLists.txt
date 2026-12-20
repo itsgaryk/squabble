@@ -14,5 +14,6 @@ add_library(squabble_script STATIC
   EngineLuaManager.cpp
   ${SQUABBLE_SCRIPT_HOSTS})
 target_include_directories(squabble_script PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(squabble_script PUBLIC squabble_engine squabble_lua)
+# The host implementations (hosts/GameHosts.cpp) sit on the game rules.
+target_link_libraries(squabble_script PUBLIC squabble_engine squabble_game squabble_lua)
 

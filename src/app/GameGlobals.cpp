@@ -1,0 +1,436 @@
+#include "app/GameGlobals.h"
+
+#include <array>
+#include <optional>
+#include <vector>
+
+#include "app/LevelView.h"
+#include "app/ScriptRenderer.h"
+#include "audio/AudioManager.h"
+#include "audio/MusicManager.h"
+#include "audio/SoundBank.h"
+#include "engine/Debug.h"
+#include "engine/Entity.h"
+#include "engine/File.h"
+#include "engine/Globals.h"
+#include "engine/System.h"
+#include "engine/data/Dictionary.h"
+#include "game/EngineData.h"
+#include "render/RenderManager.h"
+#include "script/EngineLuaManager.h"
+
+namespace app {
+
+namespace {
+
+// Reads render assets through XBJam::CFile, so names match the imported
+// folder case-insensitively like the Xbox file system did.
+class CEngineAssetSource final : public XBJam::IAssetSource {
+public:
+    bool ReadFile(const std::string& path, std::vector<uint8_t>* out) override {
+        bool ok = false;
+        *out = XBJam::CFile::ReadAll(path, &ok);
+        return ok;
+    }
+};
+
+// script::IScriptAudio: Script.PlaySound plays on the sound bank attached to
+// the Lua manager (CLuaManager+0x34, set by 0x82200230).
+class CScriptAudio final : public script::IScriptAudio {
+public:
+    void SetBank(XBJam::CSoundBank* bank) { mpBank = bank; }  // 0x82200230
+    void PlayCue(std::string_view cue) override {
+        if (mpBank) mpBank->PlaySound(cue);  // 0x82202a30
+    }
+
+private:
+    XBJam::CSoundBank* mpBank = nullptr;
+};
+
+void Log(const char* text) {
+    XBJam::Debug_SetChannel("Game");
+    XBJam::Debug_Printf("%s", text);
+}
+
+// Territory textures preloaded by StartLoadExtra (tables 0x827e4ae8,
+// 0x827e4afc, 0x827e4b10, 0x827e4ac0; red, blue, yellow, green, neutral).
+constexpr std::array<const char*, 4> kTerritoryTextureSets = {"Territory%s.png", "Territory%sSide.png",
+                                                              "Territory%sTop.png", "TerritoryHighlight%s.png"};
+constexpr std::array<const char*, 5> kTerritoryColours = {"Red", "Blue", "Yellow", "Green", "Neutral"};
+
+// "Load UI audio" (StartLoadExtra): the wave banks, in the order of the table
+// the function builds on its stack.
+constexpr std::array<const char*, 13> kWaveBanks = {
+    "Audio/Alien.xwb",      "Audio/Caveman.xwb", "Audio/Game.xwb",  "Audio/GameAmbience.xwb", "Audio/GameNatural.xwb",
+    "Audio/GI.xwb",         "Audio/Highlander.xwb", "Audio/Loading.xwb", "Audio/Ninja.xwb",   "Audio/Pirate.xwb",
+    "Audio/Robot.xwb",      "Audio/UI.xwb",      "Audio/Valkyrie.xwb",
+};
+
+struct SState {
+    SStartupOptions options;
+    bool installed = false;
+    bool deferLoading = false;
+    bool loadedInitial = false, loaded = false, loadedExtra = false;
+
+    CEngineAssetSource assets;
+    XBJam::CPngImageDecoder decoder;
+    CScriptAudio scriptAudio;
+    XBJam::CRenderManager* renderManager = nullptr;  // owned by ISystem
+    std::unique_ptr<CScriptRenderer> scriptRenderer;
+    XBJam::CRenderTree* gameTree2D = nullptr;        // 0x821f35d8
+    XBJam::CRenderTree* scriptTree = nullptr;        // ms2D.mpcScriptRenderTree
+    XBJam::CCamera* gameCamera = nullptr;
+    XBJam::CRenderTree3D* gameTree3D = nullptr;      // 0x821f35e8
+
+    game::CRandom random;
+    game::CAIData aiData;
+    script::CAvatarCameraData avatarCameraData;
+    script::CGameCameraData gameCameraData;
+    game::CWordList wordList;
+    engine::data::StringTable gameText;
+    std::unique_ptr<CMusicManager> musicManager;
+    XBJam::CSoundBank* uiSoundBank = nullptr;       // 0x8284b640
+
+    // Lua table hosts.
+    script::LoggingHosts loggingHosts{[](std::string_view line) {
+        XBJam::Debug_SetChannel("Lua");
+        XBJam::Debug_Printf("[stub] %.*s", static_cast<int>(line.size()), line.data());
+    }};
+    script::CWordListHost wordListHost;
+    std::unique_ptr<script::CAIDataHost> aiDataHost;
+    script::CChallengeLevelDataHost challengeHost;
+    std::unique_ptr<script::CGameCameraDataHost> gameCameraHost;
+    std::unique_ptr<script::CAvatarCameraDataHost> avatarCameraHost;
+    std::unique_ptr<script::CGameTextHost> gameTextHost;
+    std::unique_ptr<script::CEntityManagerHost> entityManagerHost;
+    std::unique_ptr<script::CGameHost> gameHost;
+    std::unique_ptr<script::CQuarrelHost> quarrelHost;
+    script::EngineHosts hosts;
+
+    std::vector<std::function<void()>> initSteps;
+    std::vector<std::function<void(float)>> updateSteps;
+
+    std::optional<engine::data::Level> level;
+    std::unique_ptr<game::CGame> game;  // gGame (0x8283fe40)
+    std::unique_ptr<CLevelView> levelView;
+
+    SState() {
+        aiDataHost = std::make_unique<script::CAIDataHost>(aiData);
+        gameCameraHost = std::make_unique<script::CGameCameraDataHost>(gameCameraData);
+        avatarCameraHost = std::make_unique<script::CAvatarCameraDataHost>(avatarCameraData);
+        gameTextHost = std::make_unique<script::CGameTextHost>(&gameText, random);
+        entityManagerHost = std::make_unique<script::CEntityManagerHost>(StubSink());
+        script::CGameHost::SServices services;
+        services.game = [this] { return game.get(); };
+        services.random = &random;
+        services.playSound = [](std::string_view cue) { CGameGlobals::PlaySound(cue); };
+        gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
+        quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
+
+        hosts = loggingHosts.Hosts();  // Scene, Button, AmbientEffectManager stay stubs
+        hosts.wordList = &wordListHost;
+        hosts.aiData = aiDataHost.get();
+        hosts.challengeLevelData = &challengeHost;
+        hosts.gameCameraData = gameCameraHost.get();
+        hosts.avatarCameraData = avatarCameraHost.get();
+        hosts.gameText = gameTextHost.get();
+        hosts.entityManager = entityManagerHost.get();
+        hosts.game = gameHost.get();
+        hosts.quarrel = quarrelHost.get();
+    }
+
+    static script::LogSink StubSink() {
+        return [](std::string_view line) {
+            XBJam::Debug_SetChannel("Lua");
+            XBJam::Debug_Printf("[stub] %.*s", static_cast<int>(line.size()), line.data());
+        };
+    }
+};
+
+SState& S() {
+    static SState* state = new SState();  // lives for the program (hosts are referenced by Lua upvalues)
+    return *state;
+}
+
+// Render manager creation (ISystem::Factories().render): the draw engine's
+// factory, plus the trees the game creates on it.
+void OnRenderManagerCreated(XBJam::CRenderManager& manager) {
+    SState& s = S();
+    s.renderManager = &manager;
+    s.gameTree2D = manager.CreateRenderTree();
+    s.scriptTree = manager.CreateRenderTree();
+    manager.SetScriptRenderTree(s.scriptTree);
+    s.gameCamera = manager.CreateCamera();
+    s.gameTree3D = manager.CreateRenderTree3D(s.gameCamera);
+    CEntity::SetDefaultRenderTree(s.gameTree2D);
+    CEntity3D::SetDefaultRenderTree(s.gameTree3D);
+    s.scriptRenderer = std::make_unique<CScriptRenderer>(manager);
+}
+
+// CGlobals::Init step 3: register the Lua tables in the original order.
+void RegisterLuaBindings() {
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager())
+        script::RegisterEngineBindings(*lua, S().hosts);
+}
+
+// CGlobals::Init step 4.
+void CreateGameObjects() {
+    SState& s = S();
+    Log("Create AIData");
+    Log("Create AvatarCameraData");
+    Log("Create ChallengeData");
+    // 0x821c4f58: the music manager plays on the UI bank (getter 0x821a21c8).
+    s.musicManager = std::make_unique<CMusicManager>([] { return S().uiSoundBank; });
+    if (!s.deferLoading) {
+        CGameGlobals::StartLoadingLoadInitial();
+        CGameGlobals::StartLoad();
+        CGameGlobals::StartLoadExtra();
+    }
+    for (auto& step : s.initSteps) step();
+}
+
+void DestroyGameObjects() {
+    SState& s = S();
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
+    s.scriptAudio.SetBank(nullptr);
+    s.levelView.reset();
+    s.game.reset();
+    s.level.reset();
+    s.musicManager.reset();
+    s.uiSoundBank = nullptr;
+    s.scriptRenderer.reset();
+    CEntity::SetDefaultRenderTree(nullptr);
+    CEntity3D::SetDefaultRenderTree(nullptr);
+    if (s.renderManager) {
+        s.renderManager->SetScriptRenderTree(nullptr);
+        s.renderManager->DestroyRenderTree3D(s.gameTree3D);
+        s.renderManager->DestroyCamera(s.gameCamera);
+        s.renderManager->DestroyRenderTree(s.scriptTree);
+        s.renderManager->DestroyRenderTree(s.gameTree2D);
+    }
+    s.gameTree3D = nullptr;
+    s.gameCamera = nullptr;
+    s.scriptTree = s.gameTree2D = nullptr;
+    s.renderManager = nullptr;
+    s.loadedInitial = s.loaded = s.loadedExtra = false;
+}
+
+// CGlobals::Update (0x821a7ed8): step 4 is the music manager (0x8284b5f8),
+// before the entity manager.
+void UpdateBeforeEntities(float dt) {
+    if (CMusicManager* music = S().musicManager.get()) music->Update(dt);
+}
+
+void UpdateAfterEntities(float dt) {
+    for (auto& step : S().updateSteps) step(dt);
+}
+
+XBJam::CAudioManager* Audio() { return XBJam::CAudioManager::Get(); }
+
+}  // namespace
+
+void CGameGlobals::Install(const SStartupOptions& options) {
+    SState& s = S();
+    s.options = options;
+    s.installed = true;
+
+    XBJam::SManagerFactories& f = XBJam::ISystem::Factories();
+    if (!options.headless) {
+        auto make = XBJam::MakeRenderManagerFactory(s.assets, s.decoder);
+        f.render = [make](const XBJam::SSystemDesc& desc) -> std::unique_ptr<XBJam::IRenderManager> {
+            std::unique_ptr<XBJam::IRenderManager> manager = make(desc);
+            if (auto* rm = dynamic_cast<XBJam::CRenderManager*>(manager.get())) OnRenderManagerCreated(*rm);
+            return manager;
+        };
+    } else {
+        f.render = nullptr;
+    }
+    XBJam::CAudioManager::SOptions audio;
+    audio.openDevice = options.audioDevice;
+    XBJam::InstallAudioManager(audio);  // DECOMP-23
+    script::InstallLuaManagerFactory([] {
+        XBJam::CLuaManager::Services services;
+        services.renderer = S().scriptRenderer.get();  // null when headless: no-op renderer
+        services.audio = &S().scriptAudio;
+        return services;
+    });
+
+    CGlobals::Hooks& hooks = CGlobals::RetHooks();
+    hooks.registerLuaBindings = RegisterLuaBindings;
+    hooks.createGameObjects = CreateGameObjects;
+    hooks.destroyGameObjects = DestroyGameObjects;
+    hooks.updateBeforeEntities = UpdateBeforeEntities;
+    hooks.updateAfterEntities = UpdateAfterEntities;
+}
+
+void CGameGlobals::Uninstall() {
+    SState& s = S();
+    CGlobals::RetHooks() = {};
+    XBJam::ISystem::Factories() = {};
+    s.installed = false;
+}
+
+script::EngineHosts& CGameGlobals::RetHosts() { return S().hosts; }
+void CGameGlobals::AddInitStep(std::function<void()> step) { S().initSteps.push_back(std::move(step)); }
+void CGameGlobals::AddUpdateStep(std::function<void(float)> step) { S().updateSteps.push_back(std::move(step)); }
+void CGameGlobals::SetDeferLoading(bool defer) { S().deferLoading = defer; }
+
+// 0x821a3c18 StartLoadingLoadInitial
+void CGameGlobals::StartLoadingLoadInitial() {
+    SState& s = S();
+    if (s.loadedInitial) return;
+    s.loadedInitial = true;
+    Log("StartLoadingLoadInitial");
+    if (XBJam::CAudioManager* audio = Audio()) {
+        audio->LoadWaveBank("Audio/Loading.xwb", false);
+        audio->RetSoundBank("Audio/Loading.xsb");
+    }
+    if (s.renderManager) s.renderManager->TextureManager().LoadTexture("Textures/Loading.xbjampack");
+}
+
+// 0x821a8a98 StartLoad
+void CGameGlobals::StartLoad() {
+    SState& s = S();
+    if (s.loaded) return;
+    s.loaded = true;
+    Log("StartLoad");
+    if (XBJam::CAudioManager* audio = Audio()) s.scriptAudio.SetBank(audio->RetSoundBank("Audio/Loading.xsb"));
+
+    Log("Create GameText");  // 0x821a2048 CGameText::CGameText
+    {
+        bool ok = false;
+        const std::vector<uint8_t> bytes =
+            XBJam::CFile::ReadAll("Text/GameText/GameText" + s.options.language + ".json", &ok);
+        std::string error;
+        if (!ok || !engine::data::LoadStringTable(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                                                  s.gameText, &error))
+            Log("Couldn't load the game text");
+    }
+
+    Log("Create Word List");  // 0x821f4f40 CWordList::CWordList
+    {
+        bool okWords = false, okMax = false;
+        const std::vector<uint8_t> words = XBJam::CFile::ReadAll("Text/WordList.dict", &okWords);
+        const std::vector<uint8_t> maxWords = XBJam::CFile::ReadAll("Text/MaxWordList.dict", &okMax);
+        engine::data::Dictionary d, m;
+        if (okWords && okMax && d.load(words) && m.load(maxWords)) game::LoadWordList(s.wordList, d, m);
+        else Log("Couldn't load the word lists");
+    }
+
+    Log("Init Lua");
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->RunScript("Scripts/gameinit.lua");
+
+    Log("Load Fonts 1");
+    Log("Load general Textures");
+    if (s.renderManager) {
+        s.renderManager->TextureManager().LoadTexture("Textures/GenericFont.xbjampack");
+        s.renderManager->TextureManager().LoadTexture("Textures/BlackFont.xbjampack");
+        s.renderManager->TextureManager().LoadTexture("Textures/General.xbjampack");
+    }
+}
+
+// 0x821a5ba8 StartLoadExtra (+ 0x821a5350 for the UI sound bank)
+void CGameGlobals::StartLoadExtra() {
+    SState& s = S();
+    if (s.loadedExtra) return;
+    s.loadedExtra = true;
+    Log("StartLoadExtra");
+    if (s.renderManager) {
+        char name[96];
+        for (const char* colour : kTerritoryColours)
+            for (const char* set : kTerritoryTextureSets) {
+                std::snprintf(name, sizeof(name), set, colour);
+                // TerritoryHighlightNeutral is "TerritoryHighlight.png" in the table.
+                std::string path = std::string("Models/Textures/") + name;
+                if (std::string_view(colour) == "Neutral" && std::string_view(set) == "TerritoryHighlight%s.png")
+                    path = "Models/Textures/TerritoryHighlight.png";
+                s.renderManager->TextureManager().LoadTexture(path);
+            }
+    }
+    Log("Init ceremonies");
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) {
+        lua->RunScript("Scripts/ceremonies.lua");
+        lua->RunScript("Scripts/Tutorial.lua");
+    }
+    if (s.renderManager) {
+        s.renderManager->TextureManager().LoadTexture("Textures/BlackFontBold.xbjampack");
+        s.renderManager->TextureManager().LoadTexture("Textures/BlackFontItalic.xbjampack");
+    }
+    Log("Load UI audio");
+    if (XBJam::CAudioManager* audio = Audio()) {
+        for (const char* bank : kWaveBanks) {
+            XBJam::Debug_SetChannel("Game");
+            XBJam::Debug_Printf("Load %s audio", bank);
+            audio->LoadWaveBank(bank, false);
+        }
+        // 0x821a5350: UI sound bank -> 0x8284b2fc / 0x8284b640 and the Lua manager.
+        Log("Load UI sound bank");
+        s.uiSoundBank = audio->RetSoundBank("Audio/UI.xsb");
+        s.scriptAudio.SetBank(s.uiSoundBank);
+    }
+}
+
+bool CGameGlobals::RetLoadFinished() { return S().loadedExtra; }
+
+game::CRandom& CGameGlobals::RetRandom() { return S().random; }
+game::CAIData& CGameGlobals::RetAIData() { return S().aiData; }
+script::CAvatarCameraData& CGameGlobals::RetAvatarCameraData() { return S().avatarCameraData; }
+script::CGameCameraData& CGameGlobals::RetGameCameraData() { return S().gameCameraData; }
+script::CChallengeLevelDataHost& CGameGlobals::RetChallengeData() { return S().challengeHost; }
+game::CWordList& CGameGlobals::RetWordList() { return S().wordList; }
+const engine::data::StringTable& CGameGlobals::RetGameText() { return S().gameText; }
+CMusicManager* CGameGlobals::RetMusicManager() { return S().musicManager.get(); }
+XBJam::CSoundBank* CGameGlobals::RetUISoundBank() { return S().uiSoundBank; }
+XBJam::CRenderManager* CGameGlobals::RetRenderManager() { return S().renderManager; }
+script::CGameHost& CGameGlobals::RetGameHost() { return *S().gameHost; }
+script::CQuarrelHost& CGameGlobals::RetQuarrelHost() { return *S().quarrelHost; }
+
+int CGameGlobals::PlaySound(std::string_view cue) {
+    XBJam::CSoundBank* bank = S().uiSoundBank;
+    return bank ? bank->PlaySound(cue) : -1;
+}
+
+void CGameGlobals::SetCategoryVolume(std::string_view category, float linear) {
+    if (XBJam::CAudioManager* audio = Audio()) {
+        audio::xact::Engine& engine = audio->RetEngine();
+        engine.SetVolume(engine.GetCategory(category), linear);
+    }
+}
+
+bool CGameGlobals::LoadLevel(std::string_view name) {
+    SState& s = S();
+    bool ok = false;
+    const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll("Levels/" + std::string(name) + ".json", &ok);
+    engine::data::Level level;
+    std::string error;
+    if (!ok || !engine::data::LoadLevel(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                                        level, &error)) {
+        XBJam::Debug_SetChannel("Game");
+        XBJam::Debug_Printf("Couldn't load level %.*s %s", static_cast<int>(name.size()), name.data(), error.c_str());
+        return false;
+    }
+    s.level = std::move(level);
+    s.game = std::make_unique<game::CGame>();
+    s.game->Create(game::LevelDataFromLevel(*s.level));
+    s.gameHost->ResetLevelAssemble();
+
+    if (s.renderManager) {
+        if (!s.levelView) s.levelView = std::make_unique<CLevelView>(*s.renderManager, *s.gameTree3D);
+        s.levelView->Build(*s.level);
+        // The strategic camera of the level (GameCamera.lua tables, in the
+        // order of the level table 0x8200c51b).
+        const int index = script::RetLevelIndex(name);
+        const script::SCameraVec3* eye =
+            s.gameCameraData.RetEntry(script::CGameCameraData::kStrategicPos, index);
+        const script::SCameraVec3* at = s.gameCameraData.RetEntry(script::CGameCameraData::kLookAt, index);
+        if (eye) s.gameCamera->SetPosition({eye->x, eye->y, eye->z});
+        if (at) s.gameCamera->SetLookAt({at->x, at->y, at->z});
+    }
+    return true;
+}
+
+game::CGame* CGameGlobals::RetGame() { return S().game.get(); }
+const engine::data::Level* CGameGlobals::RetLevel() { return S().level ? &*S().level : nullptr; }
+CLevelView* CGameGlobals::RetLevelView() { return S().levelView.get(); }
+
+}  // namespace app

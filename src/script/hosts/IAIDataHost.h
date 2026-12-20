@@ -23,7 +23,7 @@ public:
     // player) and is kept in 0x8284801c; the following keys store `value` at index key-2 of the
     // selected array (memory levels 0x82847ff8[3], debug players 0x82848008[5], multiplier
     // 0x82848004, AI player records). Logs "Data Error in ArtificialPlayers.lua" on bad input.
-    virtual void SetArtificialPlayerData(double key, double value) = 0;
+    virtual void SetArtificialPlayerData(double key, const ScriptValue& value) = 0;
 
     // 0x82170c60 AIData.SetPlayerOrder
     // Debug: forces the turn order (top two stack values), sets flag 0x82847fe0.

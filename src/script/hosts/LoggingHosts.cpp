@@ -112,7 +112,7 @@ void LoggingEntityManagerHost::UseSmallFont(bool small) {
     LogCall(Format("EntityManager.UseSmallFont", small));
 }
 
-void LoggingAIDataHost::SetArtificialPlayerData(double key, double value) {
+void LoggingAIDataHost::SetArtificialPlayerData(double key, const ScriptValue& value) {
     LogCall(Format("AIData.SetArtificialPlayerData", key, value));
 }
 
