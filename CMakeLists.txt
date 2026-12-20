@@ -12,11 +12,15 @@ option(SQUABBLE_BUILD_TESTS "Build unit tests" ON)
 
 include(cmake/Dependencies.cmake)
 
+# Before any add_subdirectory so tests registered below src/ and tools/ count.
+if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
+  enable_testing()
+endif()
+
 add_subdirectory(src)
 if(SQUABBLE_BUILD_IMPORTER AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
   add_subdirectory(tools/importer)
 endif()
 if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
-  enable_testing()
   add_subdirectory(tests)
 endif()
