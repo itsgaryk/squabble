@@ -1,0 +1,203 @@
+#include "game/PlayerData.h"
+
+#include <algorithm>
+
+#include "game/Map.h"
+
+namespace game {
+
+namespace {
+// 0x8200fb94
+constexpr int kDifficultyMultiplier[10] = {1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+}  // namespace
+
+int CPlayerData::RetDifficultyMultiplier(int iDifficulty) {
+    if (iDifficulty < 0 || iDifficulty >= 10) return 1;
+    return kDifficultyMultiplier[iDifficulty];
+}
+
+// 0x821d0200 CPlayerData::InitNewRound
+void CPlayerData::InitNewRound(int iCurrentOwner, const std::vector<int>& aiOwnedTerritories) {
+    m_iCurrentOwner = iCurrentOwner;
+    for (SOwnerTurnData& o : m_aOwners) {
+        o.iWins = 0;
+        o.iStreak = 0;
+        o.iUnknown2e4 = 0;
+    }
+    m_aSquads.clear();
+    for (size_t i = 0; i < aiOwnedTerritories.size(); ++i) {
+        SSquad squad;
+        squad.iId = static_cast<int>(i);
+        squad.aiTerritories.push_back(aiOwnedTerritories[i]);
+        m_aSquads.push_back(std::move(squad));
+    }
+}
+
+// 0x821cec00
+int CPlayerData::RetSquadForTerritory(int iTerritory) const {
+    for (const SSquad& s : m_aSquads)
+        for (int t : s.aiTerritories)
+            if (t == iTerritory) return s.iId;
+    return -1;
+}
+
+// 0x821ceba8
+int CPlayerData::RetSquadWins(int iSquadId) const {
+    for (const SSquad& s : m_aSquads)
+        if (s.iId == iSquadId) return s.iWins;
+    return -1;
+}
+
+// 0x821cf060 CPlayerData::SetGameReviewStat
+void CPlayerData::AttackerWon(CMap& map, int iSquadId, int iKilled, int iPrisoners,
+                              int iNewTerritory, int iDefenderDifficulty) {
+    const int iMultiplier = RetDifficultyMultiplier(iDefenderDifficulty);
+    for (SSquad& s : m_aSquads) {
+        if (s.iId != iSquadId) continue;
+        s.iWins += 1;
+        s.iKilled += iKilled + iPrisoners;
+        s.iPoints += iMultiplier * iPrisoners * 2 + iMultiplier * iKilled;
+        // Every territory already in the squad banks a reinforcement while
+        // it has room for it.
+        for (int t : s.aiTerritories) {
+            CTerritory& territory = map.RetTerritory(t);
+            int iBanked = territory.RetReinforcements();
+            if (iBanked + territory.RetNumTroops() + 1 < kMaxTroops)
+                territory.SetReinforcements(iBanked + 1);
+        }
+        s.aiTerritories.push_back(iNewTerritory);
+        if (m_aiBestRampage[m_iCurrentOwner] < s.iWins) m_aiBestRampage[m_iCurrentOwner] = s.iWins;
+    }
+    m_aOwners[m_iCurrentOwner].iWins += 1;
+    m_aOwners[m_iCurrentOwner].iStreak += 1;
+}
+
+// 0x821ceb40
+void CPlayerData::SetRampage(int iSquadId) {
+    m_bRampage = false;
+    for (const SSquad& s : m_aSquads) {
+        if (s.iId == iSquadId && s.iWins != 0) {
+            m_bRampage = true;
+            break;
+        }
+    }
+    m_iRampageSquad = iSquadId;
+}
+
+// 0x821cf3c0
+int CPlayerData::EndRampage(CMap& map) {
+    if (!m_bRampage) return 0;
+    m_bRampage = false;
+    int iCleared = 0;
+    for (SSquad& s : m_aSquads) {
+        if (s.iId != m_iRampageSquad) continue;
+        s.iWins = 0;
+        for (int t : s.aiTerritories) {
+            iCleared += map.RetTerritory(t).RetReinforcements();
+            map.RetTerritory(t).SetReinforcements(0);
+        }
+    }
+    // The original resets the streak of the owner of the first squad's first
+    // territory, which is the current player.
+    if (!m_aSquads.empty() && !m_aSquads[0].aiTerritories.empty()) {
+        int iOwner = map.RetTerritory(m_aSquads[0].aiTerritories[0]).RetOwnership();
+        if (iOwner >= 0 && iOwner < kMaxOwners) m_aOwners[iOwner].iStreak = 0;
+    }
+    return iCleared;
+}
+
+// 0x821cf7c8 CPlayerData::SetQuarrelHistory
+void CPlayerData::SetQuarrelHistory(int iActive, int iOpponent, bool bWon, bool bDefended,
+                                    int iQuarrelPoints, int iBonusMultiplier) {
+    int iSkill = bWon ? 90 : 15;
+    if (iQuarrelPoints > 0) iSkill += bWon ? -iBonusMultiplier * iQuarrelPoints
+                                           : iBonusMultiplier * iQuarrelPoints;
+    if (iSkill < 15) iSkill = 15;
+    else if (iSkill > 90) iSkill = 90;
+    m_aHistory[iActive].push_back({iOpponent, bWon, bDefended, iSkill});
+}
+
+// 0x821ced80
+int CPlayerData::RetSkill(int iOwner, int iMemory) const {
+    const std::vector<SQuarrelHistoryEntry>& h = m_aHistory[iOwner];
+    const int iSize = static_cast<int>(h.size());
+    const int iCount = iMemory == 0 ? iSize : iMemory;
+    int iSum = m_iBaseSkill;
+    int iLeft = iCount;
+    for (int i = iSize - 1; i >= 0 && iLeft >= 1; --i, --iLeft) iSum += h[i].iSkill;
+    return iSum / (std::min(iCount, iSize) + 1);
+}
+
+// 0x821cee28
+int CPlayerData::RetProjectedSkill(int iOwner, int iMemory) const {
+    int m = static_cast<int>(m_aHistory[iOwner].size());
+    if (m < iMemory) m = iMemory;
+    return (RetSkill(iOwner, iMemory) * (m + 1) + 100) / (m + 2);
+}
+
+// 0x821cecf0
+int CPlayerData::RetGrudgeTarget(int iOwner) const {
+    int iResult = 0;
+    for (int k = 0; k < kMaxOwners; ++k) {
+        int n = 0;
+        for (const SQuarrelHistoryEntry& e : m_aHistory[iOwner])
+            if (e.bDefended && e.iOpponent == k) ++n;
+        if (n > 0) iResult = k;
+    }
+    return iResult;
+}
+
+// 0x821cdd08
+void CPlayerData::AddSpoilsOfWar(int iOwner, int iSpoils) {
+    SOwnerTurnData& o = m_aOwners[iOwner];
+    int iTotal = o.iSpoilsOfWar + iSpoils;
+    o.iPowerups += iTotal / 50;
+    o.iSpoilsOfWar = iTotal % 50;
+}
+
+// 0x821cddf8 CPlayerData::SetPowerupUsed
+void CPlayerData::SetPowerupUsed(int iOwner, bool bUsed) {
+    SOwnerTurnData& o = m_aOwners[iOwner];
+    if (bUsed && !o.bPowerupUsed) o.iPowerups -= 1;
+    o.bPowerupUsed = bUsed;
+}
+
+// 0x821cea58
+void CPlayerData::SetDownToOneTerritory(bool b) {
+    m_bDownToOne = b;
+    m_iWinsSinceDownToOne = 0;
+    m_iAttacksOnSamePlayer = 0;
+}
+
+// 0x821cea78
+void CPlayerData::AddWinWhileDownToOne() {
+    if (m_bDownToOne) m_iWinsSinceDownToOne += 1;
+}
+
+// 0x821ceaa0 CPlayerData::SetAttacksOnSamePlayer
+void CPlayerData::SetAttacksOnSamePlayer(int iAttackedOwner) {
+    if (m_iLastAttackedOwner == iAttackedOwner || m_iAttacksOnSamePlayer == 0)
+        m_iAttacksOnSamePlayer += 1;
+    else
+        m_iAttacksOnSamePlayer = 0;
+    m_iLastAttackedOwner = iAttackedOwner;
+}
+
+// 0x821e09fc (CQuarrel::EnterState ShowWinner, local attacker won)
+SQuarrelHistoryFlags CPlayerData::UpdateQuarrelHistory(int iDefenderOwner, int iLocalTerritories,
+                                                       int iMapTerritories) {
+    SQuarrelHistoryFlags f;
+    AddWinWhileDownToOne();
+    SetAttacksOnSamePlayer(iDefenderOwner);
+    if (RetDownToOneTerritory()) f.bWasDownToOneTerritory = true;
+    if (RetWinsWhileDownToOne() == 1) f.bNiceRecovery = true;
+    else if (RetWinsWhileDownToOne() == 2) f.bOnTheRebound = true;
+    if (RetAttacksOnSamePlayer() == 3) f.bMercyless = true;
+    if (RetDownToOneTerritory() && iLocalTerritories >= iMapTerritories / 2 && !f.bMercyless) {
+        SetDownToOneTerritory(false);
+        f.bNiceComeback = true;
+    }
+    return f;
+}
+
+}  // namespace game

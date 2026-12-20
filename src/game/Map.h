@@ -14,6 +14,8 @@
 #include <string_view>
 #include <vector>
 
+#include "game/PlayerData.h"
+
 namespace game {
 
 class CRandom;
@@ -59,6 +61,13 @@ public:
     void SetReinforcements(int i) { m_iReinforcements = i; }  // 0x82592718
     void SetDamage(int i) { m_iDamage = i; }
 
+    // +0x50: troops * owner's estimated skill (CMap::CalculateSkillStrengths).
+    int RetSkillStrength() const { return m_iSkillStrength; }   // 0x821c8df8
+    void SetSkillStrength(int i) { m_iSkillStrength = i; }      // 0x821b4cd8
+    // +0x54: an artificial player found no attack from here this turn.
+    bool RetIsExhausted() const { return m_bExhausted; }
+    void SetExhausted(bool b) { m_bExhausted = b; }
+
     // 0x821f1c90: joined to sName by an attackable link. In challenge mode a
     // territory can never target one of its owner's own territories.
     bool CanAttack(std::string_view sName, bool bChallengeMode, int iTargetOwner) const;
@@ -72,6 +81,14 @@ private:
     int m_iStartingTroops = 0;
     int m_iReinforcements = 0;
     int m_iDamage = 0;
+    int m_iSkillStrength = 0;
+    bool m_bExhausted = false;
+};
+
+// Outcome of CMap::RetThreats (0x821bc028).
+struct SThreats {
+    int iSourceThreat = -1;  // strongest enemy next to the source (not the target)
+    int iTargetThreat = -1;  // strongest enemy next to the target (not the source)
 };
 
 enum class ESelectionType { None = 0, Attack = 1, Transfer = 2 };
@@ -90,6 +107,50 @@ public:
     int RetTerritoryIndex(std::string_view sName) const;
 
     void SetChallengeMode(bool b) { m_bChallengeMode = b; }
+    bool RetIsChallengeMode() const { return m_bChallengeMode; }
+
+    // +0x40: match history (squads, rampages, local player shout-outs).
+    CPlayerData& RetPlayerData() { return m_playerData; }
+    const CPlayerData& RetPlayerData() const { return m_playerData; }
+    // Difficulty index of each owner's player (CPlayer vtable +0x48), used
+    // for the review points CPlayerData keeps. Defaults to 0.
+    void SetOwnerDifficulty(int iOwner, int iDifficulty) { m_aiOwnerDifficulty[iOwner] = iDifficulty; }
+
+    // Territory indices held by iOwner, in map order.
+    std::vector<int> RetOwnedTerritories(int iOwner) const;
+    // 0x821c0d10: start of a turn; CPlayerData::InitNewRound with the
+    // owner's territories (one squad each).
+    void InitNewRound(int iOwner);
+    // 0x821bbf78: true when none of iOwner's territories has the 2 troops a
+    // move needs (CGame then ends an AI turn, or prompts End_Turn).
+    bool IsTurnOver(int iOwner) const;
+    // 0x821bb068: a territory can be selected as the source of an attack or
+    // transfer when its owner is iOwner and it has at least 2 troops.
+    bool IsSelectable(int iTerritory, int iOwner) const;
+    // ---- artificial player analysis ----
+    // 0x821be848: every territory's skill strength = troops * the owner's
+    // CPlayerData::RetSkill(owner, iMemory).
+    void CalculateSkillStrengths(int iMemory);
+    // 0x821bc1d0: clears every territory's exhausted flag (AI turn start and
+    // after every conquest).
+    void ClearExhausted();
+    // 0x821bfe28: enemy territories iSource can attack whose strength is at
+    // most the source's strength + iRiskValue, weakest first (exchange sort).
+    std::vector<int> RetAttackOptions(int iRiskValue, int iSource) const;
+    // 0x821c0048: iOwner's territories that can start an attack (2+ troops,
+    // not exhausted, RetAttackOptions not empty), strongest first.
+    std::vector<int> RetAttackSources(int iOwner, int iRiskValue) const;
+    // 0x821bc028: strongest enemies around a planned attack.
+    SThreats RetThreats(int iOwner, int iSource, int iTarget) const;
+    // 0x821c0de0: number of connected groups of iOwner's territories.
+    int RetNumGroups(int iOwner) const;
+    // 0x821bf770: iOwner's territories down to 1 troop with nothing banked.
+    int RetNumBrokenTerritories(int iOwner) const;
+    // 0x821be6d0: wins of the squad holding iTerritory.
+    int RetSquadWins(int iTerritory) const;
+
+    // +0x48: territory taken by the last attack, -1 after a lost attack.
+    int RetLastConquered() const { return m_iLastConquered; }
 
     // 0x821bbef8
     int RetNumTerritories(int iOwner) const;
@@ -131,15 +192,20 @@ public:
     // max(attackers, defenders) - 1 troops (capped at kMaxTroops) minus the
     // source's pending damage; the source keeps 1. Defenders beyond the
     // attackers' count are taken prisoner, which is why the larger side's
-    // count is used.
+    // count is used. CPlayerData::AttackerWon then banks the squad's
+    // streak reinforcements and the target joins the squad.
     void AttackerWins(int iFrom, int iTo);
     // 0x821be3d0: the defender won. The defender ends with
     // max(attackers, defenders) (capped) minus its pending damage; the
-    // attacking territory keeps 1.
+    // attacking territory keeps 1. CPlayerData::SetRampage marks the end of
+    // the attacking squad's streak if it had won before.
     void DefenderWins(int iFrom, int iTo);
 
 private:
     std::vector<CTerritory> m_aTerritories;
+    CPlayerData m_playerData;
+    int m_aiOwnerDifficulty[kMaxOwners] = {};
+    int m_iLastConquered = -1;
     bool m_bChallengeMode = false;
     int m_iReinforceOwner = kNoOwner;  // +0x7c
     int m_iReinforceCursor = 0;        // +0x80

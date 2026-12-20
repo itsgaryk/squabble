@@ -117,6 +117,8 @@ bool CTerritory::CanAttack(std::string_view sName, bool bChallengeMode, int iTar
 
 void CMap::Create(const SLevelData& level) {
     m_aTerritories.clear();
+    m_playerData = CPlayerData{};
+    m_iLastConquered = -1;
     for (const STerritoryInfo& info : level.aTerritories) {
         CTerritory t;
         t.m_sName = info.sName;
@@ -167,6 +169,141 @@ std::vector<int> CMap::RetActiveOwners() const {
             owners.push_back(t.m_iOwner);
     std::sort(owners.begin(), owners.end());
     return owners;
+}
+
+std::vector<int> CMap::RetOwnedTerritories(int iOwner) const {
+    std::vector<int> ai;
+    for (size_t i = 0; i < m_aTerritories.size(); ++i)
+        if (m_aTerritories[i].m_iOwner == iOwner) ai.push_back(static_cast<int>(i));
+    return ai;
+}
+
+// 0x821c0d10
+void CMap::InitNewRound(int iOwner) { m_playerData.InitNewRound(iOwner, RetOwnedTerritories(iOwner)); }
+
+// 0x821bb068 (selection state 2); the original also skips territories that
+// are still animating (+0x64).
+bool CMap::IsSelectable(int iTerritory, int iOwner) const {
+    const CTerritory& t = m_aTerritories[iTerritory];
+    return t.m_iOwner == iOwner && t.m_iTroops >= 2;
+}
+
+// 0x821bbf78
+bool CMap::IsTurnOver(int iOwner) const {
+    for (size_t i = 0; i < m_aTerritories.size(); ++i)
+        if (IsSelectable(static_cast<int>(i), iOwner)) return false;
+    return true;
+}
+
+// 0x821be848
+void CMap::CalculateSkillStrengths(int iMemory) {
+    for (CTerritory& t : m_aTerritories) {
+        int iSkill = t.m_iOwner >= 0 && t.m_iOwner < kMaxOwners
+                         ? m_playerData.RetSkill(t.m_iOwner, iMemory)
+                         : 0;
+        t.m_iSkillStrength = t.m_iTroops * iSkill;
+    }
+}
+
+// 0x821bc1d0
+void CMap::ClearExhausted() {
+    for (CTerritory& t : m_aTerritories) t.m_bExhausted = false;
+}
+
+// 0x821bfe28
+std::vector<int> CMap::RetAttackOptions(int iRiskValue, int iSource) const {
+    std::vector<int> ai;
+    const CTerritory& src = m_aTerritories[iSource];
+    for (size_t i = 0; i < m_aTerritories.size(); ++i) {
+        const CTerritory& t = m_aTerritories[i];
+        if (!src.CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner)) continue;
+        if (src.m_iOwner == t.m_iOwner) continue;
+        if (src.m_iSkillStrength + iRiskValue < t.m_iSkillStrength) continue;
+        ai.push_back(static_cast<int>(i));
+    }
+    // Exchange sort, weakest first.
+    for (size_t i = 0; i + 1 < ai.size(); ++i)
+        for (size_t j = i + 1; j < ai.size(); ++j)
+            if (m_aTerritories[ai[i]].m_iSkillStrength > m_aTerritories[ai[j]].m_iSkillStrength)
+                std::swap(ai[i], ai[j]);
+    return ai;
+}
+
+// 0x821c0048
+std::vector<int> CMap::RetAttackSources(int iOwner, int iRiskValue) const {
+    std::vector<int> ai;
+    for (size_t i = 0; i < m_aTerritories.size(); ++i) {
+        const CTerritory& t = m_aTerritories[i];
+        if (t.m_iOwner != iOwner || t.m_iTroops < 2 || t.m_bExhausted) continue;
+        if (!RetAttackOptions(iRiskValue, static_cast<int>(i)).empty())
+            ai.push_back(static_cast<int>(i));
+    }
+    // Exchange sort, strongest first.
+    for (size_t i = 0; i + 1 < ai.size(); ++i)
+        for (size_t j = i + 1; j < ai.size(); ++j)
+            if (m_aTerritories[ai[i]].m_iSkillStrength < m_aTerritories[ai[j]].m_iSkillStrength)
+                std::swap(ai[i], ai[j]);
+    return ai;
+}
+
+// 0x821bc028
+SThreats CMap::RetThreats(int iOwner, int iSource, int iTarget) const {
+    SThreats threats;
+    const CTerritory& src = m_aTerritories[iSource];
+    const CTerritory& dst = m_aTerritories[iTarget];
+    for (size_t i = 0; i < m_aTerritories.size(); ++i) {
+        const CTerritory& t = m_aTerritories[i];
+        const int ii = static_cast<int>(i);
+        if (t.m_iOwner == iOwner) continue;
+        if (src.CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner) && ii != iTarget &&
+            (threats.iSourceThreat < 0 ||
+             t.m_iSkillStrength > m_aTerritories[threats.iSourceThreat].m_iSkillStrength))
+            threats.iSourceThreat = ii;
+        if (dst.CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner) && ii != iSource &&
+            (threats.iTargetThreat < 0 ||
+             t.m_iSkillStrength > m_aTerritories[threats.iTargetThreat].m_iSkillStrength))
+            threats.iTargetThreat = ii;
+    }
+    return threats;
+}
+
+// 0x821c0de0: flood fill over attack/transfer links between the owner's
+// territories (neighbours from 0x821bfbb0).
+int CMap::RetNumGroups(int iOwner) const {
+    const int n = RetNumTerritories();
+    std::vector<int> aiGroup(n, -1);
+    int iGroups = 0;
+    for (int i = 0; i < n; ++i) {
+        if (m_aTerritories[i].m_iOwner != iOwner || aiGroup[i] != -1) continue;
+        std::vector<int> open{i};
+        aiGroup[i] = iGroups;
+        while (!open.empty()) {
+            int c = open.back();
+            open.pop_back();
+            for (int j = 0; j < n; ++j) {
+                const CTerritory& t = m_aTerritories[j];
+                if (aiGroup[j] != -1 || t.m_iOwner != iOwner) continue;
+                if (!m_aTerritories[c].CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner)) continue;
+                aiGroup[j] = iGroups;
+                open.push_back(j);
+            }
+        }
+        ++iGroups;
+    }
+    return iGroups;
+}
+
+// 0x821bf770
+int CMap::RetNumBrokenTerritories(int iOwner) const {
+    int n = 0;
+    for (const CTerritory& t : m_aTerritories)
+        if (t.m_iOwner == iOwner && t.m_iTroops == 1 && t.m_iReinforcements == 0) ++n;
+    return n;
+}
+
+// 0x821be6d0
+int CMap::RetSquadWins(int iTerritory) const {
+    return m_playerData.RetSquadWins(m_playerData.RetSquadForTerritory(iTerritory));
 }
 
 // 0x821bba60
@@ -248,6 +385,8 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     const int iAttackers = from.m_iTroops;
     const int iDefenders = to.m_iTroops;
     const int iDamage = from.m_iDamage;
+    const int iDefenderOwner = to.m_iOwner;
+    m_iLastConquered = iTo;
     to.m_iOwner = from.m_iOwner;
     int iNewTroops;
     if (iAttackers < iDefenders) {
@@ -265,6 +404,15 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     }
     to.m_iTroops = iNewTroops;
     from.m_iTroops = 1;
+    // Troops beaten: all the attackers' match when outnumbered (the rest of
+    // the defenders are prisoners), otherwise every defender.
+    const int iKilled = iAttackers < iDefenders ? iAttackers : iDefenders;
+    const int iPrisoners = iAttackers < iDefenders ? iDefenders - iAttackers : 0;
+    const int iDifficulty =
+        iDefenderOwner >= 0 && iDefenderOwner < kMaxOwners ? m_aiOwnerDifficulty[iDefenderOwner] : 0;
+    m_playerData.AttackerWon(*this, m_playerData.RetSquadForTerritory(iFrom), iKilled, iPrisoners,
+                             iTo, iDifficulty);
+    ClearExhausted();  // 0x821bf0b0
 }
 
 // 0x821be3d0
@@ -274,12 +422,14 @@ void CMap::DefenderWins(int iFrom, int iTo) {
     const int iAttackers = from.m_iTroops;
     const int iDefenders = to.m_iTroops;
     const int iDamage = to.m_iDamage;
+    m_iLastConquered = -1;
     if (iDefenders < iAttackers) to.m_iTroops = std::min(iAttackers, kMaxTroops);  // prisoners
     if (iDamage > 0) {
         to.m_iDamage = 0;
         to.m_iTroops -= iDamage;
     }
     from.m_iTroops = 1;
+    m_playerData.SetRampage(m_playerData.RetSquadForTerritory(iFrom));
 }
 
 }  // namespace game
