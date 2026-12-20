@@ -154,6 +154,7 @@ public:
         std::function<game::CGame*()> game;              // the running game (gGame 0x8283fe40), may return null
         game::CRandom* random = nullptr;                 // CGlobals::RetRandom
         std::function<void(std::string_view)> playSound; // UI sound bank cue
+        std::function<void(int)> territoryAdded;         // territory index revealed by AddTerritory
     };
     CGameHost(SServices services, LogSink sink);
 
