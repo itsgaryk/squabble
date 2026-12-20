@@ -186,6 +186,8 @@ void CMainMenuScene::OnDestroy() {
 // 0x821470c8: also starts the "Product_Ambience" loop and the avatars.
 void CMainMenuScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
+    // 0x82147118: arriving (to / back to) starts the front-end music.
+    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
     if (mpcBackground && (type == TRANSITION_TO || type == TRANSITION_BACKTO)) mpcBackground->SetVisible(true);
 }
 
@@ -284,6 +286,12 @@ void CMatchTypeScene::OnInit() {
 // 0x82155560. Quick match and the tutorial create a local QNet session on
 // the console and wait in GameConnectScene; locally GameConnectScene starts
 // the match straight away.
+// 0x821495b0: like the main menu, arriving starts the front-end music.
+void CMatchTypeScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
+}
+
 void CMatchTypeScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;

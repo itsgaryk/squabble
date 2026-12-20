@@ -122,6 +122,17 @@ std::string CGameHost::RetState() {
 
 // 0x82189d98: the medal for the level's score; the ceremonies read 0 bronze,
 // 1 silver, anything else gold.
+void CGameHost::EndLevelCermony(int stage) {
+    LoggingGameHost::EndLevelCermony(stage);
+    // 0x8218a9c0: the medal the level earned picks the cue (0 bronze,
+    // 1 silver, 2 gold; 0x8218a9e4 / 0x8218aa08 / 0x8218aa2c).
+    if (stage != 2 || !mServices.playSound) return;
+    static constexpr const char* kMedalCues[] = {"Level_Complete_Bronze", "Level_Complete_Silver",
+                                                 "Level_Complete_Gold"};
+    const int medal = RetMedalType();
+    if (medal >= 0 && medal < 3) mServices.playSound(kMedalCues[medal]);
+}
+
 int CGameHost::RetMedalType() {
     game::CGame* g = Game();
     if (!g || !g->RetChallengeResult().bValid) return static_cast<int>(game::EMedal::None);

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "app/GameGlobals.h"
+#include "audio/GameSounds.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
 #include "engine/System.h"
@@ -31,6 +32,9 @@ public:
     XBJam::CBitmapFont* RetMenuFont() override { return CGameGlobals::RetMenuFont(); }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
+    void CrossfadeMusic(float fadeTime, std::string_view cue) override {
+        audio::CGameSounds::CrossfadeMusic(fadeTime, cue);
+    }
     bool ReadAsset(const std::string& path, std::string* out) override {
         bool ok = false;
         const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll(path, &ok);

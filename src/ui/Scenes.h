@@ -64,6 +64,7 @@ public:
     const char* RetClassName() const override { return "CMatchTypeScene"; }
     void OnInit() override;                                        // 0x821491f0
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82155560
+    void OnTransitionStart(int type) override;                     // 0x821495b0
 };
 
 class CPauseScene : public CXuiScene {
