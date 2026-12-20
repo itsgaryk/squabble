@@ -30,6 +30,14 @@ SPlayerMove CArtificialController::ChooseMove(CGame& game, int iOwner) {
     SPlayerMove move;
     CPlayerArtificial* p = RetPlayer(iOwner);
     if (!p) return move;  // nobody plays this owner: end the turn
+    if (game.RetOptions().bTutorial) {
+        // CPlayerArtificial::Update 0x821cc950: Game.SetNextAIMove decides.
+        if (game.RetNextAIMoveFrom() == -1) return move;
+        move.eType = EPlayerMove::Attack;
+        move.iFrom = game.RetNextAIMoveFrom();
+        move.iTo = game.RetNextAIMoveTo();
+        return move;
+    }
     CPlayerArtificial::SAttackChoice choice = p->ChooseAttack(game.RetMap(), m_rng);
     if (choice.iSource < 0) return move;
     move.eType = EPlayerMove::Attack;
@@ -47,14 +55,19 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     CMap& map = game.RetMap();
     const int iAttacker = map.RetTerritory(iFrom).RetOwnership();
     const int iDefender = map.RetTerritory(iTo).RetOwnership();
-    std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, m_anagramOptions);
+    std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, RetAnagramOptions(game));
+    const bool bTutorial = game.RetOptions().bTutorial;
     auto side = [&](int iOwner, int iTerritory) {
         SQuarrelSide s;
         s.iTroops = map.RetTerritory(iTerritory).RetNumTroops();
         const CPlayerArtificial* p = RetPlayer(iOwner);
         if (p) {
+            // 0x821cd16c: in the tutorial the word comes from
+            // Game.SetNextAnagram, by owner slot.
             s.sWord = CPlayerArtificial::ChooseWord(m_wordList, m_rng, p->RetData(), p->RetPersona(),
-                                                    sRack, s.iTroops);
+                                                    sRack, s.iTroops,
+                                                    bTutorial ? game.RetTutorialWord(iOwner)
+                                                              : std::string_view{});
             s.bFlag08 = true;
         }
         s.fTime = AnswerTime(p);
@@ -63,6 +76,8 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     SQuarrelSide attacker = side(iAttacker, iFrom);
     SQuarrelSide defender = side(iDefender, iTo);
     SQuarrelResult result = CQuarrel::Resolve(attacker, defender);
+    // The rack is the whole word shuffled, so it scores the same (Word IQ).
+    result.iAnagramScore = CWordList::RetScoreForWord(sRack);
     if (result.eWinner != EQuarrelWinner::None) {
         // 0x821e0cac / 0x821e0d34: both sides remember the quarrel; the
         // points use the attacking territory's troops for both words.
@@ -78,9 +93,20 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     return result;
 }
 
+SAnagramOptions CArtificialController::RetAnagramOptions(const CGame& game) const {
+    SAnagramOptions options = m_anagramOptions;
+    const SAnagramOptions fromGame = game.RetAnagramOptions();
+    if (game.RetIsChallengeMode()) {
+        options.iMinWordScore = fromGame.iMinWordScore;
+        options.bRestrictToCommon = fromGame.bRestrictToCommon;
+    }
+    if (game.RetOptions().bTutorial) options.sTutorialRack = fromGame.sTutorialRack;
+    return options;
+}
+
 std::vector<SSuddenDeathEntry> CArtificialController::PlayMultiQuarrel(
-    CGame&, const std::vector<int>& aiOwners, bool) {
-    std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, m_anagramOptions);
+    CGame& game, const std::vector<int>& aiOwners, bool) {
+    std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, RetAnagramOptions(game));
     std::vector<SSuddenDeathEntry> entries;
     for (int iOwner : aiOwners) {
         SSuddenDeathEntry e;

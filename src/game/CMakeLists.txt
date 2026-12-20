@@ -1,6 +1,7 @@
 add_library(squabble_game STATIC
     AIData.cpp
     ArtificialController.cpp
+    ChallengeData.cpp
     EngineData.cpp
     Game.cpp
     Map.cpp

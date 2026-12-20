@@ -34,6 +34,10 @@ void CAIDataHost::SetPlayerOrder(int slot, int player) {
 
 void CChallengeLevelDataHost::SetChallengeLevelData(double key, const ScriptValue& value) {
     mRecords.push_back({static_cast<int>(key), value});
+    if (value.isString)
+        mData.SetChallengeLevelData(static_cast<int>(key), value.text);
+    else
+        mData.SetChallengeLevelData(static_cast<int>(key), value.number);
 }
 
 // ---- GameText ----------------------------------------------------------
@@ -97,6 +101,57 @@ void CGameHost::SetNextAnagram(std::string_view letters, std::string_view word1,
                                std::string_view word3) {
     msNextAnagram = std::string(letters);
     masNextWords = {std::string(word1), std::string(word2), std::string(word3)};
+    if (game::CGame* g = Game()) g->SetNextAnagram(letters, word1, word2, word3);
+}
+
+void CGameHost::SetNextAIMove(int from, int to) {
+    miNextAIMove[0] = from;
+    miNextAIMove[1] = to;
+    if (game::CGame* g = Game()) g->SetNextAIMove(from, to);
+}
+
+bool CGameHost::RetIsChallengeMode() {
+    game::CGame* g = Game();
+    return mbChallengeMode || (g && g->RetIsChallengeMode());
+}
+
+std::string CGameHost::RetState() {
+    if (game::CGame* g = Game()) return game::RetGameStateName(g->RetState());
+    return msState;
+}
+
+// 0x82189d98: the medal for the level's score; the ceremonies read 0 bronze,
+// 1 silver, anything else gold.
+int CGameHost::RetMedalType() {
+    game::CGame* g = Game();
+    if (!g || !g->RetChallengeResult().bValid) return static_cast<int>(game::EMedal::None);
+    return static_cast<int>(g->RetChallengeResult().eMedal);
+}
+
+int CGameHost::RetChallengeType() {
+    game::CGame* g = Game();
+    const int id = g && g->RetIsChallengeLevel() ? g->RetChallengeLevelId() : miChallengeLevelId;
+    return game::RetChallengeCategory(id);
+}
+
+// Sets dynamic text token 1 to the challenge's localised name.
+void CGameHost::RetChallengeName() {
+    game::CGame* g = Game();
+    const int id = g && g->RetIsChallengeLevel() ? g->RetChallengeLevelId() : miChallengeLevelId;
+    if (mServices.setDynamicTextKey) mServices.setDynamicTextKey(1, game::RetChallengeNameKey(id));
+}
+
+void CGameHost::SuspendAt(std::string_view state, bool beforeChange) {
+    if (game::CGame* g = Game()) g->SuspendAt(state, beforeChange);
+}
+
+bool CGameHost::RetTutorialSuspended() {
+    game::CGame* g = Game();
+    return g && g->RetTutorialSuspended();
+}
+
+void CGameHost::TutorialProceed() {
+    if (game::CGame* g = Game()) g->TutorialProceed();
 }
 
 // ---- Quarrel -----------------------------------------------------------
@@ -107,6 +162,32 @@ void CQuarrelHost::SetFromResult(const game::SQuarrelResult& result) {
     mState.cheekyWin = result.bCheekyWin;
     mState.highScoringWin = result.bHighScoringWin;
     mState.staleMateTimeDiffBreak = result.bStaleMateTimeDiffBreak;
+}
+
+void CQuarrelHost::SuspendAt(std::string_view state) {
+    msQuarrelSuspendState = std::string(state);
+    mbQuarrelSuspendRequested = true;
+}
+
+bool CQuarrelHost::RetTutorialSuspended() { return RetIsQuarrelSuspended(); }
+
+void CQuarrelHost::TutorialProceed() {
+    if (mbQuarrelSuspended) mbQuarrelProceed = true;
+}
+
+void CQuarrelHost::TutorialBackupRequired(bool a, bool b, bool c, bool d) {
+    mabBackupRequired[0] = a;
+    mabBackupRequired[1] = b;
+    mabBackupRequired[2] = c;
+    mabBackupRequired[3] = d;
+}
+
+bool CQuarrelHost::EnterQuarrelState(std::string_view state) {
+    if (!mbQuarrelSuspendRequested || state != msQuarrelSuspendState) return false;
+    mbQuarrelSuspendRequested = false;
+    mbQuarrelSuspended = true;
+    mbQuarrelProceed = false;
+    return true;
 }
 
 // 0x821d56d8: returns the flag, then stores the new rack state.
