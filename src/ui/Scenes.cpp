@@ -493,7 +493,9 @@ CLocalScene::CLocalScene(CFrontEnd& frontEnd, const char* className, const char*
 
 void CLocalScene::OnInit() {
     CXuiScene::OnInit();
-    CreateBasicSetup(msTitleKey, 1, kLocalBack, 0);
+    // Scenes without a title (LoadingScene, GamePlayScene) draw nothing of
+    // the menu: no logo strip and no Back prompt.
+    if (msTitleKey) CreateBasicSetup(msTitleKey, 1, kLocalBack, 0);
     mbActionSent = false;
 }
 
