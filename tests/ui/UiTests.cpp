@@ -20,6 +20,7 @@
 #include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
 #include "ui/LuaHosts.h"
+#include "ui/MatchSetupScenes.h"
 #include "ui/Scene.h"
 #include "ui/Scenes.h"
 #include "ui/Xui.h"
@@ -86,6 +87,22 @@ public:
     }
     bool RetIsTrial() override { return trial; }
     void OnAction(EFrontEndAction a) override { actions.push_back(a); }
+    std::vector<int> randoms;  // RetRandInt results, in order (0 when used up)
+    int RetRandInt(int max) override {
+        if (randoms.empty()) return 0;
+        int r = randoms.front();
+        randoms.erase(randoms.begin());
+        return r > max ? max : r;
+    }
+    std::vector<std::pair<int, int>> challenges;
+    void SetChallengeLevel(int type, int levelId, SFrontEndState& state) override {
+        challenges.emplace_back(type, levelId);
+        state.playerSlots[0] = 10;
+        state.playerSlots[1] = 4;
+        state.playerSlots[2] = 13;
+        state.playerSlots[3] = 13;
+        state.levelName = "Q2_Jungle_2Player";
+    }
 
     bool Played(const std::string& cue) const {
         for (auto& s : sounds)
@@ -460,6 +477,166 @@ TEST(SinglePlayerSlots) {
     CHECK_EQ(s.numPlayers, 4);
     CHECK(s.playerSlots[0] == 10 && s.playerSlots[1] == 3 && s.playerSlots[2] == 4 && s.playerSlots[3] == 6);
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("COpponentSelectScene"));
+}
+
+// DECOMP-66: free play -> timer -> 3 players -> opponents -> map -> ready -> start.
+TEST(FreePlayMatchSetup) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("TimerSelectScene.xur"));
+    Frames(fe, 60);
+    CHECK_EQ(fe.RetCurrentScene()->RetTitleKey(), std::string("Title_TimerSelect"));
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);  // Classic: timed turns
+    CHECK(fe.State().timerOn);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CSinglePlayerScene"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);  // 3 players
+    auto* opp = dynamic_cast<COpponentSelectScene*>(fe.RetCurrentScene());
+    CHECK(opp != nullptr);
+    Frames(fe, 60);
+    CHECK_EQ(opp->RetList()->RetValue(), 9);  // "Random" first
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    CHECK_EQ(opp->RetList()->RetValue(), 0);  // the Moron
+    Key(fe, VK_PAD_DPAD_LEFT);
+    Key(fe, VK_PAD_DPAD_LEFT);
+    CHECK_EQ(opp->RetList()->RetValue(), 8);  // wraps to the Nightmare
+    Key(fe, VK_PAD_A);  // slot 1 = Nightmare; the wheel moves on to Random
+    CHECK_EQ(fe.State().playerSlots[1], 8);
+    CHECK_EQ(opp->RetSlot(), 1);
+    CHECK_EQ(opp->RetList()->RetValue(), 9);
+    Key(fe, VK_PAD_DPAD_LEFT);  // the Nightmare again: taken
+    Key(fe, VK_PAD_A);
+    CHECK(sv.Played("Product_Option_Selected_Unselectable"));
+    CHECK_EQ(opp->RetSlot(), 1);
+    Key(fe, VK_PAD_B);  // undo: the Nightmare is free again
+    CHECK_EQ(opp->RetSlot(), 0);
+    CHECK(!opp->RetList()->RetIsUsed(8));
+    Key(fe, VK_PAD_A);  // slot 1 = Nightmare
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    sv.randoms = {8, 3};  // Random: the Nightmare is taken, the Good is not
+    Key(fe, VK_PAD_DPAD_LEFT);
+    CHECK_EQ(opp->RetList()->RetValue(), 9);
+    Press(fe, VK_PAD_A);  // last slot: on to the map
+    CHECK_EQ(fe.State().playerSlots[0], 10);
+    CHECK_EQ(fe.State().playerSlots[2], 3);
+    CHECK(opp->RetIsDone());
+    auto* map = dynamic_cast<CMapSelectScene*>(fe.RetCurrentScene());
+    CHECK(map != nullptr);
+    Frames(fe, 60);
+    CHECK_EQ(map->RetList()->RetEntry(1).textKey, std::string("Q0_Paradise_3Player.txt"));
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    Key(fe, VK_PAD_DPAD_RIGHT);  // Jungle
+    Press(fe, VK_PAD_A);
+    CHECK_EQ(fe.State().levelName, std::string("Q2_Jungle_3Player"));
+    CHECK_EQ(fe.State().levelSlot, 6);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameReadyScene"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_A);
+    Frames(fe, 5);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
+    CHECK(!sv.actions.empty() && sv.actions.back() == EFrontEndAction::StartGame);
+
+    // A random map picks one of the four for the player count.
+    fe.State().numPlayers = 4;
+    CHECK(fe.NavigateFirst("MapSelectScene.xur"));
+    Frames(fe, 60);
+    sv.randoms = {3};
+    Press(fe, VK_PAD_A);
+    CHECK(fe.State().randomLevel);
+    CHECK_EQ(fe.State().levelName, std::string("Q3_Lava_4Player"));
+}
+
+TEST(MapNamesFollowTheLevelTable) {
+    CHECK_EQ(LevelNameForMap(0, 2), std::string("Q0_Paradise_2Player"));
+    CHECK_EQ(LevelNameForMap(1, 3), std::string("Q1_Forest_3Player"));
+    CHECK_EQ(LevelNameForMap(2, 4), std::string("Q2_Jungle_4Player"));
+    CHECK_EQ(LevelNameForMap(3, 2), std::string("Q3_Lava_2Player"));
+    CHECK_EQ(LevelNameForMap(4, 2), std::string());
+    // Every map list entry names its own level file.
+    const SListEntry* lists[3] = {kMapList2Player, kMapList3Player, kMapList4Player};
+    for (int p = 0; p < 3; ++p)
+        for (int i = 1; i < 5; ++i)
+            CHECK_EQ(std::string(lists[p][i].textKey), LevelNameForMap(lists[p][i].value, p + 2) + ".txt");
+}
+
+TEST(ChallengeSelectAndStart) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("ChallengeModeScene.xur"));
+    auto* scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK(scene != nullptr);
+    CHECK_EQ(scene->RetTitleKey(), std::string("Title_ChallengeSelect"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    Key(fe, VK_PAD_DPAD_RIGHT);  // Fightback 1 (id 3)
+    Key(fe, VK_PAD_A);           // select
+    CHECK_EQ(scene->RetList()->RetState(), int(CSelectionList::State_Selected));
+    CHECK_EQ(scene->RetButton(0)->RetText(), std::string("[Option_ConfirmSetup]"));
+    Key(fe, VK_PAD_B);  // release
+    CHECK_EQ(scene->RetList()->RetState(), int(CSelectionList::State_Browsing));
+    CHECK_EQ(fe.RetDepth(), size_t(1));
+    Key(fe, VK_PAD_A);
+    Key(fe, VK_PAD_A);  // confirm
+    Frames(fe, 5);
+    CHECK_EQ(sv.challenges.size(), size_t(1));
+    CHECK(sv.challenges[0] == std::make_pair(0, 3));
+    CHECK_EQ(fe.State().challengeType, 0);
+    CHECK_EQ(fe.State().challengeLevelId, 3);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
+
+    // World cup: a selected level starts by itself after 10 s.
+    CHECK(fe.NavigateFirst("CupSelectScene.xur"));
+    scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_LEFT);  // Lava 4 players (id 11)
+    Key(fe, VK_PAD_A);
+    Frames(fe, 9 * 60);
+    CHECK_EQ(sv.challenges.size(), size_t(1));
+    Frames(fe, 2 * 60);
+    CHECK_EQ(sv.challenges.size(), size_t(2));
+    CHECK(sv.challenges[1] == std::make_pair(2, 11));
+    CHECK(sv.Played("World_Series_Level_Selected"));
+}
+
+TEST(SettingsVibrationAndHelpPages) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("HelpOptionsScene.xur"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    CXuiScene* settings = fe.RetCurrentScene();
+    CHECK_EQ(std::string(settings->RetClassName()), std::string("CSettingsScene"));
+    CHECK_EQ(settings->RetNumButtons(), 3);  // no camera settings outside a match
+    Frames(fe, 60);
+    CHECK(fe.State().vibration);
+    Press(fe, VK_PAD_A);
+    CHECK(!fe.State().vibration);
+    CHECK_EQ(fe.RetDepth(), size_t(2));  // toggling stays on the scene
+    fe.OnKeyDown(VK_PAD_B, 0);
+    Frames(fe, 30);
+    CHECK_EQ(fe.RetDepth(), size_t(1));
+    const char* pages[4][2] = {{"HowToPlayScene.xur", "Title_HowToPlay"},
+                               {"ControlsScene.xur", "Title_Controls_MakingWords"},
+                               {"LegalsScene.xur", "Title_Legals"},
+                               {"CreditsScene.xur", "Title_Credits"}};
+    for (auto& page : pages) {
+        fe.RetCurrentScene()->NavigateForward(page[0]);
+        CHECK_EQ(fe.RetCurrentScene()->RetTitleKey(), std::string(page[1]));
+        Frames(fe, 60);
+        Press(fe, VK_PAD_A);  // nothing to press: Back is a B prompt
+        CHECK_EQ(fe.RetDepth(), size_t(2));
+        fe.OnKeyDown(VK_PAD_B, 0);
+        Frames(fe, 5);
+        CHECK_EQ(fe.RetDepth(), size_t(1));
+    }
 }
 
 TEST(MissingClassAndBadJson) {

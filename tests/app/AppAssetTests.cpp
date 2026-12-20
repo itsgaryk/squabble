@@ -170,3 +170,71 @@ TEST(FrontEndStartsALocalGame) {
     CGlobals::Shutdown();
     app::CGameGlobals::Uninstall();
 }
+
+// DECOMP-66: a challenge level through ChallengeModeScene, and a free play
+// map through MapSelectScene.
+TEST(FrontEndStartsChallengeAndChosenMap) {
+    const char* assets = std::getenv("SQUABBLE_ASSETS");
+    if (!assets || !*assets) {
+        std::puts("SKIP FrontEndStartsChallengeAndChosenMap: SQUABBLE_ASSETS not set");
+        return;
+    }
+    app::SStartupOptions options;
+    options.headless = true;
+    options.audioDevice = false;
+    app::CGameGlobals::Install(options);
+    CHECK(CGlobals::Init());
+    ui::CFrontEnd* frontEnd = app::CFrontEndHost::RetFrontEnd();
+    CHECK(frontEnd != nullptr);
+    if (!frontEnd) return;
+    auto frames = [](int n) {
+        for (int i = 0; i < n; ++i) {
+            CGlobals::RetSystem()->Update();
+            CGlobals::Update(1.0f / 60);
+        }
+    };
+    auto current = [&] {
+        ui::CXuiScene* scene = app::CFrontEndHost::RetFrontEnd()->RetCurrentScene();
+        return std::string(scene ? scene->RetClassName() : "");
+    };
+    auto key = [&](std::uint16_t vk, int n = 30) {
+        app::CFrontEndHost::InjectKey(vk);
+        frames(n);
+    };
+    frames(60);
+    CHECK(frontEnd->NavigateFirst("ChallengeModeScene.xur"));
+    frames(60);
+    key(XBJam::VK_PAD_A);
+    key(XBJam::VK_PAD_A, 60);  // Rampages 1
+    CHECK_EQ(current(), std::string("CGamePlayScene"));
+    game::CGame* g = app::CGameGlobals::RetGame();
+    CHECK(g != nullptr && g->RetIsChallengeLevel());
+    if (g) CHECK_EQ(g->RetChallengeLevelId(), 0);
+    const ui::SFrontEndState& s = frontEnd->State();
+    CHECK_EQ(s.playerSlots[0], 10);
+    CHECK(!s.levelName.empty());
+    const game::CChallengeData& data = app::CGameGlobals::RetChallengeData().RetData();
+    CHECK_EQ(s.levelName, app::CFrontEndHost::LevelFromFile(data.RetLevelName(game::EChallengeType::Challenge, 0)));
+    CHECK_EQ(s.playerSlots[1], data.RetArtificialPlayer(game::EChallengeType::Challenge, 0, 0));
+
+    // Free play: map Jungle for two players.
+    CHECK(frontEnd->NavigateFirst("SinglePlayerScene.xur"));
+    frames(60);
+    key(XBJam::VK_PAD_A, 60);  // 2 players
+    CHECK_EQ(current(), std::string("COpponentSelectScene"));
+    key(XBJam::VK_PAD_DPAD_RIGHT);
+    key(XBJam::VK_PAD_A, 60);  // the Moron
+    CHECK_EQ(current(), std::string("CMapSelectScene"));
+    key(XBJam::VK_PAD_DPAD_RIGHT);
+    key(XBJam::VK_PAD_DPAD_RIGHT);
+    key(XBJam::VK_PAD_A, 60);  // Jungle
+    CHECK_EQ(current(), std::string("CGameReadyScene"));
+    key(XBJam::VK_PAD_A, 60);
+    CHECK_EQ(current(), std::string("CGamePlayScene"));
+    CHECK_EQ(frontEnd->State().levelName, std::string("Q2_Jungle_2Player"));
+    CHECK_EQ(frontEnd->State().playerSlots[1], 0);
+    g = app::CGameGlobals::RetGame();
+    CHECK(g != nullptr && !g->RetIsChallengeLevel());
+    CGlobals::Shutdown();
+    app::CGameGlobals::Uninstall();
+}

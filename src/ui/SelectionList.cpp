@@ -13,7 +13,7 @@ const char* const kGeneralTexture = "Textures/General.xbjampack";
 constexpr int kArrowFrame = 0x57;
 constexpr int kListDepth = 0x21;
 constexpr int kArrowDepth = 0x15;
-constexpr float kArrowScale = 0.9f;  // 0x82006fb4 (left arrow mirrored: -0.9)
+constexpr float kArrowScale = 0.9f;  // 0x82006fb4 (right arrow mirrored: 0x82008d24 = -0.9)
 }  // namespace
 
 // 0x8215fc30
@@ -41,7 +41,7 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
         mpcArrow[i] = rm->CreateSprite(mpcTree, general, kArrowFrame);
         mpcArrow[i]->SetPosition(XBJam::Vec2{i == 0 ? -ax : ax, ay});
         mpcArrow[i]->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
-        mpcArrow[i]->SetScale(XBJam::Vec2{i == 0 ? -kArrowScale : kArrowScale, kArrowScale});
+        mpcArrow[i]->SetScale(XBJam::Vec2{i == 0 ? kArrowScale : -kArrowScale, kArrowScale});
         mpcArrow[i]->SetDepth(kArrowDepth);
         mpcArrow[i]->SetVisible(type == Type_Opponents || type == Type_Maps);
     }
@@ -71,11 +71,8 @@ void CSelectionList::Refresh() {
     if (mEntries.empty()) return;
     const SListEntry& e = mEntries[miIndex];
     if (mpcLabel) {
-        // Map lists name the level file; their label is the map's GameText.
-        std::string key = e.textKey ? e.textKey : "";
-        const size_t dot = key.find(".txt");
-        if (dot != std::string::npos) key.erase(dot);
-        mpcLabel->SetText(mServices.RetGameText(key));
+        // Map lists use the level file name as GameText key ("Q0_Paradise_2Player.txt").
+        mpcLabel->SetText(mServices.RetGameText(e.textKey ? e.textKey : ""));
     }
     if (mpcPicture) {
         mpcPicture->SetFrame(e.frame);
