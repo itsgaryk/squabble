@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
     std::string screenshot;
     std::string ceremony;
     std::string scene;
+    std::string language;
     std::string press;
     long pressInterval = 45;
     bool frontEnd = true;
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) screenshot = argv[++i];
         else if (std::strcmp(argv[i], "--ceremony") == 0 && i + 1 < argc) ceremony = argv[++i];
         else if (std::strcmp(argv[i], "--scene") == 0 && i + 1 < argc) scene = argv[++i];
+        else if (std::strcmp(argv[i], "--language") == 0 && i + 1 < argc) language = argv[++i];  // e.g. German
         else if (std::strcmp(argv[i], "--no-frontend") == 0) frontEnd = false;
         else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) press = argv[++i];
         else if (std::strcmp(argv[i], "--press-interval") == 0 && i + 1 < argc)
@@ -107,6 +109,7 @@ int main(int argc, char** argv) {
     options.audioDevice = audioDevice;
     options.frontEnd = frontEnd && level.empty();
     if (!scene.empty()) options.firstScene = scene;
+    if (!language.empty()) options.language = language;
     app::CGameGlobals::Install(options);
     if (!level.empty()) {
         app::CGameGlobals::AddInitStep([level, ceremony] {

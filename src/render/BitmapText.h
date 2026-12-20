@@ -13,6 +13,8 @@
 // draw per page. Wide strings may switch style inline with <b>...</b> and
 // <i>...</i>, selecting the bold / italic fonts (BlackFontBold/BlackFontItalic).
 // '\n' starts a new line; the line height is the font size plus spacing.y.
+// The character tables and spacings of the game's font packs are in
+// render/FontGlyphs.h.
 #include <string>
 #include <vector>
 
@@ -31,7 +33,7 @@ public:
     // 0x82212650: image index for a character, or -1.
     int RetImageForChar(char32_t c) const;
     Vec2 RetSpacing() const { return mvSpacing; }
-    // Nominal glyph height in pixels (tallest glyph when not given).
+    // Line height in pixels (height of image 0 when not given, as SetFont 0x82208dd0).
     int RetSize() const { return miSize; }
     bool RetSpansPages() const { return mbMultiPage; }
 
@@ -57,8 +59,10 @@ public:
     const std::u32string& RetText() const { return msText; }
     // Centre each line horizontally on the anchor.
     void SetCentred(bool centred) { mbCentred = centred; mbVertsDirty = true; }
-    // Extra pixels between lines.
+    // Extra pixels between lines (not in the original; 0 by default).
     void SetLineSpacing(int px) { miLineSpacing = px; mbVertsDirty = true; }
+    // +0x165: lines advance by half the line height + spacing.y + 5.
+    void SetHalfLines(bool half) { mbHalfLines = half; mbVertsDirty = true; }
 
     // Laid-out size in pixels (before node scale).
     Vec2 RetTextSize();
@@ -84,6 +88,7 @@ private:
     Vec2 mvSize{0, 0};
     bool mbCentred = false;
     int miLineSpacing = 0;
+    bool mbHalfLines = false;
     bool mbVertsDirty = true;
 };
 

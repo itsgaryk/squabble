@@ -1,5 +1,6 @@
 #include "GraphicsConverter.h"
 
+#include "FontDescription.h"
 #include "GltfWriter.h"
 #include "TexturePack.h"
 #include "XbgModel.h"
@@ -20,6 +21,10 @@ bool ConvertTexturePack(std::span<const uint8_t> data, std::string_view headerTe
     // Pages are complete PNG files stored verbatim in the pack.
     for (size_t i = 0; i < pack.pages.size(); ++i) out.push_back({pageFiles[i], std::move(pack.pages[i])});
     out.push_back({std::string(stem) + ".atlas.json", std::vector<uint8_t>(json.begin(), json.end())});
+    if (IsFontPack(stem)) {
+        std::string font = FontDescriptionToJson(pack, stem);
+        out.push_back({std::string(stem) + ".font.json", std::vector<uint8_t>(font.begin(), font.end())});
+    }
     return true;
 }
 

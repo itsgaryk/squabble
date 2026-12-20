@@ -4,6 +4,7 @@ add_library(squabble_render STATIC
   AssetSource.cpp
   BitmapText.cpp
   Camera.cpp
+  FontGlyphs.cpp
   Json.cpp
   Model.cpp
   NullRenderDevice.cpp

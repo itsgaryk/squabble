@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "platform/Platform.h"
+#include "render/FontGlyphs.h"
 #include "render/Viewport.h"
 
 namespace XBJam {
@@ -84,6 +85,23 @@ CBitmapFont* CRenderManager::CreateBitmapFont(CTexture* texture, std::vector<int
     if (mBitmapFonts.back()->RetSpansPages())
         SDL_Log("CBitmapFont: Performance warning! Font spans multiple texture pages!");
     return mBitmapFonts.back().get();
+}
+
+CBitmapFont* CRenderManager::LoadBitmapFont(const std::string& packName, const Vec2* spacing) {
+    CTexture* texture = mTextures.LoadTexture(packName);
+    if (!texture) return nullptr;
+    SFontDescription desc;
+    std::vector<uint8_t> file;
+    std::string error;
+    const std::string path = FontDescriptionPathFor(packName);
+    if (!mTextures.Assets().ReadFile(path, &file) ||
+        !ParseFontDescription(std::string_view(reinterpret_cast<const char*>(file.data()), file.size()), &desc, &error)) {
+        if (!error.empty()) SDL_Log("CRenderManager: bad font description '%s': %s", path.c_str(), error.c_str());
+        desc.charMap = CharMapFromGlyphs(BuiltInGlyphsForPack(packName));
+        desc.spacing = DefaultSpacingForPack(packName);
+        desc.lineHeight = 0;
+    }
+    return CreateBitmapFont(texture, std::move(desc.charMap), spacing ? *spacing : desc.spacing, desc.lineHeight);
 }
 
 CBitmapText* CRenderManager::CreateBitmapText(CRenderTree* tree, CBitmapFont* font, const std::string& text) {
