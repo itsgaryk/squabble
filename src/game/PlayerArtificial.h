@@ -11,8 +11,8 @@
 // Map strategy outline (see quarrel-game docs/game-logic.md):
 //  1. Risk value RV = initial risk + idle RV * idle rounds + RV outnumbered
 //     modifier * (outnumbered threshold - territories) + RV win modifier *
-//     current streak (+0x1f8 + +0x148 + +0x144 + +0x14c; powerups +0x150 are
-//     not modelled).
+//     current streak + powerup RV (+0x1f8 + +0x148 + +0x144 + +0x14c +
+//     +0x150).
 //  2. Every territory's skill strength = troops * owner's remembered skill.
 //  3. Sources: own territories with 2+ troops and a target whose strength
 //     is at most source strength + RV; strongest first. On the very first
@@ -20,9 +20,18 @@
 //  4. Attack(source) filters the targets (outnumbered checks), applies the
 //     foresight / special behaviour / hate-humans choices, then the
 //     minimum-strength, end-of-rampage, end-of-attack and tactical breakers.
-//  5. No source left: the turn ends. Troop transfers (0x821bc228,
-//     0x821c02c0) are not reconstructed yet: the AI plays as transfer type
-//     None.
+//  5. No source left (or the attack limiter is spent): an AI holding a
+//     powerup clears the exhausted flags once and goes on with the powerup
+//     RV (its own remembered skill) added; it will play the backup troop in
+//     its next quarrel (0x821ccd00).
+//  6. Then the transfer phase (transfer type: 1 Good, 2 Impulsive, 3 Evil,
+//     4 None): CMap::CalculateTroopNeeds (0x821bc228), RetTransferSources
+//     (0x821c02c0) and, for the first source with an allocation,
+//     AllocateTransfers (0x821ca980). Each allocation is carried out as one
+//     transfer move (Update states 0xe / 0xf). The transfer limiter counts
+//     the sources served. Nothing left: the turn ends.
+//
+// Powerups in a quarrel (the backup troop, 0x821c9508): see UpdatePowerup.
 #include <string>
 #include <string_view>
 #include <vector>
@@ -92,6 +101,58 @@ public:
         int iTarget = -1;
     };
     SAttackChoice ChooseAttack(CMap& map, CRandom& rng);
+
+    // The whole of Update(SelectingTerritory): attacks, then transfers, then
+    // the end of the turn (EndTurn bookkeeping when it returns None).
+    enum class EMove { None, Attack, Transfer };
+    struct SMoveChoice {
+        EMove eType = EMove::None;
+        int iFrom = -1;
+        int iTo = -1;
+        int iTroops = 0;  // Transfer: troops moved from iFrom to iTo
+    };
+    SMoveChoice ChooseMove(CMap& map, CRandom& rng);
+
+    // ---- transfers ----
+    // An allocation of 0x821ca980 (list at +0x1e8): iTroops > 0 sends
+    // troops from the transfer source to iTerritory, iTroops < 0 takes
+    // them from iTerritory into the source.
+    struct STransfer {
+        int iTerritory = -1;
+        int iTroops = 0;
+    };
+    // 0x821ca980: fills the allocation list for transfer source iSource and
+    // returns its size. Priority transfers feed the neighbours closer to the
+    // front; otherwise a secondary transfer evens out needs with a neighbour
+    // on the same level (sending, or taking when the source needs more).
+    // Good (Troy) moves half the difference in need unless the emergency
+    // override fires (front line outnumbers the rest 2:1 and lacks half the
+    // troops its neighbours need). An unserved priority need is passed down
+    // to the source's own need.
+    int AllocateTransfers(CMap& map, int iSource);
+    const std::vector<STransfer>& RetTransfers() const { return m_aTransfers; }
+    // 0x82847fe3 (AIData debug flag, "free trial"): no transfers on the
+    // computer's first turn.
+    void SetFreeTrial(bool b) { m_bFreeTrial = b; }
+
+    // ---- powerups (backup troop) ----
+    // vtable +0x2c: the quarrel the player is in. Resets the decisions.
+    void StartQuarrel(int iOwnTerritory, int iOpponentTerritory);
+    struct SPowerupContext {
+        int iOpponent = -1;         // the other owner in the quarrel
+        int iOpponentPersona = 0;   // its CPlayer persona (0 for a human)
+        bool bTutorial = false;     // match type 8
+        bool bBackupRequired = false;  // Quarrel.TutorialBackupRequired for this slot
+    };
+    // 0x821c9508 (vtable +0x28), once per frame while the quarrel's
+    // powerup window is open. Decides on the first call ("initiative"),
+    // again once when the opponent has played one ("response"), drops a
+    // hopeless call and counts the decision delay down. Returns true when
+    // the backup troop is played now (CPlayerData::SetPowerupUsed done;
+    // the caller adds the troop, CMap::AddBackupTroop).
+    bool UpdatePowerup(CMap& map, CRandom& rng, const SPowerupContext& ctx, float fDeltaTime);
+    bool RetWantsPowerup() const { return m_bWantPowerup; }  // +0x161
+    int RetPowerupRV() const { return m_iPowerupRV; }        // +0x150
     // 0x821cb398 CPlayerArtificial::Attack: target for iSource or -1 (the
     // source is then marked exhausted).
     int Attack(CMap& map, CRandom& rng, int iSource);
@@ -104,6 +165,10 @@ public:
 
 private:
     void EndTurn();
+    // The attack loop of ChooseAttack without the end of the turn.
+    SAttackChoice NextAttack(CMap& map, CRandom& rng);
+    // Update states 0xc (attacking clear) / 0xe / 0xf: the next transfer.
+    SMoveChoice NextTransfer(CMap& map);
 
     int m_iOwner = -1;
     int m_iPersona = 0;
@@ -120,6 +185,22 @@ private:
     int m_iOutnumberedRV = 0;    // +0x144
     int m_iIdleRV = 0;           // +0x148
     int m_iWinRV = 0;            // +0x14c
+    int m_iPowerupRV = 0;        // +0x150
+    bool m_bPowerupAttack = false;  // +0x154 attacking on the powerup RV
+    bool m_bFreeTrial = false;
+    // transfers
+    std::vector<STransfer> m_aTransfers;  // +0x1e8
+    size_t m_iNextTransfer = 0;
+    int m_iTransferSource = -1;  // +0xfc while transferring
+    int m_iTransferRounds = 0;   // not original: a guard against endless rounds
+    // quarrel powerup decision
+    int m_iQuarrelTerritory = -1;          // +0xfc in the quarrel
+    int m_iQuarrelOpponentTerritory = -1;  // +0x100
+    bool m_bWantPowerup = false;        // +0x161
+    bool m_bInitiativeDecided = false;  // +0x162
+    bool m_bResponseDecided = false;    // +0x163
+    bool m_bHopelessChecked = false;    // +0x164
+    float m_fPowerupTimer = 0.0f;       // +0x120
 };
 
 }  // namespace game

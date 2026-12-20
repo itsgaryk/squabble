@@ -14,6 +14,10 @@
 // In the tutorial (SGameOptions::bTutorial) the racks, the computer's words
 // and its attacks come from Game.SetNextAnagram / Game.SetNextAIMove.
 //
+// Transfers come from CPlayerArtificial::ChooseMove (SPlayerMove Transfer)
+// and backup troops (powerups) from CPlayerArtificial::UpdatePowerup in the
+// quarrel's powerup window (PlayPowerups).
+//
 // Not reconstructed: the AI's answer time (the original animates typing at
 // a speed set by the thinking performance field). Here the time is
 // 4 + 3 * thinking + RandFloat(4) seconds.
@@ -46,7 +50,15 @@ public:
     std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame& game, const std::vector<int>& aiOwners,
                                                     bool bSuddenDeath) override;
 
+    // The quarrel's powerup window: frames of kFrameTime for kPowerupWindow
+    // seconds. The original window length is not reconstructed; the AI
+    // decides within 2 s (initiative) plus 1 s (response).
+    static constexpr float kFrameTime = 1.0f / 30.0f;
+    static constexpr float kPowerupWindow = 3.5f;
+
 private:
+    // Lets computer opponents call their backup troop before the quarrel.
+    void PlayPowerups(CGame& game, int iFrom, int iTo);
     float AnswerTime(const CPlayerArtificial* pPlayer);
     // The controller's options, with the game's challenge rack rules and
     // tutorial rack applied (CGame::RetAnagramOptions).

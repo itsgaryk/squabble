@@ -1,6 +1,7 @@
 #include "game/Map.h"
 
 #include <algorithm>
+#include <deque>
 #include <cstdlib>
 
 #include "game/Random.h"
@@ -267,9 +268,15 @@ SThreats CMap::RetThreats(int iOwner, int iSource, int iTarget) const {
     return threats;
 }
 
-// 0x821c0de0: flood fill over attack/transfer links between the owner's
-// territories (neighbours from 0x821bfbb0).
+// 0x821c0de0
 int CMap::RetNumGroups(int iOwner) const {
+    int iGroups = 0;
+    for (int iGroup : RetGroupIds(iOwner)) iGroups = std::max(iGroups, iGroup + 1);
+    return iGroups;
+}
+
+// 0x821c0de0 (the group ids it writes to CTerritory +0x58)
+std::vector<int> CMap::RetGroupIds(int iOwner) const {
     const int n = RetNumTerritories();
     std::vector<int> aiGroup(n, -1);
     int iGroups = 0;
@@ -290,7 +297,205 @@ int CMap::RetNumGroups(int iOwner) const {
         }
         ++iGroups;
     }
-    return iGroups;
+    return aiGroup;
+}
+
+// 0x821c3600
+int CMap::RetOptimalPathTarget(int iOwner, const std::vector<int>& aiOptions, int iSourceGroup,
+                               int iMemory) const {
+    struct SPath {
+        bool bCompleted = false;   // +0x00 reaches another of our groups
+        bool bTerminated = false;  // +0x01 leads back to the source's group
+        std::vector<int> aiTerritories;
+        int iStrength = 0;         // +0x18
+    };
+    const int n = RetNumTerritories();
+    const std::vector<int> aiGroup = RetGroupIds(iOwner);
+    std::vector<int> aiBest;  // the lightest path of each option that has one
+    for (int iOption : aiOptions) {
+        std::vector<int> aiLevel(n, -1);  // the original reuses CTerritory +0x5c
+        std::vector<SPath> aPaths(1);
+        aPaths[0].aiTerritories.push_back(iOption);
+        std::deque<int> territoryQueue{iOption};
+        std::deque<int> pathQueue{0};
+        aiLevel[iOption] = 0;
+        while (!territoryQueue.empty()) {
+            const int iCurrent = territoryQueue.front();
+            const int iPath = pathQueue.front();
+            // 0x821bfa78: every territory joined to the current one.
+            for (int j = 0; j < n; ++j) {
+                const CTerritory& t = m_aTerritories[j];
+                if (!m_aTerritories[iCurrent].CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner))
+                    continue;
+                if (aiLevel[j] != -1 && aiLevel[iCurrent] >= aiLevel[j]) continue;
+                if (t.m_iOwner != iOwner) {
+                    SPath path;
+                    path.aiTerritories = aPaths[iPath].aiTerritories;
+                    path.aiTerritories.push_back(j);
+                    aPaths.push_back(std::move(path));
+                    pathQueue.push_back(static_cast<int>(aPaths.size()) - 1);
+                    aiLevel[j] = aiLevel[iCurrent] + 1;
+                    territoryQueue.push_back(j);
+                } else if (aiGroup[j] == iSourceGroup) {
+                    aPaths[iPath].bTerminated = true;  // "path terminated..."
+                } else {
+                    aPaths[iPath].bCompleted = true;   // "path completed..."
+                }
+            }
+            territoryQueue.pop_front();
+            pathQueue.pop_front();
+        }
+        // "Incomplete path or path leading to own territory deleted..."
+        std::erase_if(aPaths, [](const SPath& p) { return !p.bCompleted || p.bTerminated; });
+        for (SPath& p : aPaths) {
+            for (int t : p.aiTerritories)
+                p.iStrength += m_aTerritories[t].m_iTroops *
+                               m_playerData.RetSkill(m_aTerritories[t].m_iOwner, iMemory);
+        }
+        // Exchange sort, lightest first.
+        for (size_t i = 0; i + 1 < aPaths.size(); ++i)
+            for (size_t j = i + 1; j < aPaths.size(); ++j)
+                if (aPaths[j].iStrength < aPaths[i].iStrength) std::swap(aPaths[i], aPaths[j]);
+        if (!aPaths.empty()) aiBest.push_back(aPaths[0].iStrength);  // else "No Path For [ %i ]"
+    }
+    size_t iBest = 0;
+    for (size_t i = 1; i < aiBest.size(); ++i)
+        if (aiBest[i] < aiBest[iBest]) iBest = i;
+    return aiOptions[iBest];
+}
+
+// 0x821bc228
+void CMap::CalculateTroopNeeds(int iOwner, int iMemory, bool bConcentrate) {
+    double dSum = 0.0;
+    int iCount = 0;
+    for (const CTerritory& t : m_aTerritories) {
+        if (t.m_iOwner != iOwner) continue;
+        ++iCount;
+        dSum = static_cast<float>(static_cast<double>(t.m_iTroops) + dSum);
+    }
+    // "#### AVERAGE STRENGTH"
+    int iAverage = iCount > 0
+        ? static_cast<int>(static_cast<double>(static_cast<float>(dSum / iCount)) + 0.5)
+        : 0;
+    if (bConcentrate) iAverage = kMaxTroops;
+    for (CTerritory& t : m_aTerritories) {
+        t.m_iTransferLevel = -1;
+        t.SetTroopNeed(0);
+        if (t.m_iOwner != iOwner) continue;
+        bool bFrontLine = false;
+        int iStrongestEnemy = 0;
+        for (const CTerritory& other : m_aTerritories) {
+            if (!t.CanAttack(other.m_sName, m_bChallengeMode, other.m_iOwner)) continue;
+            if (other.m_iOwner == t.m_iOwner) continue;
+            bFrontLine = true;
+            t.m_iTransferLevel = 0;
+            if (other.m_iSkillStrength > iStrongestEnemy) iStrongestEnemy = other.m_iSkillStrength;
+        }
+        const int iHeld = t.m_iTroops + t.m_iReinforcements;
+        int iNeed = 0;
+        if (bFrontLine) {
+            // "Troop Need for Frontline Territories"
+            if (t.m_iSkillStrength < iStrongestEnemy) {
+                const int iSkill = m_playerData.RetSkill(iOwner, iMemory);
+                iNeed = static_cast<int>(
+                    static_cast<double>((static_cast<float>(iStrongestEnemy) -
+                                         static_cast<float>(t.m_iSkillStrength)) /
+                                        static_cast<float>(iSkill)) +
+                    0.5);
+            }
+            if (bConcentrate) iNeed = kMaxTroops;
+            if (iNeed > 0) {
+                if (iHeld + iNeed > kMaxTroops - 1) iNeed = kMaxTroops - 1 - iHeld;
+                if (iNeed < 0) iNeed = 0;
+            } else {
+                iNeed = 0;
+            }
+        } else if (iHeld < iAverage) {
+            // "Troop Need for Support Territories"
+            iNeed = iAverage - iHeld + 1;
+        }
+        t.SetTroopNeed(iNeed);
+    }
+}
+
+// 0x821c02c0
+std::vector<int> CMap::RetTransferSources(int iOwner) {
+    const int n = RetNumTerritories();
+    std::vector<int> aiOut;
+    // Exchange sort by troops, then appended from the back: most troops first.
+    auto append = [&](std::vector<int>& aiLevel) {
+        for (size_t i = 0; i + 1 < aiLevel.size(); ++i)
+            for (size_t j = i + 1; j < aiLevel.size(); ++j)
+                if (m_aTerritories[aiLevel[j]].m_iTroops < m_aTerritories[aiLevel[i]].m_iTroops)
+                    std::swap(aiLevel[i], aiLevel[j]);
+        while (!aiLevel.empty()) {
+            aiOut.push_back(aiLevel.back());
+            aiLevel.pop_back();
+        }
+    };
+    auto joinedOwn = [&](int a, int b) {
+        const CTerritory& t = m_aTerritories[b];
+        return m_aTerritories[a].CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner) &&
+               t.m_iOwner == m_aTerritories[a].m_iOwner;
+    };
+    std::vector<int> aiLevel;
+    for (int i = 0; i < n; ++i) {
+        const CTerritory& t = m_aTerritories[i];
+        if (t.m_iOwner != iOwner || t.m_iTransferLevel != 0 || t.m_iTroops <= 1) continue;
+        // 0x821bfbb0: it needs a friendly neighbour to send to.
+        bool bFriend = false;
+        for (int j = 0; j < n && !bFriend; ++j) bFriend = joinedOwn(i, j);
+        if (bFriend) aiLevel.push_back(i);  // "#### Level [ %i ] Territory found..."
+    }
+    append(aiLevel);
+    for (int iLevel = 0;; ++iLevel) {
+        bool bDone = true;
+        for (int i = 0; i < n; ++i) {
+            if (m_aTerritories[i].m_iOwner != iOwner || m_aTerritories[i].m_iTransferLevel != iLevel)
+                continue;
+            for (int j = 0; j < n; ++j) {
+                CTerritory& t = m_aTerritories[j];
+                if (!joinedOwn(i, j) || t.m_iTransferLevel != -1) continue;
+                t.m_iTransferLevel = iLevel + 1;
+                bDone = false;
+                if (t.m_iTroops > 1) aiLevel.push_back(j);
+            }
+        }
+        append(aiLevel);
+        if (bDone) break;
+    }
+    return aiOut;
+}
+
+// 0x821c07d0
+bool CMap::RetTransferNeighbours(int iTerritory, bool bConcentrate, std::vector<int>& aiOut) const {
+    aiOut.clear();
+    const CTerritory& from = m_aTerritories[iTerritory];
+    for (int j = 0; j < RetNumTerritories(); ++j) {
+        const CTerritory& t = m_aTerritories[j];
+        if (!from.CanAttack(t.m_sName, m_bChallengeMode, t.m_iOwner) || t.m_iOwner != from.m_iOwner)
+            continue;
+        if (t.m_iTransferLevel < from.m_iTransferLevel && t.m_iTroopNeed >= 1) {
+            aiOut.push_back(j);
+        } else if (t.m_iTransferLevel == from.m_iTransferLevel &&
+                   (!bConcentrate || t.m_iTroopNeed >= from.m_iTroopNeed)) {
+            aiOut.push_back(j);
+        }
+    }
+    // Exchange sort, largest need first.
+    for (size_t i = 0; i + 1 < aiOut.size(); ++i)
+        for (size_t j = i + 1; j < aiOut.size(); ++j)
+            if (m_aTerritories[aiOut[i]].m_iTroopNeed < m_aTerritories[aiOut[j]].m_iTroopNeed)
+                std::swap(aiOut[i], aiOut[j]);
+    return !aiOut.empty();
+}
+
+// 0x821bbe68 (called with 1 from the quarrel's powerup message, 0x821daa74)
+bool CMap::AddBackupTroop(int iTerritory) {
+    CTerritory& t = m_aTerritories[iTerritory];
+    if (t.m_iTroops >= kMaxTroops) return false;
+    t.m_iTroops += 1;
+    return true;
 }
 
 // 0x821bf770

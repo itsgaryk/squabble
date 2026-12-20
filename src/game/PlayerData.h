@@ -126,6 +126,7 @@ public:
     void AddSpoilsOfWar(int iOwner, int iSpoils);
     int RetPowerups(int iOwner) const { return m_aOwners[iOwner].iPowerups; }  // 0x821cde90
     bool RetHasPowerup(int iOwner) const { return m_aOwners[iOwner].iPowerups > 0; }  // 0x821cddd8
+    bool RetPowerupUsed(int iOwner) const { return m_aOwners[iOwner].bPowerupUsed; }  // 0x821ba3a8
     // 0x821cddf8: using a powerup spends one (once until cleared).
     void SetPowerupUsed(int iOwner, bool bUsed);
 
