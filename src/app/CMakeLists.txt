@@ -7,6 +7,7 @@ add_library(squabble_app STATIC
   LevelView.cpp
   LittlePeople.cpp
   GameCamera.cpp
+  MatchHost.cpp
   ScriptRenderer.cpp
   Screenshot.cpp)
 target_include_directories(squabble_app PUBLIC ${PROJECT_SOURCE_DIR}/src)

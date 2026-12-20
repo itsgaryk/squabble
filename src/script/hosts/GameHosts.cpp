@@ -182,6 +182,111 @@ void CGameHost::TutorialProceed() {
     if (game::CGame* g = Game()) g->TutorialProceed();
 }
 
+// ---- In-game screens (DECOMP-67/59) -----------------------------------------
+
+// 0x8218a500: the current player's name becomes dynamic text 1.
+void CGameHost::SetCurrentPlayerName() {
+    game::CGame* g = Game();
+    if (!g || !mServices.playerName || !mServices.setDynamicText) return;
+    mServices.setDynamicText(1, mServices.playerName(g->RetCurrentPlayer()));
+}
+
+// 0x8218a588: the ceremony player (the winner at the end of the match, else
+// the current player) becomes dynamic text 1.
+void CGameHost::SetCeremonyName() {
+    game::CGame* g = Game();
+    if (!g || !mServices.playerName || !mServices.setDynamicText) return;
+    const int owner = g->RetGameWinner() != game::kNoOwner ? g->RetGameWinner() : g->RetCurrentPlayer();
+    mServices.setDynamicText(1, mServices.playerName(owner));
+}
+
+// 0x82187128 (0x82848161): the current player plays on this machine.
+bool CGameHost::RetIsPlayerLocal() {
+    game::CGame* g = Game();
+    return g && mServices.localOwner && g->RetCurrentPlayer() == mServices.localOwner();
+}
+
+// 0x821875d8: the avatars belong to the avatar lane; the request is kept.
+void CGameHost::StartAvatarAction(int player, int action) { maAvatarActions.push_back({player, action}); }
+
+void CGameHost::SetTerritoryFlashing(int territory, bool flashing) {
+    if (territory < 0) return;
+    if (static_cast<int>(mabFlashing.size()) <= territory) mabFlashing.resize(territory + 1, false);
+    mabFlashing[territory] = flashing;
+}
+
+bool CGameHost::RetTerritoryFlashing(int territory) const {
+    return territory >= 0 && territory < static_cast<int>(mabFlashing.size()) && mabFlashing[territory];
+}
+
+int CGameHost::RetTransferSize() { return mServices.transferSize ? mServices.transferSize() : 0; }
+
+void CGameHost::StartSpotLight(int territory, float time) {
+    mSpotLight.active = true;
+    mSpotLight.territory = territory;
+    mSpotLight.time = time;
+}
+
+void CGameHost::PanSpotLight(int territory, float time) {
+    mSpotLight.territory = territory;
+    mSpotLight.time = time;
+}
+
+void CGameHost::EndSpotLight() {
+    mSpotLight.active = false;
+    mSpotLight.time = 0.0f;
+}
+
+void CGameHost::PlayPalTalk(std::string_view textKey) {
+    mPlayPal.visible = true;
+    mPlayPal.tips = {std::string(textKey)};
+    mPlayPal.waitForConfirm = false;
+    mPlayPal.tipTime = 0.0f;
+}
+
+void CGameHost::PlayPalTip(const std::vector<std::string>& textKeys) {
+    mPlayPal.visible = true;
+    mPlayPal.tips = textKeys;
+    mPlayPal.waitForConfirm = false;
+    mPlayPal.tipTime = 0.0f;
+}
+
+void CGameHost::PlayPalWaitTips(const std::vector<std::string>& textKeys) {
+    PlayPalTip(textKeys);
+    mPlayPal.waitForConfirm = true;
+}
+
+void CGameHost::PlayPalDisappear() {
+    mPlayPal.visible = false;
+    mPlayPal.tips.clear();
+}
+
+void CGameHost::ConfirmPlayPalTip() {
+    if (mPlayPal.tips.empty()) return;
+    mPlayPal.tips.erase(mPlayPal.tips.begin());
+    mPlayPal.tipTime = 0.0f;
+}
+
+
+// Tips without a confirmation stay up for kPlayPalTipSeconds each (the
+// play pal's reading time is not recovered).
+void CGameHost::Update(float dt) {
+    constexpr float kPlayPalTipSeconds = 3.0f;
+    if (mSpotLight.time > 0.0f) mSpotLight.time = mSpotLight.time > dt ? mSpotLight.time - dt : 0.0f;
+    if (!mPlayPal.tips.empty()) {
+        mPlayPal.tipTime += dt;
+        if (!mPlayPal.waitForConfirm && mPlayPal.tipTime >= kPlayPalTipSeconds) ConfirmPlayPalTip();
+    }
+}
+
+void CGameHost::ResetHud() {
+    mabFlashing.clear();
+    mbEndTurnActive = true;
+    mSpotLight = SSpotLight{};
+    mPlayPal = SPlayPal{};
+    maAvatarActions.clear();
+}
+
 // ---- Quarrel -----------------------------------------------------------
 
 void CQuarrelHost::SetFromResult(const game::SQuarrelResult& result) {
@@ -190,6 +295,17 @@ void CQuarrelHost::SetFromResult(const game::SQuarrelResult& result) {
     mState.cheekyWin = result.bCheekyWin;
     mState.highScoringWin = result.bHighScoringWin;
     mState.staleMateTimeDiffBreak = result.bStaleMateTimeDiffBreak;
+}
+
+// 0x821d6df8: dynamic text `which` takes the name of quarrel player `player`.
+void CQuarrelHost::SetOpponentName(int player, int which) {
+    if (player < 0 || player >= static_cast<int>(mState.names.size()) || !mSetDynamicText) return;
+    mSetDynamicText(which, mState.names[player]);
+}
+
+std::string CQuarrelHost::RetOpponentWord(int player) {
+    if (player < 0 || player >= static_cast<int>(mState.words.size())) return std::string();
+    return mState.words[player];
 }
 
 void CQuarrelHost::SuspendAt(std::string_view state) {

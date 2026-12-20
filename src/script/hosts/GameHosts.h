@@ -170,6 +170,25 @@ public:
         std::function<void(int)> setCameraState;  // CMap 0x821bd7e8
         std::function<bool()> cameraFinished;     // !camera+0x194
         std::function<void()> waveLittlePeople;   // CMap 0x821ba328
+        // CGameText::SetDynamicText(token, text) with a literal string.
+        std::function<void(int, std::string_view)> setDynamicText;
+        // In-game screens (DECOMP-67/59), all optional:
+        std::function<std::string(int)> playerName;  // owner -> name (CPlayer +0x... wide name)
+        std::function<int()> localOwner;             // 0x821a2348, -1 when nobody plays locally
+        std::function<int()> transferSize;           // 0x821bb738: troops in the pending transfer
+    };
+    // Tutorial helper ("play pal") state for the HUD (CPlayPal, 0x821d1bd0..).
+    struct SPlayPal {
+        bool visible = false;               // PlayPalAppear / PlayPalDisappear
+        std::vector<std::string> tips;      // text keys still to show
+        bool waitForConfirm = false;        // PlayPalWaitTips: A moves to the next tip
+        float tipTime = 0.0f;               // seconds the current tip has shown
+    };
+    // Game.StartSpotLight / PanSpotLight / EndSpotLight.
+    struct SSpotLight {
+        bool active = false;
+        int territory = -1;
+        float time = 0.0f;   // scaling / panning time left
     };
     CGameHost(SServices services, LogSink sink);
 
@@ -207,6 +226,43 @@ public:
     bool RetTutorialSuspended() override;                                // 0x8218a118
     void TutorialProceed() override;                                     // 0x8218ab38 -> 0x82187d80
 
+    // ---- In-game screens (DECOMP-67/59) ----
+    void SetCurrentPlayerName() override;                        // 0x8218a500: dynamic text 1
+    void SetCeremonyName() override;                             // 0x8218a588
+    bool RetIsPlayerLocal() override;                            // 0x82187128
+    void StartAvatarAction(int player, int action) override;     // 0x821875d8
+    void SetTerritoryFlashing(int territory, bool flashing) override;  // 0x8218a1b0
+    int RetTransferSize() override;                              // 0x8218ab98 -> 0x821bb738
+    void SetEndTurnActive(bool active) override { mbEndTurnActive = active; }  // 0x8218a3e0
+    void StartSpotLight(int territory, float time) override;    // 0x82187fc0
+    void PanSpotLight(int territory, float time) override;      // 0x821880b0
+    void EndSpotLight() override;                                // 0x82188170
+    bool RetSpotLightScaling() override { return mSpotLight.time > 0.0f; }  // 0x821881c0
+    bool RetMalikPlaying() override { return false; }            // 0x8218a450 (no Malik voice locally)
+    void StartMalikTip() override {}                             // 0x82188280
+    void PlayPalTalk(std::string_view textKey) override;        // 0x821882b0
+    void PlayPalTip(const std::vector<std::string>& textKeys) override;      // 0x821882e8
+    void PlayPalAppear() override { mPlayPal.visible = true; }  // 0x821883c0
+    void PlayPalDisappear() override;                            // 0x821883e8
+    void PlayPalWaitTips(const std::vector<std::string>& textKeys) override;  // 0x82188410
+    bool GetPlayPalTipActive() override { return !mPlayPal.tips.empty(); }   // 0x821884e8 (0x8284cc46)
+    bool GetPlayPalVisible() override { return mPlayPal.visible; }           // 0x82188518
+
+    // Advances the spotlight and timed tips (the HUD calls it every frame).
+    void Update(float dt);
+    // A pressed while a waiting tip shows: next tip.
+    void ConfirmPlayPalTip();
+    const SPlayPal& RetPlayPal() const { return mPlayPal; }
+    const SSpotLight& RetSpotLight() const { return mSpotLight; }
+    bool RetTerritoryFlashing(int territory) const;
+    bool RetEndTurnActive() const { return mbEndTurnActive; }
+    struct SAvatarAction {
+        int player;
+        int action;
+    };
+    const std::vector<SAvatarAction>& RetAvatarActions() const { return maAvatarActions; }
+    void ResetHud();
+
     // State read back by the game flow.
     int RetFinalPlacing() const { return miFinalPlacing; }
     int RetUnlockedPlayer() const { return miUnlockedPlayer; }
@@ -234,6 +290,11 @@ private:
     std::string msNextAnagram;               // 0x82848138
     std::vector<std::string> masNextWords;   // 0x8284811c, 9 bytes each
     int miNextAIMove[2] = {-1, -1};          // 0x82848114 / 0x82848118
+    std::vector<bool> mabFlashing;
+    bool mbEndTurnActive = true;             // 0x8285038c
+    SSpotLight mSpotLight;                   // 0x82848148
+    SPlayPal mPlayPal;
+    std::vector<SAvatarAction> maAvatarActions;
 };
 
 // The quarrel (battle) globals the ceremony scripts read (0x8284cd88..0x8284cdc8).
@@ -260,6 +321,16 @@ struct SQuarrelCeremonyState {
     int attackCeremonyState = 0;      // 0x8284cd88
     bool staleMateTimeDiffBreak = false;
     int wordLength = 0;
+    // Filled by the quarrel screen (DECOMP-67) for the result ceremonies.
+    bool defenceWon = false;          // the defender won and the local player did not attack
+    bool surrendered = false;         // the loser conceded (LT+RT)
+    bool localGiantKilled = false;
+    game::SQuarrelHistoryFlags history;  // 0x8284cd6c..0x8284cd70 (CPlayerData)
+    std::string ceremonyName;         // 0x827e4980
+    std::string winnerName;           // 0x827e49b8
+    std::string loserName;            // 0x827e49d4
+    std::vector<std::string> names;   // players in the quarrel
+    std::vector<std::string> words;   // their words
 };
 
 // Quarrel (0x827e45e8).
@@ -299,6 +370,23 @@ public:
     }
     void SetReturnAmbience(std::function<void()> fn) { mReturnAmbience = std::move(fn); }
 
+    // Result details (DECOMP-67/59).
+    void SetDynamicTextSink(std::function<void(int, std::string_view)> sink) { mSetDynamicText = std::move(sink); }
+    void SetOpponentName(int player, int which) override;               // 0x821d6df8
+    std::string RetOpponentWord(int player) override;                   // 0x821d6ef8
+    void SetCeremonyName() override { SetName(mState.ceremonyName); }   // 0x821d6f68
+    void SetWinnerName() override { SetName(mState.winnerName); }       // 0x821d6ff0
+    void SetLoserName() override { SetName(mState.loserName); }         // 0x821d7078
+    bool RetIsLocalGiantKilled() override { return mState.localGiantKilled; }  // 0x821d5328
+    bool GetDefenceWon() override { return mState.defenceWon; }
+    bool RetWasDownToOneTerritory() override { return mState.history.bWasDownToOneTerritory; }
+    bool RetOnTheRebound() override { return mState.history.bOnTheRebound; }
+    bool RetNiceRecovery() override { return mState.history.bNiceRecovery; }
+    bool RetMercyless() override { return mState.history.bMercyless; }
+    bool RetNiceComeback() override { return mState.history.bNiceComeback; }
+    bool GetSurrendered() override { return mState.surrendered; }
+    bool RetIsFreeTrial() override { return false; }                    // squabble is the full game
+
     // Tutorial (DECOMP-42). The quarrel's own state machine (CQuarrel +0x64,
     // state 0x18 = suspended) belongs to the quarrel screen; it reports each
     // state it enters through EnterQuarrelState and holds while
@@ -318,6 +406,10 @@ public:
     const bool* RetBackupRequired() const { return mabBackupRequired; }
 
 private:
+    void SetName(const std::string& name) {
+        if (mSetDynamicText) mSetDynamicText(1, name);
+    }
+    std::function<void(int, std::string_view)> mSetDynamicText;
     SQuarrelCeremonyState mState;
     bool mbTutorial = false;
     std::function<void()> mReturnAmbience;

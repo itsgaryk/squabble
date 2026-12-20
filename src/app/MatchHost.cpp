@@ -1,0 +1,1143 @@
+#include "app/MatchHost.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <memory>
+#include <optional>
+
+#include "app/FrontEndHost.h"
+#include "app/GameGlobals.h"
+#include "app/LevelView.h"
+#include "engine/Debug.h"
+#include "engine/System.h"
+#include "engine/data/LevelData.h"
+#include "game/ArtificialController.h"
+#include "game/PlayerArtificial.h"
+#include "game/Quarrel.h"
+#include "game/WordList.h"
+#include "input/GameInput.h"
+#include "render/Camera.h"
+#include "script/CLuaManager.h"
+#include "script/EngineLuaManager.h"
+#include "ui/FrontEnd.h"
+#include "ui/Scene.h"
+
+namespace app {
+
+using game::EGameState;
+using game::EQuarrelState;
+
+namespace match {
+
+int NextTerritoryInDirection(const std::vector<ui::SHudTerritory>& territories, int from, float dx, float dy) {
+    if (from < 0 || from >= static_cast<int>(territories.size())) return -1;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (len <= 0.0f) return -1;
+    dx /= len;
+    dy /= len;
+    const ui::SHudTerritory& a = territories[from];
+    int best = -1;
+    float bestScore = 0.0f;
+    for (int i = 0; i < static_cast<int>(territories.size()); ++i) {
+        if (i == from || !territories[i].visible) continue;
+        const float vx = territories[i].x - a.x, vy = territories[i].y - a.y;
+        const float d = std::sqrt(vx * vx + vy * vy);
+        if (d <= 0.0f) continue;
+        const float cosine = (vx * dx + vy * dy) / d;
+        if (cosine < 0.5f) continue;  // within 60 degrees
+        // Prefer near territories close to the direction.
+        const float score = d * (2.0f - cosine);
+        if (best < 0 || score < bestScore) {
+            best = i;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+int MaxTransfer(int fromTroops, int toTroops) {
+    const int fromLimit = fromTroops - 1;
+    const int toLimit = game::kMaxTroops - toTroops;
+    return std::max(0, std::min(fromLimit, toLimit));
+}
+
+}  // namespace match
+
+namespace {
+
+void Log(const char* fmt, const std::string& a = {}, int b = 0) {
+    XBJam::Debug_SetChannel("Match");
+    XBJam::Debug_Printf(fmt, a.c_str(), b);
+}
+
+// Original timings that are recovered; the rest are pacing constants.
+constexpr float kQuarrelTimeLimit = 30.99f;  // CTimer::Reset 0x821c4538 (0x41f7eb85)
+constexpr float kQuarrelWarningTime = 10.0f; // CTimer +0x10
+constexpr float kCeremonyTimeout = 20.0f;    // squabble: never hang on a script
+constexpr float kAIThinkDelay = 0.8f;
+constexpr float kRevealWordTime = 1.5f;
+constexpr float kShowWinnerTime = 2.0f;
+constexpr int kMaxStrikes = 3;               // Quarrel_MakingWords_InvalidWord_Strike1..3
+
+struct SInput {
+    bool a = false, b = false, x = false, y = false, lb = false, rb = false, start = false;
+    bool ltHeld = false, rtHeld = false;
+    int dx = 0, dy = 0;
+    bool backspace = false, enter = false;
+    std::string typed;
+    bool Any() const {
+        return a || b || x || y || lb || rb || start || dx || dy || backspace || enter || !typed.empty();
+    }
+};
+
+struct SQuarrelSideUi {
+    int owner = -1;
+    int territory = -1;
+    int troops = 8;
+    bool local = false;
+    std::string word;
+    float time = 0.0f;
+    bool flag08 = false;
+};
+
+struct SQuarrelUi {
+    bool active = false;
+    bool done = false;
+    bool multi = false;
+    bool suddenDeath = false;
+    std::string rack;
+    std::vector<SQuarrelSideUi> sides;  // [0] attacker, [1] defender for a quarrel
+    int localSide = -1;
+    ui::CWordEntry entry;
+    float elapsed = 0.0f;
+    float limit = 0.0f;
+    bool submitted = false;
+    int strikes = 0;
+    std::string message;
+    float messageTime = 0.0f;
+    EQuarrelState state = EQuarrelState::NoState;
+    float stateTime = 0.0f;
+    bool suspended = false;
+    bool warned = false;
+    bool surrendered = false;  // LT+RT
+    float autoTime = -1.0f;   // autoplay: when the word goes in
+    std::string autoWord;
+    game::SQuarrelResult result;
+    std::vector<game::SSuddenDeathEntry> entries;
+};
+
+enum class ESelect { Source, Target, Transfer };
+
+class CController;
+
+struct SHost {
+    bool active = false;
+    EMatchPhase phase = EMatchPhase::None;
+    SMatchSetup setup;
+    std::unique_ptr<game::CArtificialController> ai;
+    std::unique_ptr<game::CArtificialController> autoAi;  // plays the local owner in autoplay
+    std::unique_ptr<CController> controller;
+    std::unique_ptr<ui::CMatchHud> hud;
+    ui::SHudModel model;
+    bool autoplay = false;
+    float pacing = 1.0f;
+    int matchesFinished = 0;
+
+    int assembleThread = -1;
+    int ceremonyThread = -1;
+    float ceremonyWait = 0.0f;
+    float delay = 0.0f;
+    float clock = 0.0f;      // match time since the last CGame::Update
+    bool pausedLastFrame = false;
+    int inputHold = 0;       // frames to ignore input after a menu closes
+    bool playAgainOpened = false;
+
+    // Local player's turn.
+    ESelect select = ESelect::Source;
+    int cursor = -1;
+    int source = -1;
+    int target = -1;
+    int transferCount = 1;
+    std::optional<game::SPlayerMove> pendingMove;
+    float autoDelay = 0.0f;
+    // The move CGame took (map +0x34 / +0x30) and its sides' owners.
+    int moveFrom = -1, moveTo = -1;
+    int moveAttacker = -1, moveDefender = -1;
+    std::vector<std::string> lastQuarrelWords;  // attacker, defender
+    bool lastQuarrelSurrendered = false;
+
+    SQuarrelUi quarrel;
+    std::vector<XBJam::EInputButton> injected;
+    std::string injectedText;
+};
+
+SHost& H() {
+    static SHost* host = new SHost();
+    return *host;
+}
+
+game::CGame* Game() { return CGameGlobals::RetGame(); }
+
+bool IsLocal(int owner) { return owner >= 0 && owner == H().setup.localOwner; }
+
+// The CPlayer objects of CGame +0x10: computer opponents through
+// CArtificialController, the local player through the HUD.
+class CController final : public game::IGameController {
+public:
+    void StartTurn(game::CGame& game, int owner) override {
+        SHost& h = H();
+        if (IsLocal(owner)) {
+            if (h.autoAi) h.autoAi->StartTurn(game, owner);
+            return;
+        }
+        h.ai->StartTurn(game, owner);
+    }
+    game::SPlayerMove ChooseMove(game::CGame& game, int owner) override {
+        SHost& h = H();
+        game::SPlayerMove move;
+        if (IsLocal(owner)) {
+            move = h.pendingMove.value_or(game::SPlayerMove{});
+            h.pendingMove.reset();
+        } else {
+            move = h.ai->ChooseMove(game, owner);
+        }
+        const game::CMap& map = game.RetMap();
+        const int n = map.RetNumTerritories();
+        h.moveFrom = move.iFrom;
+        h.moveTo = move.iTo;
+        h.moveAttacker = move.iFrom >= 0 && move.iFrom < n ? map.RetTerritory(move.iFrom).RetOwnership() : -1;
+        h.moveDefender = move.iTo >= 0 && move.iTo < n ? map.RetTerritory(move.iTo).RetOwnership() : -1;
+        return move;
+    }
+    game::SQuarrelResult PlayQuarrel(game::CGame& game, int from, int to) override {
+        SHost& h = H();
+        if (h.quarrel.done && !h.quarrel.multi) {
+            h.quarrel.done = false;
+            h.quarrel.active = false;
+            h.lastQuarrelWords = {h.quarrel.sides[0].word, h.quarrel.sides[1].word};
+            h.lastQuarrelSurrendered = h.quarrel.surrendered;
+            return h.quarrel.result;
+        }
+        return h.ai->PlayQuarrel(game, from, to);
+    }
+    std::vector<game::SSuddenDeathEntry> PlayMultiQuarrel(game::CGame& game, const std::vector<int>& owners,
+                                                          bool suddenDeath) override {
+        SHost& h = H();
+        if (h.quarrel.done && h.quarrel.multi) {
+            h.quarrel.done = false;
+            h.quarrel.active = false;
+            return h.quarrel.entries;
+        }
+        return h.ai->PlayMultiQuarrel(game, owners, suddenDeath);
+    }
+};
+
+ui::CFrontEnd* FrontEnd() { return CFrontEndHost::RetFrontEnd(); }
+
+bool InGameScene() {
+    ui::CFrontEnd* fe = FrontEnd();
+    if (!fe) return true;  // no front end: nothing can pause
+    std::vector<std::string> files = fe->RetChainFiles();
+    return !files.empty() && files.back() == "GamePlayScene.xur";
+}
+
+game::CPlayerArtificial MakePlayer(int owner, int persona) {
+    game::CAIData& data = CGameGlobals::RetAIData();
+    if (persona < 0 || persona >= data.RetNumArtificialPlayers()) persona = game::kPersonaGood;
+    if (persona >= data.RetNumArtificialPlayers()) return game::CPlayerArtificial();
+    const game::SArtificialPlayerData& d = data.RetArtificialPlayerData(persona);
+    const auto& memory = data.RetMemoryLevels();
+    const int rounds = d.iMemory >= 0 && d.iMemory < static_cast<int>(memory.size()) ? memory[d.iMemory] : 0;
+    return game::CPlayerArtificial(owner, d, persona, rounds);
+}
+
+// ---- ceremonies -------------------------------------------------------------
+
+void RunCeremony(const char* name) {
+    SHost& h = H();
+    if (!h.setup.ceremonies) return;
+    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+    if (!lua) return;
+    const int id = lua->StartThread(name);
+    if (id >= 0 && lua->RetIsThreadRunning(id)) {
+        h.ceremonyThread = id;
+        h.ceremonyWait = 0.0f;
+    }
+}
+
+bool CeremonyRunning(float dt) {
+    SHost& h = H();
+    if (h.ceremonyThread < 0) return false;
+    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+    h.ceremonyWait += dt;
+    if (!lua || !lua->RetIsThreadRunning(h.ceremonyThread) || h.ceremonyWait > kCeremonyTimeout) {
+        h.ceremonyThread = -1;
+        return false;
+    }
+    return true;
+}
+
+// ---- input ------------------------------------------------------------------
+
+SInput ReadInput() {
+    SHost& h = H();
+    SInput in;
+    const XBJam::CGameInput& gate = XBJam::CGameInput::Get();
+    auto pressed = [&](XBJam::EInputButton b) {
+        if (gate.IsButtonPressed(b)) return true;
+        return std::find(h.injected.begin(), h.injected.end(), b) != h.injected.end();
+    };
+    in.a = pressed(XBJam::INPUT_BUTTON_A);
+    in.b = pressed(XBJam::INPUT_BUTTON_B);
+    in.x = pressed(XBJam::INPUT_BUTTON_X);
+    in.y = pressed(XBJam::INPUT_BUTTON_Y);
+    in.lb = pressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER);
+    in.rb = pressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER);
+    in.start = pressed(XBJam::INPUT_BUTTON_START);
+    in.ltHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_LEFT_TRIGGER) ||
+                std::find(h.injected.begin(), h.injected.end(), XBJam::INPUT_BUTTON_LEFT_TRIGGER) != h.injected.end();
+    in.rtHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_RIGHT_TRIGGER) ||
+                std::find(h.injected.begin(), h.injected.end(), XBJam::INPUT_BUTTON_RIGHT_TRIGGER) != h.injected.end();
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_LEFT) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_LEFT) ||
+        pressed(XBJam::INPUT_KEY_LEFT))
+        in.dx = -1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_RIGHT) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_RIGHT) ||
+        pressed(XBJam::INPUT_KEY_RIGHT))
+        in.dx = 1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_UP) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_UP) ||
+        pressed(XBJam::INPUT_KEY_UP))
+        in.dy = -1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_DOWN) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_DOWN) ||
+        pressed(XBJam::INPUT_KEY_DOWN))
+        in.dy = 1;
+    in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE) || pressed(XBJam::INPUT_KEY_DELETE);
+    in.enter = pressed(XBJam::INPUT_KEY_ENTER);
+    char16_t c = 0;
+    while (gate.PopTypedChar(c))
+        if (c < 128 && std::isalpha(static_cast<int>(c))) in.typed.push_back(static_cast<char>(c));
+    in.typed += h.injectedText;
+    return in;
+}
+
+// ---- territories on screen -------------------------------------------------
+
+std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
+    std::vector<ui::SHudTerritory> out;
+    game::CGame* g = Game();
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    if (!g || !level) return out;
+    const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    const game::CMap& map = g->RetMap();
+    const int n = std::min(static_cast<int>(objects.size()), map.RetNumTerritories());
+    XBJam::CCamera* camera = CGameGlobals::RetGameRenderCamera();
+    float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+    std::vector<XBJam::Vec3> world;
+    for (int i = 0; i < n; ++i) {
+        const engine::data::LevelObject& o = *objects[i];
+        const engine::data::Vec3 p = o.territory && o.territory->home ? *o.territory->home : o.position;
+        world.push_back(XBJam::Vec3{p.x, p.z, p.y});  // level files are Z up (0x821c232c)
+        minX = std::min(minX, p.x);
+        maxX = std::max(maxX, p.x);
+        minZ = std::min(minZ, p.y);
+        maxZ = std::max(maxZ, p.y);
+    }
+    for (int i = 0; i < n; ++i) {
+        ui::SHudTerritory t;
+        XBJam::Vec2 screen{0, 0};
+        if (camera && camera->WorldToScreen(world[i], &screen)) {
+            t.x = screen.x;
+            t.y = screen.y;
+        } else {
+            // Headless: a top-down layout of the map.
+            const float sx = maxX > minX ? (world[i].x - minX) / (maxX - minX) : 0.5f;
+            const float sz = maxZ > minZ ? (world[i].z - minZ) / (maxZ - minZ) : 0.5f;
+            t.x = 200.0f + sx * 880.0f;
+            t.y = 600.0f - sz * 480.0f;
+        }
+        const game::CTerritory& terr = map.RetTerritory(i);
+        t.owner = terr.RetOwnership();
+        t.troops = terr.RetNumTroops();
+        CLevelView* view = CGameGlobals::RetLevelView();
+        t.visible = !view || i >= view->RetNumTerritories() || view->RetTerritoryVisible(i);
+        t.flashing = CGameGlobals::RetGameHost().RetTerritoryFlashing(i);
+        out.push_back(t);
+    }
+    return out;
+}
+
+// ---- the local player's turn (CPlayerHuman) ----------------------------------
+
+void ResetSelection() {
+    SHost& h = H();
+    h.select = ESelect::Source;
+    h.source = h.target = -1;
+    h.transferCount = 1;
+    h.pendingMove.reset();
+}
+
+int FirstSelectable(const game::CMap& map, int owner) {
+    int any = -1;
+    for (int i = 0; i < map.RetNumTerritories(); ++i) {
+        if (map.IsSelectable(i, owner)) return i;
+        if (any < 0 && map.RetTerritory(i).RetOwnership() == owner) any = i;
+    }
+    return any;
+}
+
+void Autoplay(SInput& in, float dt);
+
+void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
+    SHost& h = H();
+    game::CGame* g = Game();
+    const int owner = h.setup.localOwner;
+    game::CMap& map = g->RetMap();
+    if (h.cursor < 0 || h.cursor >= map.RetNumTerritories()) h.cursor = FirstSelectable(map, owner);
+    if (h.autoplay) Autoplay(in, dt);
+    if (h.select == ESelect::Transfer) {
+        const int max = match::MaxTransfer(map.RetTerritory(h.source).RetNumTroops(),
+                                           map.RetTerritory(h.target).RetNumTroops());
+        if (in.dx > 0 || in.dy < 0) h.transferCount = std::min(max, h.transferCount + 1);
+        if (in.dx < 0 || in.dy > 0) h.transferCount = std::max(1, h.transferCount - 1);
+        if (in.y || in.a) {
+            game::SPlayerMove move;
+            move.eType = game::EPlayerMove::Transfer;
+            move.iFrom = h.source;
+            move.iTo = h.target;
+            move.iTroops = h.transferCount;
+            h.pendingMove = move;
+        } else if (in.b) {
+            h.select = ESelect::Target;
+            h.target = -1;
+        }
+        return;
+    }
+    if (in.dx || in.dy) {
+        const int next = match::NextTerritoryInDirection(screen, h.cursor, static_cast<float>(in.dx),
+                                                         static_cast<float>(in.dy));
+        if (next >= 0) h.cursor = next;
+    }
+    if (in.a && h.cursor >= 0) {
+        if (h.select == ESelect::Source) {
+            if (map.IsSelectable(h.cursor, owner)) {
+                h.source = h.cursor;
+                h.select = ESelect::Target;
+            }
+        } else if (h.cursor == h.source) {
+            h.select = ESelect::Source;
+            h.source = -1;
+        } else {
+            const game::ESelectionType type = map.RetSelectionType(h.source, h.cursor);
+            if (type == game::ESelectionType::Attack && g->CanAttack(h.source, h.cursor)) {
+                game::SPlayerMove move;
+                move.eType = game::EPlayerMove::Attack;
+                move.iFrom = h.source;
+                move.iTo = h.cursor;
+                h.pendingMove = move;
+            } else if (type == game::ESelectionType::Transfer &&
+                       match::MaxTransfer(map.RetTerritory(h.source).RetNumTroops(),
+                                          map.RetTerritory(h.cursor).RetNumTroops()) > 0) {
+                h.select = ESelect::Transfer;
+                h.target = h.cursor;
+                h.transferCount = 1;
+            } else if (map.IsSelectable(h.cursor, owner)) {
+                h.source = h.cursor;  // another own squad
+            }
+        }
+    } else if (in.b && h.select == ESelect::Target) {
+        h.select = ESelect::Source;
+        h.source = -1;
+    } else if (in.y && CGameGlobals::RetGameHost().RetEndTurnActive()) {
+        h.pendingMove = game::SPlayerMove{};  // EndTurn
+    }
+}
+
+// ---- the quarrel screen (CQuarrel) -------------------------------------------
+
+void EnterQuarrelState(EQuarrelState state) {
+    SHost& h = H();
+    h.quarrel.state = state;
+    h.quarrel.stateTime = 0.0f;
+    // The tutorial latch (Quarrel.SuspendAt): hold in this state.
+    if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state)))
+        h.quarrel.suspended = true;
+}
+
+float AnswerTime(const game::CPlayerArtificial* p) {
+    // As CArtificialController::AnswerTime: 4 + 3 * thinking + RandFloat(4).
+    const int thinking = p ? p->RetData().iThinking : 2;
+    return 4.0f + 3.0f * static_cast<float>(thinking) + CGameGlobals::RetRandom().RetRandFloat(4.0f);
+}
+
+std::string AIWord(int owner, const std::string& rack, int maxLetters) {
+    SHost& h = H();
+    game::CPlayerArtificial* p = h.ai->RetPlayer(owner);
+    if (!p) return {};
+    game::CGame* g = Game();
+    return game::CPlayerArtificial::ChooseWord(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), p->RetData(),
+                                               p->RetPersona(), rack, maxLetters,
+                                               g && g->RetOptions().bTutorial ? g->RetTutorialWord(owner)
+                                                                              : std::string_view{});
+}
+
+void BeginQuarrel(bool multi, bool suddenDeath) {
+    SHost& h = H();
+    game::CGame* g = Game();
+    game::CMap& map = g->RetMap();
+    SQuarrelUi& q = h.quarrel;
+    q = SQuarrelUi{};
+    q.active = true;
+    q.multi = multi;
+    q.suddenDeath = suddenDeath;
+    game::SAnagramOptions options = g->RetAnagramOptions();
+    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), options);
+    if (multi) {
+        for (int owner : g->RetPlayerOrder()) {
+            if (g->RetIsEliminated(owner) && suddenDeath) continue;
+            SQuarrelSideUi s;
+            s.owner = owner;
+            s.local = IsLocal(owner);
+            s.troops = game::kMaxTroops;
+            q.sides.push_back(s);
+        }
+    } else {
+        // The quarrel's territories: CGame keeps them (+0x34 / +0x30); the
+        // last move the controller returned names them.
+        SQuarrelSideUi attacker, defender;
+        attacker.territory = h.moveFrom;
+        defender.territory = h.moveTo;
+        q.sides = {attacker, defender};
+    }
+    for (size_t i = 0; i < q.sides.size(); ++i) {
+        SQuarrelSideUi& s = q.sides[i];
+        if (!multi) {
+            s.owner = map.RetTerritory(s.territory).RetOwnership();
+            s.local = IsLocal(s.owner);
+            s.troops = map.RetTerritory(s.territory).RetNumTroops();
+        }
+        if (s.local) {
+            q.localSide = static_cast<int>(i);
+        } else {
+            s.word = AIWord(s.owner, q.rack, s.troops);
+            s.time = AnswerTime(h.ai->RetPlayer(s.owner));
+            s.flag08 = true;
+        }
+    }
+    if (q.localSide >= 0) q.entry.Reset(q.rack, q.sides[q.localSide].troops);
+    q.limit = h.setup.timer ? kQuarrelTimeLimit : 0.0f;
+    if (h.autoplay && q.localSide >= 0) {
+        game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
+        if (p)
+            q.autoWord = game::CPlayerArtificial::ChooseWord(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
+                                                             p->RetData(), p->RetPersona(), q.rack,
+                                                             q.sides[q.localSide].troops);
+        q.autoTime = 2.0f + CGameGlobals::RetRandom().RetRandFloat(4.0f);
+    }
+    EnterQuarrelState(EQuarrelState::WaitingToStart);
+}
+
+void SubmitLocal(const std::string& word) {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    SQuarrelSideUi& s = q.sides[q.localSide];
+    s.word = word;
+    s.time = std::min(q.elapsed, q.limit > 0.0f ? q.limit : q.elapsed);
+    q.submitted = true;
+    EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
+}
+
+void ShowMessage(const char* key) {
+    SHost& h = H();
+    h.quarrel.message = CGameGlobals::RetGameText().get(key);
+    h.quarrel.messageTime = 1.5f;
+}
+
+void Resolve() {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    if (q.multi) {
+        q.entries.clear();
+        for (const SQuarrelSideUi& s : q.sides) {
+            game::SSuddenDeathEntry e;
+            e.iOwner = s.owner;
+            e.sWord = s.word;
+            e.fTime = s.time;
+            q.entries.push_back(e);
+        }
+        return;
+    }
+    game::SQuarrelSide a, d;
+    a.sWord = q.sides[0].word;
+    a.fTime = q.sides[0].time;
+    a.iTroops = q.sides[0].troops;
+    a.bFlag08 = q.sides[0].flag08;
+    d.sWord = q.sides[1].word;
+    d.fTime = q.sides[1].time;
+    d.iTroops = q.sides[1].troops;
+    d.bFlag08 = q.sides[1].flag08;
+    q.result = game::CQuarrel::Resolve(a, d);
+    q.result.iAnagramScore = game::CWordList::RetScoreForWord(q.rack);
+    if (q.result.eWinner != game::EQuarrelWinner::None) {
+        // As CArtificialController::PlayQuarrel (0x821e0cac / 0x821e0d34).
+        const bool attackerWon = q.result.eWinner == game::EQuarrelWinner::Attacker;
+        game::CPlayerData& data = Game()->RetMap().RetPlayerData();
+        const int bonus = CGameGlobals::RetAIData().RetBonusMultiplier();
+        data.SetQuarrelHistory(q.sides[0].owner, q.sides[1].owner, attackerWon, false,
+                               game::CQuarrel::RetQuarrelPoints(a.sWord, a.iTroops), bonus);
+        data.SetQuarrelHistory(q.sides[1].owner, q.sides[0].owner, !attackerWon, true,
+                               game::CQuarrel::RetQuarrelPoints(d.sWord, a.iTroops), bonus);
+    }
+}
+
+void UpdateQuarrel(SInput& in, float dt) {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    if (q.suspended) {
+        if (CGameGlobals::RetQuarrelHost().RetIsQuarrelSuspended()) return;
+        CGameGlobals::RetQuarrelHost().ResumeQuarrel();
+        q.suspended = false;
+    }
+    q.stateTime += dt;
+    if (q.messageTime > 0.0f && (q.messageTime -= dt) <= 0.0f) q.message.clear();
+    switch (q.state) {
+    case EQuarrelState::WaitingToStart:
+        EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
+        break;
+    case EQuarrelState::ShowingStartCeremony:
+        if (q.stateTime >= 0.5f * h.pacing) EnterQuarrelState(EQuarrelState::Selecting);
+        break;
+    case EQuarrelState::Selecting:
+    case EQuarrelState::BadWordEntered: {
+        q.elapsed += dt;
+        if (q.state == EQuarrelState::BadWordEntered && q.stateTime > 1.0f)
+            EnterQuarrelState(EQuarrelState::Selecting);
+        if (q.localSide < 0) {
+            // Computer players only: they answer at their times.
+            float last = 0.0f;
+            for (const SQuarrelSideUi& s : q.sides) last = std::max(last, s.time);
+            if (q.elapsed >= std::min(last, 2.0f)) EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
+            break;
+        }
+        if (q.limit > 0.0f && !q.warned && q.limit - q.elapsed <= kQuarrelWarningTime) {
+            q.warned = true;
+            CGameGlobals::PlaySound("Timer_Warning");
+        }
+        if (h.autoplay && q.autoTime >= 0.0f && q.elapsed >= q.autoTime) {
+            q.autoTime = -1.0f;
+            in.typed += q.autoWord;
+            if (!q.autoWord.empty()) in.y = true;
+            else in.ltHeld = in.rtHeld = true;  // nothing to say: concede
+        }
+        ui::CWordEntry& e = q.entry;
+        for (char c : in.typed)
+            if (e.AddLetter(c) == ui::CWordEntry::EAdd::NotEnoughTroops)
+                ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
+        if (in.dx) e.MoveCursor(in.dx);
+        if (in.a && e.AddAtCursor() == ui::CWordEntry::EAdd::NotEnoughTroops)
+            ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
+        if (in.b || in.backspace) e.Backspace();
+        if (in.lb) e.Clear();
+        if (in.rb) e.Jumble(CGameGlobals::RetRandom());
+        if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede
+            q.surrendered = true;
+            SubmitLocal(std::string());
+            break;
+        }
+        if ((in.y || in.enter) && !e.RetWord().empty()) {
+            const std::string& word = e.RetWord();
+            if (CGameGlobals::RetWordList().IsValidWord(word) && !CGameGlobals::RetWordList().IsOffensive(word)) {
+                SubmitLocal(word);
+                break;
+            }
+            ++q.strikes;
+            EnterQuarrelState(EQuarrelState::BadWordEntered);
+            static const char* const kStrikes[] = {"Quarrel_MakingWords_InvalidWord_Strike1",
+                                                   "Quarrel_MakingWords_InvalidWord_Strike2",
+                                                   "Quarrel_MakingWords_InvalidWord_Strike3"};
+            ShowMessage(kStrikes[std::min(q.strikes, kMaxStrikes) - 1]);
+            e.Clear();
+            if (q.strikes >= kMaxStrikes) {
+                SubmitLocal(std::string());
+                break;
+            }
+        }
+        if (q.limit > 0.0f && q.elapsed >= q.limit) {
+            // Time up: a valid word on the rack still counts.
+            const std::string& word = e.RetWord();
+            SubmitLocal(!word.empty() && CGameGlobals::RetWordList().IsValidWord(word) ? word : std::string());
+        }
+        break;
+    }
+    case EQuarrelState::WaitForAllPlayers:
+        if (q.stateTime >= 0.5f * h.pacing) {
+            EnterQuarrelState(EQuarrelState::TransitionAfterBothWords);
+        }
+        break;
+    case EQuarrelState::TransitionAfterBothWords:
+        EnterQuarrelState(q.multi ? EQuarrelState::ShowWinner : EQuarrelState::ShowAttackerWord);
+        if (q.multi) Resolve();
+        break;
+    case EQuarrelState::ShowAttackerWord:
+        if (q.stateTime >= kRevealWordTime * h.pacing) EnterQuarrelState(EQuarrelState::ShowDefenderWord);
+        break;
+    case EQuarrelState::ShowDefenderWord:
+        if (q.stateTime >= kRevealWordTime * h.pacing) {
+            Resolve();
+            EnterQuarrelState(EQuarrelState::ShowWinner);
+        }
+        break;
+    case EQuarrelState::ShowWinner:
+        if (q.stateTime >= kShowWinnerTime * h.pacing) q.done = true;
+        break;
+    default:
+        break;
+    }
+}
+
+// ---- autoplay -----------------------------------------------------------------
+
+void Autoplay(SInput& in, float dt) {
+    SHost& h = H();
+    if (h.pendingMove || !h.autoAi) return;
+    if ((h.autoDelay -= dt) > 0.0f) return;
+    h.autoDelay = 0.5f * h.pacing;
+    game::CGame* g = Game();
+    const game::CMap& map = g->RetMap();
+    const game::SPlayerMove move = h.autoAi->ChooseMove(*g, h.setup.localOwner);
+    if (move.eType == game::EPlayerMove::EndTurn || move.iFrom < 0) {
+        in.y = true;
+        return;
+    }
+    // The selector goes straight to the territory; then the buttons.
+    if (h.select == ESelect::Source) {
+        h.cursor = move.iFrom;
+        in.a = true;
+    } else if (h.select == ESelect::Target) {
+        h.cursor = move.iTo;
+        in.a = true;
+    }
+    (void)map;
+}
+
+// ---- HUD model -------------------------------------------------------------------
+
+void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
+    SHost& h = H();
+    ui::SHudModel& m = h.model;
+    m = ui::SHudModel{};
+    game::CGame* g = Game();
+    if (!g || paused || h.phase == EMatchPhase::Assembling) {
+        m.visible = false;
+        return;
+    }
+    m.visible = true;
+    m.territories = screen;
+    m.darken = CGameGlobals::RetGameHost().RetDarken();
+    const int current = g->RetCurrentPlayer();
+    m.cursorOwner = current;
+    const EGameState state = g->RetState();
+    const bool localTurn = IsLocal(current) &&
+                           (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected);
+    if (current >= 0 && state != EGameState::Finished)
+        m.banner = CGameGlobals::RetGameText().get("InfoBar_TurnPlayerInfo1");
+    if (m.banner.find("%s") != std::string::npos)
+        m.banner.replace(m.banner.find("%s"), 2, CMatchHost::RetPlayerName(current));
+    const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
+    if (localTurn && state == EGameState::SelectingTerritory && !waiting) {
+        m.cursor = h.cursor;
+        m.source = h.source;
+        m.target = h.select == ESelect::Transfer ? h.target : -1;
+        m.promptSelect = h.select == ESelect::Source;
+        m.promptDeselect = h.select == ESelect::Target;
+        m.promptEndTurn = CGameGlobals::RetGameHost().RetEndTurnActive();
+        m.promptEndTurnCentre = g->RetMap().IsTurnOver(current);
+        m.promptTransfer = h.select == ESelect::Transfer;
+        m.transferCount = h.transferCount;
+    }
+    // Spotlight (Tutorial.lua): the selector ring marks the territory.
+    const auto& spot = CGameGlobals::RetGameHost().RetSpotLight();
+    if (spot.active && spot.territory >= 0) m.cursor = spot.territory;
+    const auto& pal = CGameGlobals::RetGameHost().RetPlayPal();
+    if (pal.visible && !pal.tips.empty()) m.playPal = CGameGlobals::RetGameText().get(pal.tips.front());
+    if (state == EGameState::Finished || state == EGameState::GameOver) {
+        const int winner = g->RetGameWinner();
+        m.centre = winner >= 0 ? CMatchHost::RetPlayerName(winner) : std::string("Draw");
+    }
+
+    const SQuarrelUi& q = h.quarrel;
+    if (q.active && !q.done) {
+        m.quarrel = true;
+        const int localOwner = q.localSide >= 0 ? q.sides[q.localSide].owner : -1;
+        const bool entering = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::BadWordEntered;
+        if (q.localSide >= 0 && !q.submitted) {
+            m.rows.push_back(ui::CMatchHud::RackRow(q.entry, localOwner, 590.0f, entering));
+            m.rows.push_back(ui::CMatchHud::WordRow(q.entry.RetWord(), localOwner, 400.0f));
+            m.quarrelPrompts = entering;
+            m.timer = q.limit > 0.0f ? std::max(0.0f, q.limit - q.elapsed) : -1.0f;
+        } else {
+            ui::SHudCardRow rack = ui::CMatchHud::WordRow(q.rack, -1, 590.0f);
+            m.rows.push_back(rack);
+        }
+        const bool showA = q.state == EQuarrelState::ShowAttackerWord || q.state == EQuarrelState::ShowDefenderWord ||
+                           q.state == EQuarrelState::ShowWinner;
+        const bool showD = q.state == EQuarrelState::ShowDefenderWord || q.state == EQuarrelState::ShowWinner;
+        if (!q.multi && q.sides.size() == 2) {
+            if (showA) m.rows.push_back(ui::CMatchHud::WordRow(q.sides[0].word, q.sides[0].owner, 220.0f));
+            if (showD) m.rows.push_back(ui::CMatchHud::WordRow(q.sides[1].word, q.sides[1].owner, 390.0f));
+        } else if (q.multi && q.state == EQuarrelState::ShowWinner) {
+            float y = 140.0f;
+            for (const SQuarrelSideUi& s : q.sides) {
+                m.rows.push_back(ui::CMatchHud::WordRow(s.word, s.owner, y));
+                y += 140.0f;
+            }
+        }
+        m.message = q.message;
+        if (q.state == EQuarrelState::ShowWinner && !q.multi) {
+            const game::SQuarrelResult& r = q.result;
+            m.status = std::to_string(r.iAttackerScore) + " - " + std::to_string(r.iDefenderScore);
+        }
+        m.banner.clear();
+    }
+}
+
+// ---- the state machine pump ---------------------------------------------------
+
+void OnStateEntered(EGameState prev, EGameState next) {
+    SHost& h = H();
+    game::CGame* g = Game();
+    CGameGlobals::RetGameHost().SetState(next);
+    const int current = g->RetCurrentPlayer();
+    Log("%s (player %d)", game::RetGameStateName(next), current);
+    if (prev == EGameState::Quarrel) {
+        const game::SQuarrelResult& r = g->RetLastQuarrel();
+        script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
+        qh.SetFromResult(r);
+        // Ceremony index from the attacker's view, flipped when the local
+        // player defends (0x821dda78).
+        int index = r.iCeremony;
+        if (IsLocal(h.moveDefender)) index = 5 - index;
+        const int winner = r.eWinner == game::EQuarrelWinner::Attacker   ? h.moveAttacker
+                           : r.eWinner == game::EQuarrelWinner::Defender ? h.moveDefender
+                                                                         : -1;
+        script::SQuarrelCeremonyState& cs = qh.RetState();
+        cs.winnerLocal = IsLocal(winner);
+        const int loser = winner == h.moveAttacker ? h.moveDefender : winner == h.moveDefender ? h.moveAttacker : -1;
+        cs.winnerName = CMatchHost::RetPlayerName(winner);
+        cs.loserName = CMatchHost::RetPlayerName(loser);
+        cs.ceremonyName = cs.winnerName;
+        cs.names = {CMatchHost::RetPlayerName(h.moveAttacker), CMatchHost::RetPlayerName(h.moveDefender)};
+        cs.words.clear();
+        if (h.lastQuarrelWords.size() == 2) cs.words = h.lastQuarrelWords;
+        cs.defenceWon = winner == h.moveDefender && winner >= 0 && !IsLocal(h.moveAttacker);
+        cs.surrendered = h.lastQuarrelSurrendered;
+        cs.localGiantKilled = r.bGiantKiller && IsLocal(loser);
+        cs.history = g->RetHistoryFlags();
+        cs.wordLength = static_cast<int>(h.lastQuarrelWords.empty() ? 0 : h.lastQuarrelWords[0].size());
+        h.lastQuarrelWords.clear();
+        h.lastQuarrelSurrendered = false;
+        if (r.bNoWords) {
+            RunCeremony("Ceremony_NoWords");
+        } else if (index >= 0 && index < 6) {
+            RunCeremony(game::kQuarrelCeremonies[index]);
+        }
+        ResetSelection();
+    }
+    switch (next) {
+    case EGameState::StartTurn:
+        ResetSelection();
+        h.cursor = -1;
+        if (IsLocal(current))
+            RunCeremony(g->RetIsChallengeMode() ? "Ceremony_StartYourTurnChallenge" : "Ceremony_StartYourTurn");
+        else
+            RunCeremony("Ceremony_StartTurn");
+        break;
+    case EGameState::EndTurn:
+        RunCeremony("Ceremony_EndTurn");
+        break;
+    case EGameState::SelectingTerritory:
+        if (!IsLocal(current)) h.delay = kAIThinkDelay;
+        break;
+    case EGameState::Transfer:
+        ResetSelection();
+        h.delay = 0.4f;
+        break;
+    case EGameState::ZoomToFormation:
+    case EGameState::PrepareForQuarrel:
+        h.delay = 0.3f;
+        break;
+    case EGameState::PlayerWipedOut:
+        h.delay = 1.0f;
+        break;
+    case EGameState::GameOver:
+        h.delay = 3.0f;
+        break;
+    case EGameState::Finished:
+        ++h.matchesFinished;
+        break;
+    default:
+        break;
+    }
+}
+
+bool LocalInQuarrel() {
+    SHost& h = H();
+    game::CGame* g = Game();
+    if (h.setup.localOwner < 0) return false;
+    (void)g;
+    // The attacking and defending sides of the move that started it.
+    return IsLocal(h.moveAttacker) || IsLocal(h.moveDefender);
+}
+
+void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
+    SHost& h = H();
+    game::CGame* g = Game();
+    const EGameState state = g->RetState();
+    switch (state) {
+    case EGameState::Finished:
+        if (!h.playAgainOpened) {
+            h.playAgainOpened = true;
+            h.phase = EMatchPhase::PlayAgain;
+            if (ui::CFrontEnd* fe = FrontEnd()) {
+                fe->State().restartFromPause = false;
+                fe->NavigateForward(fe->RetCurrentScene(), "PlayAgainScene.xur", 0);
+            }
+        }
+        return;
+    case EGameState::SelectingTerritory:
+        if (IsLocal(g->RetCurrentPlayer())) {
+            HandleSelect(in, screen, dt);
+            if (!h.pendingMove) return;
+        }
+        break;
+    case EGameState::Quarrel:
+        if (LocalInQuarrel() && !h.quarrel.done) {
+            if (!h.quarrel.active) BeginQuarrel(false, false);
+            UpdateQuarrel(in, dt);
+            if (!h.quarrel.done) return;
+        }
+        break;
+    case EGameState::WhoGoesFirst:
+    case EGameState::SuddenDeath:
+        if (h.setup.localOwner >= 0 && !h.quarrel.done) {
+            if (!h.quarrel.active) BeginQuarrel(true, state == EGameState::SuddenDeath);
+            UpdateQuarrel(in, dt);
+            if (!h.quarrel.done) return;
+        }
+        break;
+    default:
+        break;
+    }
+    const EGameState next = g->Update(*h.controller, h.clock);
+    h.clock = 0.0f;
+    if (next != state) OnStateEntered(state, next);
+}
+
+}  // namespace
+
+// ---- CMatchHost ---------------------------------------------------------------------
+
+bool CMatchHost::Start(const SMatchSetup& setup) {
+    SHost& h = H();
+    Stop();
+    h.setup = setup;
+    if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
+    if (!CGameGlobals::LoadLevel(setup.level, setup.assemble)) return false;
+    game::CGame* g = Game();
+    std::vector<int> order;
+    for (int i = 0; i < setup.numPlayers; ++i) order.push_back(i);
+    g->SetPlayerOrder(order);
+    g->SetRandom(&CGameGlobals::RetRandom());
+    game::SGameOptions options;
+    options.iLocalOwner = setup.localOwner >= 0 ? setup.localOwner : game::kNoOwner;
+    options.bSkipWhoGoesFirst = setup.skipWhoGoesFirst;
+    g->SetOptions(options);
+
+    game::CAIData& aiData = CGameGlobals::RetAIData();
+    h.ai = std::make_unique<game::CArtificialController>(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
+                                                         aiData.RetBonusMultiplier());
+    for (int owner = 0; owner < setup.numPlayers; ++owner)
+        if (owner != setup.localOwner) h.ai->SetPlayer(owner, MakePlayer(owner, setup.personas[owner]));
+    h.autoAi.reset();
+    if (setup.localOwner >= 0) {
+        h.autoAi = std::make_unique<game::CArtificialController>(CGameGlobals::RetWordList(),
+                                                                 CGameGlobals::RetRandom(), aiData.RetBonusMultiplier());
+        h.autoAi->SetPlayer(setup.localOwner, MakePlayer(setup.localOwner, game::kPersonaGood));
+    }
+    h.controller = std::make_unique<CController>();
+    if (ui::CFrontEnd* fe = FrontEnd())
+        if (!h.hud) h.hud = std::make_unique<ui::CMatchHud>(fe->Services(), CGameGlobals::RetRenderManager());
+    CGameGlobals::RetGameHost().ResetHud();
+    h.active = true;
+    h.quarrel = SQuarrelUi{};
+    h.playAgainOpened = false;
+    h.delay = 0.0f;
+    h.clock = 0.0f;
+    h.ceremonyThread = -1;
+    h.cursor = -1;
+    ResetSelection();
+    h.assembleThread = setup.assemble ? CGameGlobals::StartScriptThread("Ceremony_LevelAssemble") : -1;
+    h.phase = EMatchPhase::Assembling;
+    XBJam::CGameInput::Get().gameAllowed = true;  // 0x821a7ad8
+    XBJam::CGameInput::Get().allowed = true;
+    Log("Match on %s", setup.level, 0);
+    return true;
+}
+
+void CMatchHost::Stop() {
+    SHost& h = H();
+    if (!h.active) return;
+    h.active = false;
+    h.phase = EMatchPhase::None;
+    if (h.hud) h.hud->Hide();
+    h.quarrel = SQuarrelUi{};
+    h.controller.reset();
+    h.ai.reset();
+    h.autoAi.reset();
+    XBJam::CGameInput::Get().gameAllowed = false;
+    XBJam::CGameInput::Get().allowed = false;
+}
+
+void CMatchHost::Shutdown() {
+    SHost& h = H();
+    Stop();
+    h.hud.reset();
+    h.injected.clear();
+    h.injectedText.clear();
+}
+
+void CMatchHost::Update(float dt) {
+    SHost& h = H();
+    if (!h.active) return;
+    game::CGame* g = Game();
+    if (!g) {
+        Stop();
+        return;
+    }
+    ui::CFrontEnd* fe = FrontEnd();
+    // Front-end flags set by PauseScene, ConfirmScene and PlayAgainScene.
+    if (fe) {
+        ui::SFrontEndState& s = fe->State();
+        if (s.newMatchRequested || s.restartRequested) {
+            s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
+            s.matchOverHandled = false;
+            s.gamePaused = false;
+            const SMatchSetup setup = h.setup;
+            fe->NavigateFirst("GamePlayScene.xur");
+            Start(setup);
+            return;
+        }
+        if (s.quitGameRequested) {
+            s.quitGameRequested = s.quitToMainMenu = s.matchOverHandled = false;
+            s.gamePaused = false;
+            Stop();
+            fe->NavigateFirst("MainMenuScene.xur");
+            return;
+        }
+    }
+    const bool paused = !InGameScene();
+    XBJam::CGameInput::Get().allowed = !paused;  // 0x8218e41c
+    CGameGlobals::RetGameHost().Update(dt);
+    const std::vector<ui::SHudTerritory> screen = TerritoriesOnScreen();
+    if (paused) {
+        h.pausedLastFrame = true;
+        h.injected.clear();
+        h.injectedText.clear();
+        BuildHud(screen, true);
+        if (h.hud) h.hud->Sync(h.model, dt);
+        return;
+    }
+    if (h.pausedLastFrame) {
+        h.pausedLastFrame = false;
+        h.inputHold = 2;  // the press that closed the menu is not a game press
+    }
+    SInput in = ReadInput();
+    if (h.inputHold > 0) {
+        --h.inputHold;
+        in = SInput{};
+    }
+    if (in.start && h.phase == EMatchPhase::Playing && fe) {
+        fe->NavigateForward(fe->RetCurrentScene(), "PauseScene.xur", 0);
+        return;
+    }
+    // A waiting play pal tip takes A first.
+    auto& pal = CGameGlobals::RetGameHost().RetPlayPal();
+    if (in.a && pal.waitForConfirm && !pal.tips.empty()) {
+        CGameGlobals::RetGameHost().ConfirmPlayPalTip();
+        in.a = false;
+    }
+
+    if (h.phase == EMatchPhase::Assembling) {
+        XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+        h.ceremonyWait += dt;
+        if (h.assembleThread >= 0 && lua && lua->RetIsThreadRunning(h.assembleThread) &&
+            h.ceremonyWait < 60.0f) {
+            BuildHud(screen, false);
+            if (h.hud) h.hud->Sync(h.model, dt);
+            return;
+        }
+        // The assemble ceremony dropped the troops in; fill any it missed.
+        g->FillStartingTroops(false, CGameGlobals::RetRandom());
+        if (CLevelView* view = CGameGlobals::RetLevelView()) view->SetAllTerritoriesVisible(true);
+        h.ceremonyWait = 0.0f;
+        h.phase = EMatchPhase::Playing;
+        g->StartGame();
+        CGameGlobals::RetGameHost().SetState(g->RetState());
+    }
+    if (h.phase == EMatchPhase::Playing || h.phase == EMatchPhase::PlayAgain) {
+        h.clock += dt;
+        // Up to a few state transitions per frame while nothing waits.
+        // Scripted presses wait until the game is ready for them.
+        bool consumed = false;
+        for (int i = 0; i < 4; ++i) {
+            if (CeremonyRunning(i == 0 ? dt : 0.0f)) break;
+            if (h.delay > 0.0f) {
+                if (i == 0) h.delay -= dt / std::max(h.pacing, 0.0001f);
+                break;
+            }
+            const EGameState before = g->RetState();
+            const bool quarrelBefore = h.quarrel.active;
+            Step(in, screen, i == 0 ? dt : 0.0f);
+            consumed = true;
+            in = SInput{};
+            if (g->RetState() == before && (h.quarrel.active || quarrelBefore || before == EGameState::Finished ||
+                                            before == EGameState::SelectingTerritory))
+                break;
+        }
+        if (consumed) {
+            h.injected.clear();
+            h.injectedText.clear();
+        }
+    }
+    BuildHud(TerritoriesOnScreen(), false);
+    if (h.hud) h.hud->Sync(h.model, dt);
+}
+
+bool CMatchHost::RetActive() { return H().active; }
+EMatchPhase CMatchHost::RetPhase() { return H().phase; }
+const SMatchSetup& CMatchHost::RetSetup() { return H().setup; }
+game::CGame* CMatchHost::RetGame() { return H().active ? Game() : nullptr; }
+int CMatchHost::RetLocalOwner() { return H().active ? H().setup.localOwner : -1; }
+const ui::SHudModel& CMatchHost::RetHud() { return H().model; }
+int CMatchHost::RetMatchesFinished() { return H().matchesFinished; }
+
+int CMatchHost::RetTransferSize() {
+    SHost& h = H();
+    return h.select == ESelect::Transfer ? h.transferCount : 0;
+}
+
+std::string CMatchHost::RetPlayerName(int owner) {
+    SHost& h = H();
+    if (owner < 0) return std::string();
+    if (owner == h.setup.localOwner) return "Player " + std::to_string(owner + 1);
+    if (h.ai)
+        if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) return p->RetData().sName;
+    return "Player " + std::to_string(owner + 1);
+}
+
+
+void CMatchHost::InjectButton(XBJam::EInputButton button) { H().injected.push_back(button); }
+void CMatchHost::InjectText(std::string_view letters) { H().injectedText += std::string(letters); }
+void CMatchHost::SetAutoplay(bool autoplay) { H().autoplay = autoplay; }
+void CMatchHost::SetPacing(float scale) { H().pacing = scale; }
+
+}  // namespace app
