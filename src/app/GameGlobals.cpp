@@ -315,6 +315,7 @@ void UpdateLevelView(float dt) {
         }
     }
     if (s.levelCamera) s.levelCamera->Update(dt);
+    if (s.levelView) s.levelView->Update(dt);
     if (s.littlePeople && s.game) {
         // During the level assemble ceremony people arrive by AddLittlePerson
         // and drop in (action 75).

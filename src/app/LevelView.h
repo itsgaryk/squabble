@@ -56,6 +56,10 @@ public:
     // Applies every territory's current owner from the game map.
     void SyncOwners(const game::CMap& map);
 
+    // Steps the level's particle emitters (<Particle Type/> objects:
+    // CAmbientEffectManager::AddParticleEmitter 0x82172f7c).
+    void Update(float dt);
+
     // World matrix of a level object (row-vector order above, z flip included).
     static XBJam::Mat4 ObjectMatrix(const engine::data::LevelObject& object);
 
@@ -66,12 +70,24 @@ private:
         int owner = -2;                          // last owner applied
         bool visible = true;
     };
+    // One <Particle Type/> of a level object: the object's model is only a
+    // placeholder cube in the editor and is not drawn (DECOMP-85).
+    struct SEmitter {
+        XBJam::CParticles3D* particles = nullptr;
+        XBJam::Vec3 position;
+        float scale = 1.0f;
+        int type = 0;
+        float carry = 0.0f;
+    };
+    void AddEmitter(const engine::data::LevelObject& object, int type);
     void AddObject(const engine::data::LevelObject& object, int territory);
 
     XBJam::CRenderManager& mManager;
     XBJam::CRenderTree3D* mpTree = nullptr;
     std::vector<XBJam::CModel3D*> mModels;
     std::vector<STerritory> mTerritories;
+    std::vector<SEmitter> mEmitters;
+    unsigned mSeed = 12345;
     int miMissing = 0;
 };
 
