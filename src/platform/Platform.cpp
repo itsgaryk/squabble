@@ -50,3 +50,13 @@ std::string AssetRoot() {
 }
 
 } // namespace platform
+
+namespace platform {
+std::string PrefPath() {
+    if (const char* env = SDL_getenv("SQUABBLE_PREF_PATH")) return env;
+    char* pref = SDL_GetPrefPath("Squabble", "Squabble");
+    std::string path = pref ? pref : "";
+    SDL_free(pref);
+    return path;
+}
+} // namespace platform

@@ -25,3 +25,9 @@ double TimeSeconds();
 std::string AssetRoot();
 
 } // namespace platform
+
+namespace platform {
+// Per-user writable folder (save data, settings), with a trailing separator.
+// SQUABBLE_PREF_PATH overrides it (tests).
+std::string PrefPath();
+} // namespace platform
