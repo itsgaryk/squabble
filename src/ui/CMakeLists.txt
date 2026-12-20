@@ -7,8 +7,10 @@ add_library(squabble_ui STATIC
   FrontEnd.cpp
   LuaHosts.cpp
   MatchHud.cpp
+  MatchSetupScenes.cpp
   Scene.cpp
   Scenes.cpp
+  SelectionList.cpp
   WordEntry.cpp
   Xui.cpp)
 target_include_directories(squabble_ui PUBLIC ${PROJECT_SOURCE_DIR}/src)

@@ -1,0 +1,727 @@
+#include "ui/MatchSetupScenes.h"
+
+#include <string>
+
+#include "ui/FrontEnd.h"
+#include "ui/FrontEndServices.h"
+
+namespace ui {
+
+namespace {
+
+#define FOOTER(x, h, key) {x, 662, 108, h, 4, key, -1, -1, -1, -1, false, 0, nullptr}
+#define LIST_BUTTON {460, 305, 205, 48, 5, "", -1, -1, -1, -1, true, 0, nullptr}
+
+constexpr float kFooterScale = 0.7f;  // 0x82006f74
+constexpr float kOptionScale = 0.8f;  // 0x82006fb0
+constexpr float kListX = 470.0f;      // 0x820077f8
+constexpr float kListY = 290.0f;      // 0x82006d2c
+constexpr float kChallengeListX = 450.0f;  // 0x8200787c
+constexpr float kChallengeListY = 397.0f;  // 0x8200788c
+constexpr float kAutoStartTime = 10.0f;    // 0x82002520
+constexpr float kPromptX = 150.0f;         // 0x82006f5c: "Select" prompt home
+constexpr float kPromptHiddenX = -200.0f;  // 0x82006d28: moved off for locked levels
+
+bool IsPress(std::uint16_t vk) { return vk == VK_PAD_A || vk == VK_PAD_START; }
+bool IsBack(std::uint16_t vk) { return vk == VK_PAD_B || vk == VK_PAD_BACK; }
+bool IsUpDown(std::uint16_t vk) { return vk == VK_PAD_DPAD_UP || vk == VK_PAD_DPAD_DOWN; }
+
+void ScaleTexts(CXuiScene& scene, float scale) {
+    for (int i = 0; i < scene.RetNumButtons(); ++i)
+        if (CMenuButton* b = scene.RetButton(i)) b->SetTextScale(scale, scale);
+}
+
+// 0x82139188(slot, 13): the slot holds no player.
+constexpr int kSlotNone = 13;
+constexpr int kSlotLocalHuman = 10;
+
+}  // namespace
+
+// ---- tables ---------------------------------------------------------------------
+
+const SButtonDef kOpponentSelectButtons[3] = {LIST_BUTTON, FOOTER(150, 25, "Option_Select"),
+                                              FOOTER(350, 25, "Option_Back")};
+const SButtonDef kMapSelectButtons[3] = {LIST_BUTTON, FOOTER(150, 25, "Option_Select"),
+                                         FOOTER(350, 25, "Option_Back")};
+const SButtonDef kTimerSelectButtons[4] = {
+    {460, 205, 290, 48, 5, "MatchType_CasualQuarrel", 1, 1, -1, -1, true, 0, "PlayPal_TimerSelect_Off"},
+    {460, 260, 290, 48, 5, "MatchType_ClassicQuarrel", 0, 0, -1, -1, true, 0, "PlayPal_TimerSelect_On"},
+    FOOTER(150, 25, "Option_Ready"),
+    FOOTER(350, 25, "Option_Back"),
+};
+const SButtonDef kGameReadyButtons[3] = {FOOTER(150, 25, "Option_ConfirmSetup"),
+                                         FOOTER(650, 25, "Option_QuickMatchShuffle"),
+                                         FOOTER(350, 25, "Option_Back")};
+const SButtonDef kCupSelectButtons[2] = {FOOTER(150, 25, "Option_Select"), FOOTER(350, 25, "Option_Back")};
+const SButtonDef kSettingsButtons[3] = {
+    {460, 205, 290, 48, 5, "Settings_Vibration", -1, -1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+    FOOTER(150, 48, "Option_Select"),
+    FOOTER(350, 48, "Option_Back"),
+};
+const SButtonDef kSettingsInGameButtons[4] = {
+    {460, 205, 350, 48, 5, "Settings_Vibration", 1, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+    {460, 260, 350, 48, 5, "Settings_CameraSettings", 0, 0, -1, -1, true, 0, "PlayPal_Settings_CameraSettings"},
+    FOOTER(150, 48, "Option_Select"),
+    FOOTER(350, 48, "Option_Back"),
+};
+// 0x827e13ec HowToPlay, 0x827e0a08 Controls, 0x827e1598 Legals, 0x827e0a40
+// Credits, 0x827e2080 PlayerStatistics, 0x827e0a90 GameConnect: all the same.
+const SButtonDef kBackOnlyButtons[1] = {FOOTER(350, 48, "Option_Back")};
+
+#undef FOOTER
+#undef LIST_BUTTON
+
+// {scale, depth, angle, key, playPal, value, frame, stat}
+const SListEntry kOpponentList[10] = {
+    {0.8f, 1.0f, 0, "RandomPlayer", "PlayPal_GameOptions_Random", 9, 0x32, -1},
+    {0.7f, 1.0f, 324, "TheMoron", "PlayPal_GameOptions_Moron", 0, 0xb2, -1},
+    {0.6f, 1.0f, 288, "TheImpulsive", "PlayPal_GameOptions_Impulsive", 1, 0xb2, -1},
+    {0.6f, 0.75f, 252, "TheUgly", "PlayPal_GameOptions_Ugly", 2, 0xb2, -1},
+    {0.5f, 0.5f, 216, "TheGood", "PlayPal_GameOptions_Good", 3, 0xb2, -1},
+    {0.5f, 0.5f, 180, "TheBad", "PlayPal_GameOptions_Bad", 4, 0xb2, -1},
+    {0.5f, 0.5f, 144, "ThePrince", "PlayPal_GameOptions_Prince", 5, 0xb2, -1},
+    {0.6f, 0.75f, 108, "TheBookworm", "PlayPal_GameOptions_Bookworm", 6, 0xb2, -1},
+    {0.6f, 1.0f, 72, "TheDestroyer", "PlayPal_GameOptions_Destroyer", 7, 0xb2, -1},
+    {0.7f, 1.0f, 36, "TheNightmare", "PlayPal_GameOptions_Nightmare", 8, 0xb2, -1},
+};
+
+#define MAP_LIST(n, f0, f1, f2, f3)                                                                    \
+    {                                                                                                  \
+        {1.0f, 1.0f, 0, "RandomLevel", "PlayPal_GameOptions_RandomMap", 4, 0x88, -1},                  \
+        {0.7f, 0.75f, 270, "Q0_Paradise_" #n "Player.txt", "PlayPal_GameOptions_" #n "Player_Paradise", 0, f0, -1}, \
+        {0.6f, 0.25f, 205, "Q2_Jungle_" #n "Player.txt", "PlayPal_GameOptions_" #n "Player_Jungle", 2, f1, -1},     \
+        {0.6f, 0.25f, 155, "Q1_Forest_" #n "Player.txt", "PlayPal_GameOptions_" #n "Player_Forest", 1, f2, -1},     \
+        {0.7f, 0.75f, 90, "Q3_Lava_" #n "Player.txt", "PlayPal_GameOptions_" #n "Player_Lava", 3, f3, -1},          \
+    }
+const SListEntry kMapList2Player[5] = MAP_LIST(2, 0x92, 0x8c, 0x89, 0x8f);
+const SListEntry kMapList3Player[5] = MAP_LIST(3, 0x93, 0x8d, 0x8a, 0x90);
+const SListEntry kMapList4Player[5] = MAP_LIST(4, 0x94, 0x8e, 0x8b, 0x91);
+#undef MAP_LIST
+
+const SListEntry kCupList[12] = {
+    {0.45f, 1.0f, 0, "Q0_Paradise_2Player.txt", nullptr, 0, 0x85, 146},
+    {0.4f, 1.0f, 333, "Q0_Paradise_3Player.txt", nullptr, 1, 0x86, 147},
+    {0.4f, 1.0f, 306, "Q0_Paradise_4Player.txt", nullptr, 2, 0x87, 148},
+    {0.4f, 1.0f, 279, "Q2_Jungle_2Player.txt", nullptr, 3, 0x7f, 140},
+    {0.4f, 1.0f, 252, "Q2_Jungle_3Player.txt", nullptr, 4, 0x80, 141},
+    {0.4f, 1.0f, 225, "Q2_Jungle_4Player.txt", nullptr, 5, 0x81, 142},
+    {0.4f, 1.0f, 198, "Q1_Forest_2Player.txt", nullptr, 6, 0x7c, 137},
+    {0.4f, 1.0f, 171, "Q1_Forest_3Player.txt", nullptr, 7, 0x7d, 138},
+    {0.4f, 1.0f, 144, "Q1_Forest_4Player.txt", nullptr, 8, 0x7e, 139},
+    {0.4f, 1.0f, 117, "Q3_Lava_2Player.txt", nullptr, 9, 0x82, 143},
+    {0.4f, 1.0f, 90, "Q3_Lava_3Player.txt", nullptr, 10, 0x83, 144},
+    {0.4f, 1.0f, 63, "Q3_Lava_4Player.txt", nullptr, 11, 0x84, 145},
+};
+
+const SListEntry kPlayerCupList[9] = {
+    {0.6f, 1.0f, 0, "Q2_Jungle_2Player.txt", nullptr, 0, 0xb2, 140},
+    {0.53f, 1.0f, 325, "Q0_Paradise_2Player.txt", nullptr, 1, 0xb2, 146},
+    {0.53f, 1.0f, 290, "Q1_Forest_2Player.txt", nullptr, 2, 0xb2, 137},
+    {0.53f, 1.0f, 255, "Q3_Lava_2Player.txt", nullptr, 3, 0xb2, 143},
+    {0.53f, 1.0f, 220, "Q1_Forest_2Player.txt", nullptr, 4, 0xb2, 137},
+    {0.53f, 1.0f, 185, "Q0_Paradise_4Player.txt", nullptr, 5, 0xb2, 148},
+    {0.53f, 1.0f, 150, "Q3_Lava_2Player.txt", nullptr, 6, 0xb2, 143},
+    {0.53f, 1.0f, 115, "Q2_Jungle_4Player.txt", nullptr, 7, 0xb2, 142},
+    {0.53f, 1.0f, 80, "Q3_Lava_4Player.txt", nullptr, 8, 0xb2, 145},
+};
+
+const SListEntry kChallengeList[12] = {
+    {0.5f, 1.0f, 0, "Challenges_Rampages_01", nullptr, 0, 0x79, -1},
+    {0.4f, 1.0f, 330, "Challenges_Rampages_02", nullptr, 1, 0x7a, -1},
+    {0.4f, 1.0f, 300, "Challenges_Rampages_03", nullptr, 2, 0x7b, -1},
+    {0.4f, 1.0f, 270, "Challenges_Fightback_01", nullptr, 3, 0x70, -1},
+    {0.4f, 1.0f, 240, "Challenges_Fightback_02", nullptr, 4, 0x71, -1},
+    {0.4f, 1.0f, 210, "Challenges_Fightback_03", nullptr, 5, 0x72, -1},
+    {0.4f, 1.0f, 180, "Challenge_Colossus_01", nullptr, 6, 0x73, -1},
+    {0.4f, 1.0f, 150, "Challenge_Colossus_02", nullptr, 7, 0x74, -1},
+    {0.4f, 1.0f, 120, "Challenge_Colossus_03", nullptr, 8, 0x75, -1},
+    {0.4f, 1.0f, 90, "Challenge_Prisoners_01", nullptr, 9, 0x76, -1},
+    {0.4f, 1.0f, 60, "Challenge_Prisoners_02", nullptr, 10, 0x77, -1},
+    {0.4f, 1.0f, 30, "Challenge_Prisoners_03", nullptr, 11, 0x78, -1},
+};
+
+std::string LevelNameForMap(int value, int players) {
+    static const char* const kNames[4] = {"Q0_Paradise_", "Q1_Forest_", "Q2_Jungle_", "Q3_Lava_"};
+    if (value < 0 || value > 3 || players < 2 || players > 4) return std::string();
+    return std::string(kNames[value]) + std::to_string(players) + "Player";
+}
+
+// ---- COpponentSelectScene -------------------------------------------------------
+
+COpponentSelectScene::~COpponentSelectScene() { mpcList.reset(); }
+
+// 0x82149920 (local list; the network game offers 12 entries, 0x827e2928,
+// with the two human slot types 10 and 11).
+void COpponentSelectScene::OnInit() {
+    CXuiScene::OnInit();
+    mbDone = false;
+    CreateBasicSetup("Title_ChooseOpponents", 3, kOpponentSelectButtons, 2);
+    mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), 10, kOpponentList, kListX,
+                                               kListY, CSelectionList::Type_Opponents);
+    ScaleTexts(*this, kFooterScale);
+    RetButton(0)->SetIsVisible(false);
+    RetButton(1)->SetScale(kFooterScale, kFooterScale);
+    RetButton(2)->SetScale(kFooterScale, kFooterScale);
+    miSlot = 0;
+    miPlayers = FrontEnd().State().numPlayers;  // 0x82139268
+    for (int& pick : maiPicks) pick = -1;
+}
+
+void COpponentSelectScene::OnDestroy() {
+    mpcList.reset();
+    CXuiScene::OnDestroy();
+}
+
+// 0x82142b28
+void COpponentSelectScene::Update(float dt) {
+    if (mpcList) mpcList->Update(dt);
+    CXuiScene::Update(dt);
+}
+
+// 0x82155aa8: gives the opponent under the wheel to the next AI slot.
+// Returns false when every slot has its opponent (nothing assigned).
+bool COpponentSelectScene::AssignOpponent() {
+    if (miSlot >= miPlayers - 1) return false;
+    if (mpcList->RetIsScrolling()) return true;
+    int value = mpcList->RetValue();
+    const bool moreToPick = miSlot < miPlayers - 2;
+    if (value == 9 || value == 10 || value == 11) {
+        // Random and the human slots can be chosen more than once.
+        if (moreToPick) Services().PlaySound("Product_Option_Changed");
+    } else {
+        if (mpcList->RetIsUsed(value)) {
+            Services().PlaySound("Product_Option_Selected_Unselectable");
+            return true;
+        }
+        mpcList->SetIsUsed(value, true);
+        if (moreToPick) mpcList->ScrollRight();
+    }
+    maiPicks[miSlot] = value;
+    if (value == 9) {
+        // RetRandInt(8): any opponent not taken yet, the Nightmare included.
+        for (;;) {
+            const int candidate = Services().RetRandInt(8);
+            if (mpcList->RetIsUsed(candidate)) continue;
+            mpcList->SetIsUsed(candidate, true);
+            maiPicks[miSlot] = value = candidate;
+            break;
+        }
+    }
+    // 0x82139188(slot, type): AI player types 0 (the Moron) .. 8 (the
+    // Nightmare), AIData persona type + 1; 10 and 11 are the human slots.
+    // The console also showed the persona's avatar and name here.
+    FrontEnd().State().playerSlots[miSlot + 1] = value;
+    ++miSlot;
+    return miSlot < miPlayers - 1;
+}
+
+// 0x82142a38: takes the last opponent back.
+bool COpponentSelectScene::UndoOpponent(bool sound) {
+    if (miSlot == 0) return false;
+    --miSlot;
+    mpcList->SetIsUsed(maiPicks[miSlot], false);
+    if (sound) Services().PlaySound("Back");
+    return true;
+}
+
+// 0x821591a8
+void COpponentSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    if (mbDone) {
+        *handled = true;
+        return;
+    }
+    bool finished = false;
+    if (vk == VK_PAD_DPAD_LEFT) {
+        mpcList->ScrollLeft();
+        *handled = true;
+    } else if (vk == VK_PAD_DPAD_RIGHT) {
+        mpcList->ScrollRight();
+        *handled = true;
+    } else if (IsPress(vk)) {
+        *handled = AssignOpponent();
+        if (!*handled) finished = true;
+    } else if (vk == VK_PAD_B) {
+        *handled = UndoOpponent(true);
+    }
+    if (IsUpDown(vk)) *handled = true;
+    // The last A falls through to the base handler, which presses the
+    // (hidden) list button: OnButtonPressed then goes on to the map.
+    if (!*handled) CXuiScene::OnKeyDown(vk, user, handled);
+    if (finished) {
+        mbDone = true;
+        FrontEnd().State().playerSlots[0] = kSlotLocalHuman;
+    }
+}
+
+// 0x82149b30
+void COpponentSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    const int index = RetButtonIndex(button);
+    if (index == 2) {
+        // Back: the console also hid the opponents' avatars.
+        NavigateBack();
+    } else if (index == 0 && mbDone) {
+        NavigateForward("MapSelectScene.xur");
+    }
+    *handled = true;
+}
+
+// ---- CMapSelectScene ------------------------------------------------------------
+
+CMapSelectScene::~CMapSelectScene() { mpcList.reset(); }
+
+// 0x82149e68
+void CMapSelectScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup("Title_ChooseMap", 3, kMapSelectButtons, 2);
+    mbChosen = false;
+    ScaleTexts(*this, kFooterScale);
+    RetButton(1)->SetScale(kFooterScale, kFooterScale);
+    RetButton(2)->SetScale(kFooterScale, kFooterScale);
+    RetButton(0)->SetIsVisible(false);
+    RetButton(0)->SetIsActive(false);
+    const int players = FrontEnd().State().numPlayers;
+    const SListEntry* list = players == 2 ? kMapList2Player : players == 3 ? kMapList3Player : kMapList4Player;
+    mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), 5, list, kListX, kListY,
+                                               CSelectionList::Type_Maps);
+}
+
+void CMapSelectScene::OnDestroy() {
+    mpcList.reset();
+    CXuiScene::OnDestroy();
+}
+
+void CMapSelectScene::Update(float dt) {
+    if (mpcList) mpcList->Update(dt);
+    CXuiScene::Update(dt);
+}
+
+// 0x82142b80
+void CMapSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    if (mbChosen) {
+        *handled = true;
+        return;
+    }
+    if (vk == VK_PAD_DPAD_LEFT) {
+        mpcList->ScrollLeft();
+        *handled = true;
+    } else if (vk == VK_PAD_DPAD_RIGHT) {
+        mpcList->ScrollRight();
+        *handled = true;
+    }
+    if (IsUpDown(vk)) *handled = true;
+    else if (!*handled) CXuiScene::OnKeyDown(vk, user, handled);
+    // An A that the base handler took (the list button press) locks the
+    // wheel until the scene changes.
+    if (IsPress(vk) && *handled) mbChosen = true;
+}
+
+// 0x82155f50 (local branch; the network branch created the QNet session).
+void CMapSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    *handled = true;
+    const int index = RetButtonIndex(button);
+    if (index == 2) {
+        NavigateBack();
+        return;
+    }
+    if (index != 0) return;
+    SFrontEndState& s = FrontEnd().State();
+    const int players = s.numPlayers;
+    int value = mpcList->RetValue();
+    s.randomLevel = value == 4;
+    if (value == 4) {
+        // 0x821ffdd0(size - 1) over the level list of this player count
+        // (0x8284b730: the four maps, in their Q order).
+        value = Services().RetRandInt(3);
+    }
+    s.levelName = LevelNameForMap(value, players);  // 0x82139488
+    s.levelSlot = (players - 2) * 4 + value;          // 0x821396c8
+    s.challengeType = -1;
+    NavigateForward("GameReadyScene.xur");
+}
+
+// ---- CTimerSelectScene ----------------------------------------------------------
+
+// 0x8214bad0
+void CTimerSelectScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup("Title_TimerSelect", 4, kTimerSelectButtons, 3);
+    RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
+    RetButton(1)->SetIndicateSound("Product_Option_Indicated_Multiplayer");
+    RetButton(0)->SetSelectSound("Product_Option_Selected");
+    RetButton(1)->SetSelectSound("Product_Option_Selected");
+    for (int i = 0; i < 2; ++i) RetButton(i)->SetTextScale(kOptionScale, kOptionScale);
+    RetButton(2)->SetTextScale(kFooterScale, kFooterScale);
+    RetButton(3)->SetTextScale(kFooterScale, kFooterScale);
+}
+
+// 0x8214bbd8
+void CTimerSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    const int index = RetButtonIndex(button);
+    if (index == 0 || index == 1) {
+        FrontEnd().State().timerOn = index == 1;  // 0x8284b5c1
+        NavigateForward("SinglePlayerScene.xur");
+    } else if (index == 3) {
+        NavigateBack();
+    }
+    *handled = true;
+}
+
+// ---- CGameReadyScene ------------------------------------------------------------
+
+// 0x8214a220
+void CGameReadyScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup("Title_GameReady", 3, kGameReadyButtons, 2);
+    for (int i = 0; i < 3; ++i) {
+        RetButton(i)->SetTextScale(kFooterScale, kFooterScale);
+        RetButton(i)->SetScale(kFooterScale, kFooterScale);
+    }
+    RetButton(0)->SetSelectSound("");
+    if (!FrontEnd().State().rankedMatch) RetButton(1)->SetTextKey("");  // shuffle is for ranked matches
+    else RetButton(0)->SetSelectSound("Quick_Play_Confirmed");
+    mbStarting = false;
+}
+
+// 0x821568a0 (local part): A starts the match; X shuffles the players of
+// a ranked match (Xbox LIVE only).
+void CGameReadyScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    if (vk == VK_PAD_A && !mbStarting) {
+        mbStarting = true;
+        Services().PlaySound("Product_Option_Selected");
+        NavigateForward("GameConnectScene.xur");
+        *handled = true;
+        return;
+    }
+    if (vk == VK_PAD_X) {
+        *handled = true;
+        return;
+    }
+    CXuiScene::OnKeyDown(vk, user, handled);
+}
+
+// 0x8214a330
+void CGameReadyScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    if (RetButtonIndex(button) == 2) NavigateBack();
+    *handled = true;
+}
+
+// 0x82156d78: arriving starts the front-end music (it also placed the
+// players' avatars).
+void CGameReadyScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
+    if (type == TRANSITION_BACKTO) mbStarting = false;
+}
+
+// ---- CChallengeSelectScene ------------------------------------------------------
+
+CChallengeSelectScene::CChallengeSelectScene(CFrontEnd& frontEnd, const char* className, const char* titleKey,
+                                             const SListEntry* entries, int count, int listType,
+                                             int challengeType)
+    : CXuiScene(frontEnd),
+      msClassName(className),
+      msTitleKey(titleKey),
+      mpEntries(entries),
+      miCount(count),
+      miListType(listType),
+      miChallengeType(challengeType) {}
+
+CChallengeSelectScene::~CChallengeSelectScene() { mpcList.reset(); }
+
+namespace {
+// The cue each scene plays when a level starts by itself (Update) and on
+// the "Select" prompt.
+const char* SelectedCue(int challengeType) {
+    switch (challengeType) {
+        case 0: return "Challenge_Challenge_Selected";  // 0x8200899c
+        case 1: return "Showdown_Opponent_Selected";
+        default: return "World_Series_Level_Selected";  // 0x820088d4
+    }
+}
+}  // namespace
+
+// 0x82157170 (cup), 0x82157738 (player cup), 0x82157cd0 (challenge). The
+// console also built the preview texts (Script_QuarrelPreview,
+// GameModeComplete) and the play pal avatar; the medal and unlock display
+// needs the player profile and is not reconstructed.
+void CChallengeSelectScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup(msTitleKey, 2, kCupSelectButtons, 1);
+    ScaleTexts(*this, kFooterScale);
+    RetButton(0)->SetIndicateSound("");
+    RetButton(0)->SetSelectSound(SelectedCue(miChallengeType));
+    const bool challenge = miChallengeType == 0;
+    mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), miCount, mpEntries,
+                                               challenge ? kChallengeListX : kListX,
+                                               challenge ? kChallengeListY : kListY, miListType);
+    miValue = -1;
+    mbConfirmed = false;
+    mfAutoStart = 0.0f;
+}
+
+void CChallengeSelectScene::OnDestroy() {
+    mpcList.reset();
+    CXuiScene::OnDestroy();
+}
+
+// 0x82159320 / 0x82159c08 / 0x8215a618: a selected level starts by
+// itself after 10 s.
+void CChallengeSelectScene::Update(float dt) {
+    if (mpcList) {
+        mpcList->Update(dt);
+        if (mpcList->RetState() == CSelectionList::State_Selected && !mbConfirmed) {
+            if (mfAutoStart <= 0.0f) {
+                Services().PlaySound(SelectedCue(miChallengeType));
+                Confirm();
+            } else {
+                mfAutoStart -= dt;
+            }
+        }
+    }
+    CXuiScene::Update(dt);
+}
+
+// 0x821580c0 (challenge) / 0x82157568 (cup) and the player cup's: the
+// level id goes to 0x8284b6e4 and 0x821a2de0 / 0x821a29c0 / 0x821a2bd0
+// set up the opponents, then the match connects.
+void CChallengeSelectScene::Confirm() {
+    if (mbConfirmed) return;
+    mbConfirmed = true;
+    SFrontEndState& s = FrontEnd().State();
+    miValue = mpcList->RetValue();
+    s.challengeType = miChallengeType;
+    s.challengeLevelId = miValue;
+    s.levelName.clear();
+    s.levelSlot = -1;
+    s.randomLevel = false;
+    Services().SetChallengeLevel(miChallengeType, miValue, s);
+    NavigateForward("GameConnectScene.xur");
+}
+
+// 0x82159628 / 0x82159e28 / 0x8215a8e0
+void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    const bool press = IsPress(vk);
+    const bool back = IsBack(vk);
+    const int index = mpcList->RetIndex();
+    const bool locked = mpcList->RetIsLocked(index);
+    if (locked && press) {
+        *handled = true;
+        return;
+    }
+    if (mbConfirmed) {
+        *handled = true;
+        return;
+    }
+    const int state = mpcList->RetState();
+    if (vk == VK_PAD_DPAD_LEFT || vk == VK_PAD_DPAD_RIGHT) {
+        if (state == CSelectionList::State_Browsing) {
+            if (vk == VK_PAD_DPAD_LEFT) mpcList->ScrollLeft();
+            else mpcList->ScrollRight();
+        }
+        *handled = true;
+    } else if (IsUpDown(vk)) {
+        *handled = true;
+    }
+    if (*handled) {
+        // The "Select" prompt leaves the screen while a locked level is shown.
+        CMenuButton* prompt = RetButton(0);
+        const bool canSelect = !mpcList->RetIsLocked(mpcList->RetIndex());
+        prompt->MoveTo(canSelect ? kPromptX : kPromptHiddenX, 662.0f, 0.15f, 0.0f, false, false);
+    }
+    if (state != CSelectionList::State_Hidden && !mpcList->RetIsScrolling()) {
+        if (press) {
+            miValue = mpcList->RetValue();
+            if (state == CSelectionList::State_Selected) {
+                Confirm();
+                *handled = true;
+            } else if (!locked) {
+                mfAutoStart = kAutoStartTime;
+                Services().PlaySound("Product_Option_Selected");
+                mpcList->Select();
+                RetButton(0)->SetTextKey("Option_ConfirmSetup");
+                Services().PlayPal("PlayPal_GameReady_Prompt");
+                *handled = true;
+            }
+        } else if (back && state == CSelectionList::State_Selected) {
+            Services().PlaySound("Back");
+            mpcList->Unselect();
+            RetButton(0)->SetTextKey("Option_Select");
+            if (const char* pal = mpcList->RetEntry(mpcList->RetIndex()).playPal) Services().PlayPal(pal);
+            *handled = true;
+        }
+    }
+    if ((state == CSelectionList::State_Hidden || mpcList->RetIsScrolling()) && press) {
+        *handled = true;
+        return;
+    }
+    if (!*handled) CXuiScene::OnKeyDown(vk, user, handled);
+}
+
+// 0x8214b280: Back.
+void CChallengeSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    if (RetButtonIndex(button) == 1) {
+        mbConfirmed = true;
+        NavigateBack();
+    }
+    *handled = true;
+}
+
+// ---- CSettingsScene -------------------------------------------------------------
+
+// 0x82148860
+void CSettingsScene::OnInit() {
+    CXuiScene::OnInit();
+    mbDisassembleOnPress = false;  // +0x80 = 0
+    const bool inGame = FrontEnd().State().inGameMenus;  // 0x8284b6a3
+    if (!inGame) {
+        CreateBasicSetup("Title_Settings", 3, kSettingsButtons, 2);
+        RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
+        ScaleTexts(*this, kOptionScale);
+        RetButton(1)->SetTextScale(kFooterScale, kFooterScale);
+        RetButton(2)->SetTextScale(kFooterScale, kFooterScale);
+    } else {
+        CreateBasicSetup("Title_Settings", 4, kSettingsInGameButtons, 3);
+        RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
+        RetButton(1)->SetIndicateSound("Product_Option_Indicated_Multiplayer");
+        ScaleTexts(*this, kOptionScale);
+        RetButton(2)->SetTextScale(kFooterScale, kFooterScale);
+        RetButton(3)->SetTextScale(kFooterScale, kFooterScale);
+    }
+    // Profile setting 1 (0x821ee378): vibration on or off, shown by the
+    // option's tick icon.
+    mbVibration = FrontEnd().State().vibration;
+    RetButton(0)->SetIconPressed(mbVibration);
+}
+
+// 0x821489f8
+void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    SFrontEndState& s = FrontEnd().State();
+    const int backIndex = s.inGameMenus ? 3 : 2;
+    if (button == RetButton(backIndex)) {
+        // The profile is written (0x821eee28) as the scene closes.
+        s.vibration = mbVibration;
+        NavigateBack();
+        return;
+    }
+    if (button == RetButton(0)) {
+        mbVibration = !mbVibration;
+        s.vibration = mbVibration;
+        // Turning it on gave a short rumble (0x821ef2a0(3)).
+        RetButton(0)->SetIconPressed(mbVibration);
+    }
+    if (s.inGameMenus && button == RetButton(1)) {
+        Services().OnAction(EFrontEndAction::ResumeGame);  // 0x821d29d8
+        NavigateForward("SettingsCameraScene.xur");
+    }
+    *handled = true;
+}
+
+// ---- CGameConnectScene ----------------------------------------------------------
+
+namespace {
+const char* const kConnectingTitles[6] = {"Title_Connecting_01", "Title_Connecting_02", "Title_Connecting_03",
+                                          "Title_Connecting_04", "Title_Connecting_05", "Title_Connecting_06"};
+const char* LoadingPal(int i) {
+    static const char* const kPals[6] = {"PlayPal_Loading_01", "PlayPal_Loading_02", "PlayPal_Loading_03",
+                                         "PlayPal_Loading_04", "PlayPal_Loading_05", "PlayPal_Loading_06"};
+    return kPals[i >= 0 && i < 5 ? i : 5];
+}
+}  // namespace
+
+// 0x82144490
+void CGameConnectScene::OnInit() {
+    CXuiScene::OnInit();
+    mbStarted = false;
+    const int title = Services().RetRandInt(5);
+    CreateBasicSetup(kConnectingTitles[title >= 0 && title < 6 ? title : 0], 1, kBackOnlyButtons, 0);
+    RetButton(0)->SetTextScale(kFooterScale, kFooterScale);
+    Services().PlayPal(LoadingPal(Services().RetRandInt(6)));
+}
+
+// 0x821445a0: Back cancels (the console left the QNet session).
+void CGameConnectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    if (button == RetButton(0) && !mbStarted) NavigateBack();
+    *handled = true;
+}
+
+// Local: the session is ready at once (0x821446d0 waited for state 3 and
+// went to LoadingScene.xur): the match starts as the scene arrives.
+void CGameConnectScene::OnTransitionEnd(int type) {
+    CXuiScene::OnTransitionEnd(type);
+    if (type == TRANSITION_TO && !mbStarted) {
+        mbStarted = true;
+        Services().OnAction(EFrontEndAction::StartGame);
+    }
+}
+
+// ---- CHelpPageScene -------------------------------------------------------------
+
+// 0x82150c38 HowToPlay, 0x8214e320 Controls, 0x82151680 Legals, 0x821442a0
+// Credits, 0x82153538 PlayerStatistics: CreateBasicSetup(title, 1, back, 0)
+// with the prompt at 0.7.
+void CHelpPageScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup(msTitleKey, 1, kBackOnlyButtons, 0);
+    RetButton(0)->SetTextScale(kFooterScale, kFooterScale);
+}
+
+void CHelpPageScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    if (button == RetBackButton() || button == RetButton(0)) NavigateBack();
+    *handled = true;
+}
+
+// ---- registration ---------------------------------------------------------------
+
+void RegisterMatchSetupScenes(CFrontEnd& frontEnd) {
+    auto add = [&](const char* name, auto make) { frontEnd.RegisterClass(name, make); };
+    add("COpponentSelectScene", [](CFrontEnd& f) { return std::make_unique<COpponentSelectScene>(f); });
+    add("CMapSelectScene", [](CFrontEnd& f) { return std::make_unique<CMapSelectScene>(f); });
+    add("CTimerSelectScene", [](CFrontEnd& f) { return std::make_unique<CTimerSelectScene>(f); });
+    add("CGameReadyScene", [](CFrontEnd& f) { return std::make_unique<CGameReadyScene>(f); });
+    add("CSettingsScene", [](CFrontEnd& f) { return std::make_unique<CSettingsScene>(f); });
+    add("CGameConnectScene", [](CFrontEnd& f) { return std::make_unique<CGameConnectScene>(f); });
+    add("CCupSelectScene", [](CFrontEnd& f) {
+        return std::make_unique<CChallengeSelectScene>(f, "CCupSelectScene", "Title_CupSelect", kCupList, 12,
+                                                       CSelectionList::Type_Cups, 2);
+    });
+    add("CPlayerCupSelectScene", [](CFrontEnd& f) {
+        return std::make_unique<CChallengeSelectScene>(f, "CPlayerCupSelectScene", "Title_PlayerCupSelect",
+                                                       kPlayerCupList, 9, CSelectionList::Type_PlayerCup, 1);
+    });
+    add("CChallengeModeScene", [](CFrontEnd& f) {
+        return std::make_unique<CChallengeSelectScene>(f, "CChallengeModeScene", "Title_ChallengeSelect",
+                                                       kChallengeList, 12, CSelectionList::Type_Cups, 0);
+    });
+    struct SPage {
+        const char* name;
+        const char* title;
+    };
+    static const SPage kPages[] = {
+        {"CHowToPlayScene", "Title_HowToPlay"},
+        {"CControlsScene", "Title_Controls_MakingWords"},
+        {"CLegalsScene", "Title_Legals"},
+        {"CCreditsScene", "Title_Credits"},
+        {"CPlayerStatisticsScene", "Title_PlayerStats"},
+    };
+    for (const SPage& page : kPages)
+        frontEnd.RegisterClass(page.name,
+                               [page](CFrontEnd& f) { return std::make_unique<CHelpPageScene>(f, page.name, page.title); });
+}
+
+}  // namespace ui

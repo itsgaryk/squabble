@@ -51,7 +51,16 @@ struct SFrontEndState {
     // Match setup chosen in the menus.
     int matchType = -1;                // index of the MatchTypeScene option
     int numPlayers = 2;                // 0x82139268
-    int playerSlots[4] = {10, 13, 13, 13};  // 0x82139188(slot, type): 10 local human, 13 none, 3/4/6 AI
+    int playerSlots[4] = {10, 13, 13, 13};  // 0x82139188(slot, type): 10 local human, 13 none, 0..8 AI player type
+    // DECOMP-66 match setup.
+    bool timerOn = false;              // 0x8284b5c1: TimerSelectScene "Classic" (timed turns)
+    std::string levelName;             // 0x82139488 "Q0_Paradise_2Player"; empty = the host's default
+    bool randomLevel = false;          // 0x82139528: the map was "Random"
+    int levelSlot = -1;                // 0x821396c8: (players - 2) * 4 + map value
+    int challengeType = -1;            // game::EChallengeType (0 challenge, 1 showdown, 2 domination); -1 none
+    int challengeLevelId = -1;         // 0x8284b6e4
+    bool vibration = true;             // profile setting 1 (SettingsScene)
+    bool inGameMenus = false;          // 0x8284b6a3: Settings offers the camera settings
 };
 
 class CFrontEnd {

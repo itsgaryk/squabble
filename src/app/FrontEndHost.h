@@ -13,11 +13,17 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include "script/EngineBindings.h"
 
 namespace ui {
 class CFrontEnd;
+struct SFrontEndState;
+}  // namespace ui
+
+namespace game {
+class CChallengeOverrides;
 }
 
 namespace app {
@@ -42,6 +48,13 @@ public:
     static void SetQuitHandler(std::function<void()> quit);
     // Level for a local match of `players` (2..4) players.
     static std::string LevelForPlayers(int players);
+    // DECOMP-66: the level the front end chose (MapSelectScene or a
+    // challenge level), else LevelForPlayers of the setup's player count.
+    static std::string LevelForSetup(const ui::SFrontEndState& state);
+    // "Q0_Paradise_4Player.txt" -> "Q0_Paradise_4Player".
+    static std::string LevelFromFile(std::string_view file);
+    // The opponent overrides of the chosen challenge level (0x8284b290).
+    static game::CChallengeOverrides& RetChallengeOverrides();
 };
 
 }  // namespace app

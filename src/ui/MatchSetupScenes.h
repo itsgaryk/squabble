@@ -1,0 +1,189 @@
+#pragma once
+// Match setup, help and settings scenes (DECOMP-66), reconstructed from
+// their handlers (vtables after the match type scene, 0x82003688 ...).
+//
+// Local match flow:
+//   MatchType "Free play" -> TimerSelect -> SinglePlayer (player count)
+//     -> OpponentSelect -> MapSelect -> GameReady -> GameConnect (start)
+//   MatchType "World cup" / "Player cup" / "Challenge" -> CupSelect /
+//     PlayerCupSelect / ChallengeMode -> GameConnect (start)
+// The chosen setup is kept in SFrontEndState (FrontEnd.h); the app reads it
+// when the match starts (app/FrontEndHost.cpp).
+#include <memory>
+
+#include "ui/Scene.h"
+#include "ui/SelectionList.h"
+
+namespace ui {
+
+class CFrontEnd;
+
+void RegisterMatchSetupScenes(CFrontEnd& frontEnd);
+
+extern const SButtonDef kOpponentSelectButtons[3];  // 0x827e26a0
+extern const SButtonDef kMapSelectButtons[3];       // 0x827e2b98
+extern const SButtonDef kTimerSelectButtons[4];     // 0x827e3948
+extern const SButtonDef kGameReadyButtons[3];       // 0x827e2f10
+extern const SButtonDef kCupSelectButtons[2];       // 0x827e2fb8 (also 0x827e3328, 0x827e35d8)
+extern const SButtonDef kSettingsButtons[3];        // 0x827e21d0
+extern const SButtonDef kSettingsInGameButtons[4];  // 0x827e20f0
+extern const SButtonDef kBackOnlyButtons[1];        // 0x827e13ec (and the other help pages)
+
+extern const SListEntry kOpponentList[10];     // 0x827e2748
+extern const SListEntry kMapList2Player[5];    // 0x827e2c40
+extern const SListEntry kMapList3Player[5];    // 0x827e2d30
+extern const SListEntry kMapList4Player[5];    // 0x827e2e20
+extern const SListEntry kCupList[12];          // 0x827e3028 (domination levels)
+extern const SListEntry kPlayerCupList[9];     // 0x827e3398 (showdown levels)
+extern const SListEntry kChallengeList[12];    // 0x827e3648 (challenge levels)
+
+// Level file of a map list entry for `players`: "Q<value>_<Name>_<n>Player"
+// (value 0 Paradise, 1 Forest, 2 Jungle, 3 Lava), or "" for another value.
+std::string LevelNameForMap(int value, int players);
+
+// vtable 0x82003688 "Title_ChooseOpponents": one opponent per AI slot.
+class COpponentSelectScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    ~COpponentSelectScene() override;
+    const char* RetClassName() const override { return "COpponentSelectScene"; }
+    void OnInit() override;                                                     // 0x82149920
+    void OnDestroy() override;
+    void Update(float dt) override;                                             // 0x82142b28
+    void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x821591a8
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x82149b30
+
+    CSelectionList* RetList() const { return mpcList.get(); }
+    int RetSlot() const { return miSlot; }
+    bool RetIsDone() const { return mbDone; }
+
+private:
+    bool AssignOpponent();     // 0x82155aa8: false once every slot is chosen
+    bool UndoOpponent(bool sound);  // 0x82142a38
+
+    std::unique_ptr<CSelectionList> mpcList;  // +0xd4
+    int miSlot = 0;                           // +0xd8 opponent being chosen (player slot - 1)
+    int miPlayers = 2;                        // +0xdc
+    int maiPicks[3] = {-1, -1, -1};           // +0xe0 list values chosen
+    bool mbDone = false;                      // +0xec
+};
+
+// vtable 0x82003700 "Title_ChooseMap"
+class CMapSelectScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    ~CMapSelectScene() override;
+    const char* RetClassName() const override { return "CMapSelectScene"; }
+    void OnInit() override;                                                     // 0x82149e68
+    void OnDestroy() override;
+    void Update(float dt) override;                                             // 0x82142b28
+    void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x82142b80
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x82155f50
+
+    CSelectionList* RetList() const { return mpcList.get(); }
+
+private:
+    std::unique_ptr<CSelectionList> mpcList;  // +0xd4
+    bool mbChosen = false;                    // +0xdc
+};
+
+// vtable 0x82003958 "Title_TimerSelect": casual (untimed) or classic.
+class CTimerSelectScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    const char* RetClassName() const override { return "CTimerSelectScene"; }
+    void OnInit() override;                                                     // 0x8214bad0
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214bbd8
+};
+
+// vtable 0x82003778 "Title_GameReady"
+class CGameReadyScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    const char* RetClassName() const override { return "CGameReadyScene"; }
+    void OnInit() override;                                                     // 0x8214a220
+    void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x821568a0
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214a330
+    void OnTransitionStart(int type) override;                                  // 0x82156d78
+
+private:
+    bool mbStarting = false;  // +0xa0
+};
+
+// World cup (domination), player cup (showdown) and challenge mode share
+// one layout: a level wheel, "Select" and "Back". A on a level selects it
+// ("Confirm setup"); A again, or 10 s later, starts it.
+class CChallengeSelectScene : public CXuiScene {
+public:
+    CChallengeSelectScene(CFrontEnd& frontEnd, const char* className, const char* titleKey,
+                          const SListEntry* entries, int count, int listType, int challengeType);
+    ~CChallengeSelectScene() override;
+    const char* RetClassName() const override { return msClassName; }
+    void OnInit() override;
+    void OnDestroy() override;
+    void Update(float dt) override;
+    void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214b280
+
+    CSelectionList* RetList() const { return mpcList.get(); }
+
+private:
+    void Confirm();  // 0x821580c0 / 0x82157568
+
+    const char* msClassName;
+    const char* msTitleKey;
+    const SListEntry* mpEntries;
+    int miCount;
+    int miListType;
+    int miChallengeType;
+    std::unique_ptr<CSelectionList> mpcList;  // +0x98
+    int miValue = -1;                         // +0xa8
+    bool mbConfirmed = false;                 // +0xb1
+    float mfAutoStart = 0.0f;                 // +0xd8
+};
+
+// vtable 0x820030e8 "Title_Settings": vibration, and camera settings when
+// opened from the pause menu. There are no volume options in the retail game.
+class CSettingsScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    const char* RetClassName() const override { return "CSettingsScene"; }
+    void OnInit() override;                                                     // 0x82148860
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x821489f8
+
+private:
+    bool mbVibration = true;  // +0x98
+};
+
+// The connect scene of a local match: a "Connecting" title, Back, and the
+// match starts once the scene has arrived (the console waited for the QNet
+// session, 0x821446d0, then went on to LoadingScene).
+class CGameConnectScene : public CXuiScene {
+public:
+    using CXuiScene::CXuiScene;
+    const char* RetClassName() const override { return "CGameConnectScene"; }
+    void OnInit() override;                                                     // 0x82144490
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x821445a0
+    void OnTransitionEnd(int type) override;
+
+private:
+    bool mbStarted = false;
+};
+
+// Help pages: title strip and Back. Their page content (how-to pages,
+// controller picture, legal text, credits roll, statistics) is not
+// reconstructed yet.
+class CHelpPageScene : public CXuiScene {
+public:
+    CHelpPageScene(CFrontEnd& frontEnd, const char* className, const char* titleKey)
+        : CXuiScene(frontEnd), msClassName(className), msTitleKey(titleKey) {}
+    const char* RetClassName() const override { return msClassName; }
+    void OnInit() override;
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;
+
+private:
+    const char* msClassName;
+    const char* msTitleKey;
+};
+
+}  // namespace ui

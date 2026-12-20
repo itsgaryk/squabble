@@ -14,6 +14,8 @@ class CRenderTree;
 
 namespace ui {
 
+struct SFrontEndState;
+
 // Things a scene asks the game to do that are not navigation. The console
 // set globals that the game loop polled (0x821395c8 quit, 0x82139608
 // restart, ...); those flags live in SFrontEndState (FrontEnd.h) and these
@@ -57,6 +59,18 @@ public:
     virtual bool ReadAsset(const std::string& path, std::string* out) = 0;
     // Trial build checks (XContentGetLicenseMask). Squabble is the full game.
     virtual bool RetIsTrial() { return false; }
+    // 0x821a21e8 RetRandom + 0x821ffdd0 RetRandInt: 0..max inclusive.
+    virtual int RetRandInt(int max) { (void)max; return 0; }
+    // 0x821a2de0 (challenge), 0x821a2bd0 (showdown), 0x821a29c0
+    // (domination): sets the opponent overrides of a level
+    // (CChallengeOverrides::SetFromLevel), player slots 1..3 to its
+    // opponents (13 for none), slot 0 to the local human and the level
+    // file. The default leaves the state alone.
+    virtual void SetChallengeLevel(int type, int levelId, SFrontEndState& state) {
+        (void)type;
+        (void)levelId;
+        (void)state;
+    }
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 

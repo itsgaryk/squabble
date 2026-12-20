@@ -79,6 +79,7 @@ struct SState {
     SStartupOptions options;
     bool installed = false;
     bool deferLoading = false;
+    int nextChallengeType = -1, nextChallengeLevelId = -1;  // SetNextChallenge (DECOMP-66)
     bool loadedInitial = false, loaded = false, loadedExtra = false;
 
     CEngineAssetSource assets;
@@ -536,6 +537,11 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
     s.level = std::move(level);
     if (s.game) CGameAudio::OnGameEnded();
     s.game = std::make_unique<game::CGame>();
+    if (s.nextChallengeType >= 0) {
+        s.game->SetChallenge(static_cast<game::EChallengeType>(s.nextChallengeType), s.nextChallengeLevelId,
+                             &s.challengeHost.RetData());
+        s.nextChallengeType = -1;
+    }
     CGameAudio::Attach(*s.game, name);  // DECOMP-61: ambience and state cues
     s.game->Create(game::LevelDataFromLevel(*s.level));
     s.gameHost->ResetLevelAssemble();
@@ -565,6 +571,11 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
         s.littlePeople->Sync(s.game->RetMap(), false);
     }
     return true;
+}
+
+void CGameGlobals::SetNextChallenge(int iType, int iLevelId) {
+    S().nextChallengeType = iType;
+    S().nextChallengeLevelId = iLevelId;
 }
 
 int CGameGlobals::StartScriptThread(std::string_view function) {
