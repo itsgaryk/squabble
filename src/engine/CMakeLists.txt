@@ -8,6 +8,7 @@ add_library(squabble_engine STATIC
   File.cpp
   Globals.cpp
   SceneStack.cpp
+  Random.cpp
   System.cpp
   TitleStorage.cpp
   Timer.cpp)

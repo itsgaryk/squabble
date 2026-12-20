@@ -14,6 +14,7 @@
 #include "engine/EntityManager.h"
 #include "engine/File.h"
 #include "engine/Globals.h"
+#include "engine/Random.h"
 #include "engine/SceneStack.h"
 #include "engine/System.h"
 #include "engine/TitleStorage.h"
@@ -397,6 +398,21 @@ void TestResourcePaths() {
     fs::remove_all(root);
 }
 
+void TestRandom() {
+    // Same sequence as MSVC rand() after srand(1): 41, 18467, 6334, 26500.
+    XBJam::CRandom random(1);
+    CHECK(random.RandInt(32767) == 41);
+    CHECK(random.RandInt(32767) == 18467);
+    CHECK(Near(random.RandFloat(32767.0f), 6334.0f));
+    XBJam::CRandom bounded(12345);
+    for (int i = 0; i < 1000; ++i) {
+        int v = bounded.RandInt(6);
+        float f = bounded.RandFloat(2.0f);
+        CHECK(v >= 0 && v <= 6);
+        CHECK(f >= 0.0f && f <= 2.0f);
+    }
+}
+
 void TestTitleStorage() {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / "squabble_engine_test_save";
@@ -428,6 +444,7 @@ int main() {
     TestEntityRenderTree();
     TestSceneStack();
     TestResourcePaths();
+    TestRandom();
     TestTitleStorage();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
