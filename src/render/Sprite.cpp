@@ -10,9 +10,18 @@ void CSprite::BuildQuad(SBatchVertex out[4]) {
     const Mat4& w = RetWorldMatrix();
     const uint32_t c = PackColour(RetWorldColour());
     float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
+    // The quad is the current image's size in pixels times the node scale
+    // (0x822088d8 builds T(anchor) * S(scale * image size) from the width and
+    // height the sprite keeps at +0x124 / +0x134), so SetScale(1, 1) draws an
+    // image at its own size and a 1x1 pixel panel takes SetScale(w, h).
+    float sw = 1.0f, sh = 1.0f;
     if (mpcTexture) {
         if (const STextureImage* im = mpcTexture->RetImage(miFrame)) {
             u0 = im->u0; v0 = im->v0; u1 = im->u1; v1 = im->v1;
+            if (im->width > 0 && im->height > 0) {
+                sw = float(im->width);
+                sh = float(im->height);
+            }
             if (mbInsetUVs) {
                 const STexturePage* page = mpcTexture->RetPage(im->page);
                 if (page && page->width > 0 && page->height > 0) {
@@ -24,8 +33,13 @@ void CSprite::BuildQuad(SBatchVertex out[4]) {
             }
         }
     }
-    // Unit quad (0,0)-(1,-1) in the y-up 2D space, z = 1 as in the original vertices.
-    const Vec3 corners[4] = {{0, 0, 1}, {1, 0, 1}, {1, -1, 1}, {0, -1, 1}};
+    // Unit quad (0,0)-(1,-1) in the y-up 2D space, z = 1 as in the original
+    // vertices, stretched to the image size about the anchor (the node matrix
+    // offsets by anchor * scale; the image needs anchor * scale * size).
+    const Vec2 a = RetAnchor();
+    const float x0 = -a.x * (sw - 1.0f), x1 = x0 + sw;
+    const float y0 = a.y * (sh - 1.0f), y1 = y0 - sh;
+    const Vec3 corners[4] = {{x0, y0, 1}, {x1, y0, 1}, {x1, y1, 1}, {x0, y1, 1}};
     const float us[4] = {u0, u1, u1, u0};
     const float vs[4] = {v0, v0, v1, v1};
     for (int i = 0; i < 4; ++i) {

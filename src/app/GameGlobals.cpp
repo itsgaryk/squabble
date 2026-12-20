@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 
+#include "app/FrontEndHost.h"
 #include "app/LevelView.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
@@ -16,6 +17,7 @@
 #include "engine/System.h"
 #include "engine/data/Dictionary.h"
 #include "game/EngineData.h"
+#include "input/SdlInputDevices.h"
 #include "render/RenderManager.h"
 #include "script/EngineLuaManager.h"
 
@@ -175,6 +177,8 @@ void OnRenderManagerCreated(XBJam::CRenderManager& manager) {
 
 // CGlobals::Init step 3: register the Lua tables in the original order.
 void RegisterLuaBindings() {
+    // The front end's Scene/Button tables (0x8213cc70, 0x8215c780).
+    if (S().options.frontEnd) CFrontEndHost::Create(S().hosts);
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager())
         script::RegisterEngineBindings(*lua, S().hosts);
 }
@@ -192,12 +196,16 @@ void CreateGameObjects() {
         CGameGlobals::StartLoad();
         CGameGlobals::StartLoadExtra();
     }
+    // The title screen comes up once loading is done (the console's
+    // LoadingScene navigated to MainMenuScene).
+    if (s.options.frontEnd) CFrontEndHost::Start(s.options.firstScene);
     for (auto& step : s.initSteps) step();
 }
 
 void DestroyGameObjects() {
     SState& s = S();
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
+    CFrontEndHost::Destroy();
     s.scriptAudio.SetBank(nullptr);
     s.levelView.reset();
     s.game.reset();
@@ -231,6 +239,7 @@ void UpdateAfterEntities(float dt) {
     SState& s = S();
     // Territory colours follow the map's owners.
     if (s.levelView && s.game) s.levelView->SyncOwners(s.game->RetMap());
+    if (s.options.frontEnd) CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470
     for (auto& step : s.updateSteps) step(dt);
 }
 
@@ -257,6 +266,7 @@ void CGameGlobals::Install(const SStartupOptions& options) {
     XBJam::CAudioManager::SOptions audio;
     audio.openDevice = options.audioDevice;
     XBJam::InstallAudioManager(audio);  // DECOMP-23
+    XBJam::InstallInputManager();       // DECOMP-36/56: pads, keyboard, mouse, touch
     script::InstallLuaManagerFactory([] {
         XBJam::CLuaManager::Services services;
         services.renderer = S().scriptRenderer.get();  // null when headless: no-op renderer

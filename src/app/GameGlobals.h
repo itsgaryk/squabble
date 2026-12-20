@@ -62,6 +62,8 @@ struct SStartupOptions {
     bool headless = false;      // no render manager (the engine's no-op one runs)
     bool audioDevice = true;    // open an SDL audio device
     std::string language = "English";  // Text/GameText/GameText<language>.json
+    bool frontEnd = true;       // run the rebuilt front end (src/ui, app/FrontEndHost.h)
+    std::string firstScene = "MainMenuScene.xur";  // scene shown after loading
 };
 
 class CGameGlobals {
