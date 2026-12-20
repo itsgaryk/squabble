@@ -27,7 +27,7 @@ where they are known from the binary, and swaps only the console services undern
 
 ## Build layout
 
-Each directory under `src/` builds its own static library `squabble_<module>`; `squabble_engine`
+Each directory under `src/` builds its own static library `squabble_<module>`; `squabble_runtime`
 links them all. Importer converters go in `tools/importer/converters/<area>/` with their own
 `CMakeLists.txt` that adds sources to `squabble_import_lib`. Keep changes inside your module
 so parallel branches rarely conflict.

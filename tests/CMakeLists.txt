@@ -1,3 +1,3 @@
 add_executable(squabble_tests TestMain.cpp)
-target_link_libraries(squabble_tests PRIVATE squabble_engine)
+target_link_libraries(squabble_tests PRIVATE squabble_runtime)
 add_test(NAME squabble_tests COMMAND squabble_tests)
