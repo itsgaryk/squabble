@@ -176,6 +176,8 @@ public:
     void SetFinalPlacing(int placing) override;       // 0x82187ae8
     void PlayerUnlock(int player) override { miUnlockedPlayer = player; }  // 0x82187b30
     void DarkenTo(float amount) override { mfDarken = amount * 0.5f; }     // 0x821879e0
+    // 0x8218a750: stage 2 shows the medal and plays its Level_Complete_* cue.
+    void EndLevelCermony(int stage) override;
     // 0x82189a20: the front-end flag (0x8284b6d8), or the running game's.
     bool RetIsChallengeMode() override;
     void SetChallengeMode(bool challenge) { mbChallengeMode = challenge; }
@@ -282,6 +284,13 @@ public:
     void SetLighting(float on) override { mState.lighting = on != 0.0f; }
     bool StaleMateTimeDiffBreak() override { return mState.staleMateTimeDiffBreak; }
     int GetWordLength() override { return mState.wordLength; }
+    // 0x821d5af0: the ambience comes back after the quarrel ceremony
+    // (CMusicManager::FadeAmbience(1, 1 s, 0)); the app supplies it.
+    void ReturnAmbience() override {
+        LoggingQuarrelHost::ReturnAmbience();
+        if (mReturnAmbience) mReturnAmbience();
+    }
+    void SetReturnAmbience(std::function<void()> fn) { mReturnAmbience = std::move(fn); }
 
     // Tutorial (DECOMP-42). The quarrel's own state machine (CQuarrel +0x64,
     // state 0x18 = suspended) belongs to the quarrel screen; it reports each
@@ -304,6 +313,7 @@ public:
 private:
     SQuarrelCeremonyState mState;
     bool mbTutorial = false;
+    std::function<void()> mReturnAmbience;
     bool mbQuarrelSuspendRequested = false;  // +0x5b5
     bool mbQuarrelSuspended = false;         // state 0x18
     bool mbQuarrelProceed = false;           // +0x5b6

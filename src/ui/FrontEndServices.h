@@ -41,8 +41,18 @@ public:
     virtual std::string RetGameText(std::string_view key) = 0;
     // 0x82202a30: plays a cue on the UI sound bank.
     virtual void PlaySound(std::string_view cue) = 0;
-    // 0x821a2410: the "PlayPal" voice-over for a focused menu option.
-    virtual void PlayPal(std::string_view cue) { PlaySound(cue); }
+    // 0x821c51c0 CMusicManager::CrossfadeMusic on the music manager
+    // (0x8284b5f8): most scenes start "Product_Ambience" this way when they
+    // arrive. An empty cue fades the music out.
+    virtual void CrossfadeMusic(float fadeTime, std::string_view cue) { (void)fadeTime; (void)cue; }
+    // 0x821a2410 -> 0x821d1d70: the play pal (the helper character) says the
+    // GameText line `textKey` ("PlayPal_MainMenu_SinglePlayer"); empty hides
+    // it. The keys are text, not cues: the pal's voice is its character's
+    // "Play_Pal_Speech_<Character>" loop (audio::CGameSounds::PlayPlayPalSpeech),
+    // stopped when the text changes and restarted by the pal's update
+    // (0x821d32f0, volume 50 when 0x8284b6b4 is set), with Play_Pal_Enter /
+    // Play_Pal_Exit as it comes and goes. Nothing until the pal exists.
+    virtual void PlayPal(std::string_view textKey) { (void)textKey; }
     // Reads an imported asset (UI/<Scene>.json). False if missing.
     virtual bool ReadAsset(const std::string& path, std::string* out) = 0;
     // Trial build checks (XContentGetLicenseMask). Squabble is the full game.

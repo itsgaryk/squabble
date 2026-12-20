@@ -3,6 +3,7 @@
 add_library(squabble_audio STATIC
   AudioDevice.cpp
   AudioManager.cpp
+  GameSounds.cpp
   Mixer.cpp
   MusicManager.cpp
   SoundBank.cpp

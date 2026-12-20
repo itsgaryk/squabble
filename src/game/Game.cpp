@@ -138,6 +138,7 @@ void CGame::ExitCurrentState() {
 
 // 0x8218e4a8 CGame::EnterState: the rule side effects of each state.
 void CGame::EnterState(EGameState e) {
+    const EGameState eFrom = m_eState;
     m_eState = e;
     const int iCurrent = RetCurrentPlayer();
     switch (e) {
@@ -228,6 +229,7 @@ void CGame::EnterState(EGameState e) {
     default:
         break;
     }
+    if (m_stateListener) m_stateListener(*this, eFrom, e);
 }
 
 // EnterState(PlayerWipedOut): meFinalOrder[players - ++eliminated] = owner.
@@ -427,7 +429,9 @@ void CGame::ChangeState(IGameController& controller, EGameState eNext) {
         m_bSuspendRequested = false;
         m_bSuspendProceed = false;
         m_eResumeState = eNext;
+        const EGameState eFrom = m_eState;
         m_eState = EGameState::TutorialSuspend;  // EnterState(0x1d)
+        if (m_stateListener) m_stateListener(*this, eFrom, m_eState);
         return;
     }
     EnterState(eNext);

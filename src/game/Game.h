@@ -15,6 +15,7 @@
 //    CGame::EnterState (0x8218e4a8). Ceremonies take no time; the decisions
 //    that need a player (moves, quarrels) come from an IGameController.
 #include <array>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -152,6 +153,13 @@ public:
     // Advances until Finished or iMaxSteps transitions. Returns the steps run.
     int RunToCompletion(IGameController& controller, int iMaxSteps = 1000000);
 
+    // Called on every state change, after the new state's rule side effects
+    // (ExitCurrentState of eFrom, then EnterState of eTo). The original's
+    // EnterState / ExitCurrentState also start sounds, cameras and ceremonies;
+    // those layers listen here (app/GameAudio.h for the sounds).
+    using StateListener = std::function<void(const CGame& game, EGameState eFrom, EGameState eTo)>;
+    void SetStateListener(StateListener listener) { m_stateListener = std::move(listener); }
+
     int RetNumPlayers() const { return static_cast<int>(m_aiOrder.size()); }  // +0x1f4
     // 0x821a36b0: an owner is out once it holds no territory.
     bool RetIsEliminated(int iOwner) const { return !m_map.HasTerritories(iOwner); }
@@ -238,6 +246,7 @@ private:
     SGameOptions m_options;
     CRandom* m_pRandom = nullptr;
     EGameState m_eState = EGameState::NoState;
+    StateListener m_stateListener;
     int m_iTerritoriesAtTurnStart = 0;  // +0x2a4
     int m_iFrom = -1, m_iTo = -1;       // map +0x34 / +0x30
     int m_iDefenderOwner = kNoOwner;    // +0x278

@@ -5,9 +5,11 @@
 #include <vector>
 
 #include "app/FrontEndHost.h"
+#include "app/GameAudio.h"
 #include "app/LevelView.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
+#include "audio/GameSounds.h"
 #include "audio/MusicManager.h"
 #include "audio/SoundBank.h"
 #include "engine/Debug.h"
@@ -93,6 +95,7 @@ struct SState {
     engine::data::StringTable gameText;
     std::unique_ptr<CMusicManager> musicManager;
     XBJam::CSoundBank* uiSoundBank = nullptr;       // 0x8284b640
+    XBJam::CSoundBank* loadingSoundBank = nullptr;  // Audio/Loading.xsb (loading scene cues)
     // Bitmap fonts (DECOMP-35), created with CGameText's glyph tables.
     XBJam::CBitmapFont* menuFont = nullptr;          // 0x8284b64c GenericFont
     XBJam::CBitmapFont* blackFont = nullptr;         // 0x8284b648
@@ -141,6 +144,7 @@ struct SState {
         };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
+        quarrelHost->SetReturnAmbience([] { audio::CGameSounds::ReturnAmbience(); });
 
         hosts = loggingHosts.Hosts();  // Scene, Button, AmbientEffectManager stay stubs
         hosts.wordList = &wordListHost;
@@ -198,6 +202,9 @@ void CreateGameObjects() {
     Log("Create ChallengeData");
     // 0x821c4f58: the music manager plays on the UI bank (getter 0x821a21c8).
     s.musicManager = std::make_unique<CMusicManager>([] { return S().uiSoundBank; });
+    // DECOMP-61: the game's sound events play on the same bank.
+    audio::CGameSounds::Bind([] { return S().uiSoundBank; }, [] { return S().musicManager.get(); },
+                             [] { return S().loadingSoundBank; });
     if (!s.deferLoading) {
         CGameGlobals::StartLoadingLoadInitial();
         CGameGlobals::StartLoad();
@@ -215,10 +222,13 @@ void DestroyGameObjects() {
     CFrontEndHost::Destroy();
     s.scriptAudio.SetBank(nullptr);
     s.levelView.reset();
+    if (s.game) CGameAudio::OnGameEnded();
     s.game.reset();
     s.level.reset();
+    audio::CGameSounds::Unbind();
     s.musicManager.reset();
     s.uiSoundBank = nullptr;
+    s.loadingSoundBank = nullptr;
     s.scriptRenderer.reset();
     CEntity::SetDefaultRenderTree(nullptr);
     CEntity3D::SetDefaultRenderTree(nullptr);
@@ -309,7 +319,7 @@ void CGameGlobals::StartLoadingLoadInitial() {
     Log("StartLoadingLoadInitial");
     if (XBJam::CAudioManager* audio = Audio()) {
         audio->LoadWaveBank("Audio/Loading.xwb", false);
-        audio->RetSoundBank("Audio/Loading.xsb");
+        s.loadingSoundBank = audio->RetSoundBank("Audio/Loading.xsb");
     }
     if (s.renderManager) s.renderManager->TextureManager().LoadTexture("Textures/Loading.xbjampack");
 }
@@ -451,7 +461,9 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
         return false;
     }
     s.level = std::move(level);
+    if (s.game) CGameAudio::OnGameEnded();
     s.game = std::make_unique<game::CGame>();
+    CGameAudio::Attach(*s.game, name);  // DECOMP-61: ambience and state cues
     s.game->Create(game::LevelDataFromLevel(*s.level));
     s.gameHost->ResetLevelAssemble();
     if (!assemble) s.game->FillStartingTroops(false, s.random);
