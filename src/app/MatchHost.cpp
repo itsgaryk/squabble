@@ -146,6 +146,7 @@ struct SHost {
 
     int assembleThread = -1;
     int ceremonyThread = -1;
+    std::string orderText;  // the who-goes-first result while its ceremony runs
     float ceremonyWait = 0.0f;
     float delay = 0.0f;
     float clock = 0.0f;      // match time since the last CGame::Update
@@ -746,6 +747,8 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     if (m.banner.find("%s") != std::string::npos)
         m.banner.replace(m.banner.find("%s"), 2, CMatchHost::RetPlayerName(current));
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
+    if (h.ceremonyThread >= 0) m.centre = h.orderText;
+    else h.orderText.clear();
     if (localTurn && state == EGameState::SelectingTerritory && !waiting) {
         m.cursor = h.cursor;
         m.source = h.source;
@@ -846,7 +849,26 @@ void OnStateEntered(EGameState prev, EGameState next) {
         ResetSelection();
     }
     switch (next) {
+    case EGameState::WhoGoesFirstCeremony:
+        RunCeremony("Ceremony_WhoGoesFirst");  // "Player order challenge"
+        break;
+    case EGameState::WhoGoesFirst:
+        RunCeremony("Ceremony_WhoGoesFirstStart");  // Ready / Go, then the word quarrel
+        break;
+    case EGameState::LevelAssemble:
     case EGameState::StartTurn:
+        if (prev == EGameState::WhoGoesFirst) {
+            // The avatars of the original move to their corners in turn
+            // order; squabble spells the order out in the centre.
+            h.orderText.clear();
+            int place = 1;
+            for (const int owner : g->RetPlayerOrder()) {
+                if (!h.orderText.empty()) h.orderText += "   ";
+                h.orderText += std::to_string(place++) + ". " + CMatchHost::RetPlayerName(owner);
+            }
+            RunCeremony("Ceremony_WhoGoesFirstResults");
+        }
+        if (next == EGameState::LevelAssemble) break;
         ResetSelection();
         h.cursor = -1;
         if (IsLocal(current))
@@ -1085,6 +1107,7 @@ void CMatchHost::Update(float dt) {
         h.phase = EMatchPhase::Playing;
         g->StartGame();
         CGameGlobals::RetGameHost().SetState(g->RetState());
+        RunCeremony("Ceremony_StartGame");  // 0x8218e5cc: the level welcome
     }
     if (h.phase == EMatchPhase::Playing || h.phase == EMatchPhase::PlayAgain) {
         h.clock += dt;

@@ -25,6 +25,10 @@ bool EndTurnPromptDue(const game::CGame& game) {
 
 void CGameAudio::Attach(game::CGame& game, std::string_view levelName) {
     const int world = audio::RetLevelWorld(levelName);
+    // The front-end music (Product_Ambience) must not play under the level
+    // ambience: fade it out as the match loads. The menu scenes restart it
+    // on TRANSITION_TO/BACKTO when the player returns.
+    CGameSounds::CrossfadeMusic(1.0f, std::string_view{});
     game.SetStateListener([world](const game::CGame& g, EGameState eFrom, EGameState eTo) {
         OnStateChange(g, eFrom, eTo, world);
     });
