@@ -12,7 +12,12 @@ add_library(squabble_import_lib OBJECT
   core/StfsSource.cpp
   core/ZipSource.cpp)
 target_include_directories(squabble_import_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(squabble_import_lib PUBLIC squabble_runtime)
+target_link_libraries(squabble_import_lib PUBLIC squabble_runtime PRIVATE squabble_miniz)
+
+# miniz 3.0.2 (MIT), vendored unchanged: zip reading for packaged input.
+add_library(squabble_miniz STATIC third_party/miniz/miniz.c)
+target_include_directories(squabble_miniz PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
+target_compile_definitions(squabble_miniz PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 file(GLOB _converter_dirs LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/converters/*)
 foreach(d IN LISTS _converter_dirs)
   if(IS_DIRECTORY ${d} AND EXISTS ${d}/CMakeLists.txt)

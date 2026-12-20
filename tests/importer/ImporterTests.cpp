@@ -1,11 +1,13 @@
 // Unit tests for the importer core. Synthetic data only: no game files.
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <random>
 
 #include "core/Converter.h"
 #include "core/Importer.h"
 #include "core/SourceFileSystem.h"
+#include "miniz.h"
 #include "support/Check.h"
 
 namespace fs = std::filesystem;
@@ -183,6 +185,117 @@ TEST(AssetWriterRefusesEscapingPaths) {
     CHECK(!w.write("a/../../b", std::string_view("x")));
     CHECK(w.write("ok/fine.txt", std::string_view("x")));
     CHECK_EQ(w.records().size(), 1u);
+}
+
+namespace {
+
+void Put32Be(Bytes& b, std::size_t at, std::uint32_t v) {
+    b[at] = std::uint8_t(v >> 24); b[at + 1] = std::uint8_t(v >> 16);
+    b[at + 2] = std::uint8_t(v >> 8); b[at + 3] = std::uint8_t(v);
+}
+void Put24Le(Bytes& b, std::size_t at, std::uint32_t v) {
+    b[at] = std::uint8_t(v); b[at + 1] = std::uint8_t(v >> 8); b[at + 2] = std::uint8_t(v >> 16);
+}
+
+// Builds a tiny STFS package the way Quarrel's is laid out: header 0xAD0E,
+// block separation 1 (one hash table per level), data from 0xB000. Data block
+// b < 0xAA lives at physical block b + 1; physical block 0 is the level-0 hash
+// table. Files: media/a.txt (consecutive, blocks 1-2) and b.bin (blocks 4 -> 3,
+// chained through the hash table).
+Bytes MakeStfs(const std::string& aText, const Bytes& bData) {
+    Bytes p(0xB000 + 6 * 0x1000, 0);
+    std::memcpy(p.data(), "LIVE", 4);
+    Put32Be(p, 0x340, 0xAD0E);
+    Put32Be(p, 0x360, 0x584111EA);
+    p[0x37B] = 1;
+    p[0x37C] = 1;  // file table: 1 block, starting at block 0
+    Put24Le(p, 0x37E, 0);
+    const char* name = "Quarrel";
+    for (int i = 0; name[i]; ++i) p[0x412 + 2 * i] = std::uint8_t(name[i]);
+    auto block = [&](std::uint32_t b) { return 0xB000 + std::size_t(b + 1) * 0x1000; };
+    auto entry = [&](int i, const char* n, std::uint8_t flags, std::uint32_t blocks,
+                     std::uint32_t first, std::int16_t parent, std::uint32_t size) {
+        std::size_t e = block(0) + std::size_t(i) * 0x40;
+        std::size_t len = std::strlen(n);
+        std::memcpy(&p[e], n, len);
+        p[e + 0x28] = std::uint8_t(flags | len);
+        Put24Le(p, e + 0x29, blocks);
+        Put24Le(p, e + 0x2F, first);
+        p[e + 0x32] = std::uint8_t(std::uint16_t(parent) >> 8);
+        p[e + 0x33] = std::uint8_t(parent);
+        Put32Be(p, e + 0x34, size);
+    };
+    entry(0, "media", 0x80 | 0x40, 0, 0, -1, 0);
+    entry(1, "a.txt", 0x40, 2, 1, 0, std::uint32_t(aText.size()));
+    entry(2, "b.bin", 0x00, 2, 4, -1, std::uint32_t(bData.size()));
+    std::memcpy(&p[block(1)], aText.data(), aText.size());
+    std::memcpy(&p[block(4)], bData.data(), 0x1000);
+    std::memcpy(&p[block(3)], bData.data() + 0x1000, bData.size() - 0x1000);
+    std::size_t next = 0xB000 + 4 * 0x18 + 0x15;  // hash entry of block 4 -> 3
+    p[next] = 0; p[next + 1] = 0; p[next + 2] = 3;
+    return p;
+}
+
+void WriteBytes(const fs::path& path, const Bytes& b) {
+    WriteFile(path, std::string_view(reinterpret_cast<const char*>(b.data()), b.size()));
+}
+
+bool WriteZip(const fs::path& path, const std::vector<std::pair<std::string, Bytes>>& files) {
+    mz_zip_archive zip{};
+    if (!mz_zip_writer_init_file(&zip, path.string().c_str(), 0)) return false;
+    for (const auto& [name, data] : files)
+        if (!mz_zip_writer_add_mem(&zip, name.c_str(), data.data(), data.size(), MZ_DEFAULT_COMPRESSION))
+            return false;
+    return mz_zip_writer_finalize_archive(&zip) && mz_zip_writer_end(&zip);
+}
+
+}  // namespace
+
+TEST(StfsReadsConsecutiveAndChainedFiles) {
+    std::string a(5000, 'a');
+    a[4999] = 'Z';
+    Bytes b(0x1000 + 100);
+    for (std::size_t i = 0; i < b.size(); ++i) b[i] = std::uint8_t(i * 7);
+    TempDir dir;
+    WriteBytes(dir.path / "pkg", MakeStfs(a, b));
+    std::string error;
+    auto src = OpenSource(dir.path / "pkg", error);
+    CHECK(src != nullptr);
+    if (!src) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
+    CHECK_EQ(src->info().kind, std::string("stfs"));
+    CHECK_EQ(src->info().titleId, std::string("584111EA"));
+    CHECK_EQ(src->info().displayName, std::string("Quarrel"));
+    CHECK_EQ(src->files().size(), 2u);
+    CHECK_EQ(src->readText("MEDIA/A.TXT").value_or(""), a);
+    CHECK(src->read("b.bin") == b);
+}
+
+TEST(ZipHoldingStfsPackage) {
+    std::string a = "hello";
+    Bytes b(0x1000 + 1, 0x42);
+    TempDir dir;
+    Bytes pkg = MakeStfs(a, b);
+    CHECK(WriteZip(dir.path / "game.zip", {{"584111EA/000D0000/PKG", pkg}, {"readme.txt", Bytes{'x'}}}));
+    std::string error;
+    auto src = OpenSource(dir.path / "game.zip", error);
+    CHECK(src != nullptr);
+    if (!src) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
+    CHECK_EQ(src->info().kind, std::string("zip+stfs"));
+    CHECK_EQ(src->readText("media/a.txt").value_or(""), a);
+    CHECK(src->read("b.bin") == b);
+}
+
+TEST(ZipOfExtractedFilesStripsLeadingFolder) {
+    TempDir dir;
+    CHECK(WriteZip(dir.path / "files.zip", {{"Quarrel/media/Scripts/x.lua", Bytes{'y'}},
+                                            {"Quarrel/GameIcon.png", Bytes{'p'}}}));
+    std::string error;
+    auto src = OpenSource(dir.path / "files.zip", error);
+    CHECK(src != nullptr);
+    if (!src) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
+    CHECK_EQ(src->info().kind, std::string("zip"));
+    CHECK_EQ(src->readText("media/scripts/X.lua").value_or(""), std::string("y"));
+    CHECK(src->exists("GameIcon.png"));
 }
 
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }
