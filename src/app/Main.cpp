@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "audio/AudioManager.h"
 #include "engine/App.h"
 #include "engine/Debug.h"
 #include "platform/Platform.h"
@@ -30,6 +31,7 @@ int main(int argc, char** argv) {
 
     if (!platform::Init({})) return 1;
 
+    XBJam::InstallAudioManager(); // DECOMP-23: XACT replacement on SDL3 audio
     auto app = AppClass::Create();
     // Frame limiter: the console's loop is paced by vsync at 60 Hz. When
     // present does not block (headless, or no render backend yet) wait out the
