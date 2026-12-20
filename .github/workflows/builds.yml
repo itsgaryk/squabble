@@ -51,6 +51,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install CMake 3.31 for the Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "cmake;3.31.6" > /dev/null
       - name: Build APK
         working-directory: android
         run: |
