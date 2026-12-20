@@ -3,7 +3,7 @@ name: Test builds
 on:
   workflow_dispatch:
   push:
-    branches: [main, builds-test-builds]
+    branches: [main]
 
 permissions:
   contents: write
