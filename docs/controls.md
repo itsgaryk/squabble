@@ -1,0 +1,74 @@
+# Controls
+
+Squabble reads input the way the Xbox 360 game did: through the XBJam input
+manager (`src/input/InputManager.*`, reconstructed from 0x82216258), which sees
+up to four controllers. On top of the console's pads, Squabble adds keyboard
+and mouse on desktop and touch on phones, tablets and the web.
+
+## Controllers
+
+Any controller SDL3 knows as a gamepad works (Xbox, PlayStation, Switch Pro,
+most generic pads). Up to four are used, one per local player.
+
+* A controller takes the slot SDL suggests for it (on Windows, its XInput
+  number) if that slot is free, otherwise the lowest free slot. It keeps the
+  slot until it is unplugged. The slot is shown on the controller's player LEDs
+  where it has them.
+* Buttons are matched by position, so the bottom face button is always A, the
+  right one B, the left one X and the top one Y, whatever is printed on them.
+* Dead zone: 8689/32767 (about 27%) on both sticks and both triggers, as in the
+  original. Stick and trigger "button" flags need 90% travel.
+* The game makes the controller that pressed Start the active pad: it receives
+  rumble, owns the keyboard, and in a game the other pads are locked out.
+* Rumble follows the original tactile feedback patterns (`CTactileFeedback`)
+  and can be turned off with the vibration option of the player profile.
+
+## Keyboard and mouse (desktop)
+
+Keyboard and mouse act as one more controller, virtual pad 0. If a real
+controller also sits in slot 0, both work at the same time.
+
+| Pad input | Keys |
+| --- | --- |
+| D-pad | Arrow keys |
+| A (confirm) | Enter, keypad Enter, Space |
+| B (back) | Escape, right mouse button |
+| X | Tab |
+| Y | Left or right Ctrl |
+| Start | F1, Pause |
+| Back | F2 |
+| Left / right shoulder | `-` / `=` (keypad `-` / `+`) |
+| Left / right trigger | `[` / `]` |
+| Left / right stick click | F3 / F4 |
+
+Letter keys are never bound to pad buttons, because they are used to type
+words. As on the console with a chatpad or USB keyboard, the keyboard also
+sends key strokes to the game: the letters A to Z (layout aware), Enter,
+Backspace, Delete, Page Down, End and the arrow keys. Key strokes count only
+while there is an active pad.
+
+The left mouse button and mouse movement are sent to the UI as pointer events
+(see below).
+
+## Touch (phones, tablets, web) and mouse pointer
+
+Touch and the left mouse button feed `XBJam::CPointerInput`
+(`src/input/PointerInput.h`), a queue of pointer events for the UI:
+
+| Event | When |
+| --- | --- |
+| Down, Move, Up | raw finger or mouse button changes |
+| Tap | released within 0.35 s, moved less than 2% of the window |
+| DragBegin, Drag, DragEnd | moved 2% of the window or more while held |
+| Cancel | touch cancelled or the window lost focus |
+
+Positions are normalised to the window (0 to 1 from the top left), and each
+finger keeps its own id. Touch screens have no virtual pad yet: how taps and
+drags drive the menus and the board is up to the UI work.
+
+## Changing the bindings
+
+The defaults are the table `DefaultKeyBindings()` in
+`src/input/SdlInputDevices.cpp`. `XBJam::InstallInputManager(SInputOptions)`
+chooses the keyboard's virtual pad (`keyboardPad`, `-1` to turn the keyboard
+off) and whether pointer events are produced.

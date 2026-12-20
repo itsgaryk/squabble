@@ -13,6 +13,7 @@ where they are known from the binary, and swaps only the console services undern
 | `src/render/` | Direct3D 9 / Xenos, D3DX effects | Renderer interface; first backend OpenGL ES 3.0 / WebGL 2 (runs on all six targets). Shaders are written fresh in GLSL ES; the original HLSL is never copied. |
 | `src/audio/` | XAudio2, XACT runtime | Mixer on an SDL3 audio stream; plays the cue tables the importer produces from XACT banks. |
 | `src/engine/` | XBJam core | Managers (render tree, textures, buffers, entities, particles, scenes, network), main loop, memory, resources. |
+| `src/input/` | XInput, XAM keystrokes | XBJam input manager (4 pads, edge detection, dead zones, keystrokes) over an SDL3 device layer: gamepads, keyboard and mouse as virtual pad 0, touch/mouse pointer events. Bindings: [controls.md](controls.md). |
 | `src/script/` | Lua 5.1.4 + bindings | Vendored Lua 5.1.x; reimplemented engine tables called by the game scripts (`Script`, `Game`, `Quarrel`, `EntityManager`, `GameText`, `AIData`, …). |
 | `src/game/` | Quarrel game code | Rules, territories, word validation and scoring, turns, AI players, ceremonies, challenge levels, tutorial. |
 | `src/ui/` | XUI (`GameProject.xzp`) | Front-end screens rebuilt from the imported XUI scene data. |
