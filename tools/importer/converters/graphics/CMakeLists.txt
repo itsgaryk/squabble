@@ -3,7 +3,8 @@ target_sources(squabble_import_lib PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/TexturePack.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/XbgModel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/GltfWriter.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsConverter.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsConverter.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsRegistry.cpp)
 target_include_directories(squabble_import_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_executable(squabble-graphics GraphicsTool.cpp)
