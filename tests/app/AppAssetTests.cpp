@@ -5,10 +5,13 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 #include "app/GameGlobals.h"
 #include "audio/SoundBank.h"
 #include "engine/Globals.h"
+#include "game/ChallengeData.h"
+#include "game/EngineData.h"
 #include "game/Game.h"
 #include "script/EngineLuaManager.h"
 
@@ -29,9 +32,63 @@ TEST(HeadlessStartupWithAssets) {
     CHECK_EQ(app::CGameGlobals::RetGameCameraData().RetTable(script::CGameCameraData::kStrategicPos).size(),
              size_t{12});
     CHECK(app::CGameGlobals::RetWordList().RetNumWords() > 1000);
+    // ChallengeLevels.lua: 12 challenges (ids 0..11), then showdowns and
+    // dominations; every level names a map and orders its medal thresholds.
+    {
+        const game::CChallengeData& challenges = app::CGameGlobals::RetChallengeData().RetData();
+        int perType[3] = {};
+        for (int i = 0; i < challenges.RetNumLevels(); ++i) {
+            const game::SChallengeLevel& lv = challenges.RetLevel(i);
+            CHECK(lv.iType >= 0 && lv.iType <= 2);
+            if (lv.iType < 0 || lv.iType > 2) continue;
+            ++perType[lv.iType];
+            CHECK(!lv.sLevelName.empty());
+            const bool lowerIsBetter = lv.iType == static_cast<int>(game::EChallengeType::Showdown);
+            // Showdown: bronze is 0 (finishing is enough), then fewer attacks.
+            CHECK(lowerIsBetter ? lv.aiThresholds[1] >= lv.aiThresholds[2]
+                                : lv.aiThresholds[0] <= lv.aiThresholds[2]);
+            for (const game::SChallengeTerritory& t : lv.aTerritories) {
+                int owner = -1, troops = -1;
+                CHECK(challenges.RetTerritoryDetails(static_cast<game::EChallengeType>(lv.iType), lv.iId,
+                                                     lv.sLevelName, t.sName, owner, troops));
+                CHECK(owner >= 0 && owner < 4 && troops > 0);
+            }
+        }
+        CHECK_EQ(perType[0], 12);
+        CHECK(perType[1] > 0 && perType[2] > 0);
+        std::printf("ChallengeLevels.lua: %d challenge, %d showdown, %d domination levels\n", perType[0],
+                    perType[1], perType[2]);
+    }
+
     CHECK(app::CGameGlobals::RetGameText().size() > 0);
     CHECK(app::CGameGlobals::RetUISoundBank() != nullptr);
     CHECK(app::CGameGlobals::RetMusicManager() != nullptr);
+    // Every territory a challenge or showdown overrides exists on its map.
+    {
+        const game::CChallengeData& challenges = app::CGameGlobals::RetChallengeData().RetData();
+        CHECK(challenges.RetChallengeMinWordScore() > 10);
+        for (int i = 0; i < challenges.RetNumLevels(); ++i) {
+            const game::SChallengeLevel& lv = challenges.RetLevel(i);
+            if (lv.iType == static_cast<int>(game::EChallengeType::Domination)) continue;
+            std::string map = lv.sLevelName.substr(0, lv.sLevelName.find('.'));
+            CHECK(app::CGameGlobals::LoadLevel(map));
+            const engine::data::Level* level = app::CGameGlobals::RetLevel();
+            CHECK(level != nullptr);
+            if (!level) continue;
+            game::SLevelData data = game::LevelDataFromLevel(*level);
+            int matched = 0;
+            for (const game::STerritoryInfo& t : data.aTerritories) {
+                int owner = -1, troops = -1;
+                if (challenges.RetTerritoryDetails(static_cast<game::EChallengeType>(lv.iType), lv.iId,
+                                                   lv.sLevelName, t.sName, owner, troops))
+                    ++matched;
+            }
+            CHECK_EQ(matched, static_cast<int>(lv.aTerritories.size()));
+            game::ApplyChallengeTerritories(data, challenges, static_cast<game::EChallengeType>(lv.iType), lv.iId,
+                                            lv.sLevelName);
+            CHECK(data.iNumPlayers >= 2);
+        }
+    }
     // A level builds the game map (no renderer when headless).
     CHECK(app::CGameGlobals::LoadLevel("Q1_Forest_2Player"));
     CHECK(app::CGameGlobals::RetGame() != nullptr);
