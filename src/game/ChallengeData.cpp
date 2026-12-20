@@ -242,4 +242,20 @@ void ApplyChallengeTerritories(SLevelData& level, const CChallengeData& data, EC
     for (bool b : abSeen) level.iNumPlayers += b ? 1 : 0;
 }
 
+int RetChallengeCategory(int iLevelId) {
+    if (iLevelId < 0 || iLevelId > 11) return 0;
+    return iLevelId / 3;
+}
+
+const char* RetChallengeNameKey(int iLevelId) {
+    // String table at 0x82004894..0x8200499c.
+    static constexpr const char* kNames[12] = {
+        "Challenges_Rampages_01",  "Challenges_Rampages_02",  "Challenges_Rampages_03",
+        "Challenges_Fightback_01", "Challenges_Fightback_02", "Challenges_Fightback_03",
+        "Challenge_Colossus_01",   "Challenge_Colossus_02",   "Challenge_Colossus_03",
+        "Challenge_Prisoners_01",  "Challenge_Prisoners_02",  "Challenge_Prisoners_03"};
+    if (iLevelId < 0 || iLevelId > 10) return kNames[11];
+    return kNames[iLevelId];
+}
+
 }  // namespace game

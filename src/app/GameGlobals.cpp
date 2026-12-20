@@ -127,6 +127,9 @@ struct SState {
         services.territoryAdded = [this](int territory) {
             if (levelView) levelView->SetTerritoryVisible(territory, true);
         };
+        services.setDynamicTextKey = [this](int token, std::string_view key) {
+            gameTextHost->SetDynamicText(token, gameTextHost->RetText(key));
+        };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
 

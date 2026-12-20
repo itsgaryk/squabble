@@ -39,6 +39,15 @@ enum class EChallengeType { Challenge = 0, Showdown = 1, Domination = 2 };
 // Game.RetMedalType (0x82189d98) values, read by ceremonies.lua.
 enum class EMedal { Bronze = 0, Silver = 1, Gold = 2, None = 3 };
 
+// 0x82189f40 Game.RetChallengeType: the challenge group of a level id
+// (0x8284b6e4): 0 Rampages (ids 0..2), 1 Fightback (3..5), 2 Colossus
+// (6..8), 3 Prisoners (9..11); 0 for any other id.
+int RetChallengeCategory(int iLevelId);
+// 0x8218ba98 Game.RetChallengeName: the GameText key of a challenge level's
+// name ("Challenges_Rampages_01" ...). Ids outside 0..10 give
+// "Challenge_Prisoners_03", as in the original's final else.
+const char* RetChallengeNameKey(int iLevelId);
+
 // Challenge opponents are front-end player types (MenuSettings, 0x827e02d8);
 // 9 and above leave the slot as it was.
 constexpr int kChallengeEmptyPlayer = 9;

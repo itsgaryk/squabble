@@ -16,6 +16,7 @@
 
 #include "engine/data/StringTable.h"
 #include "game/AIData.h"
+#include "game/ChallengeData.h"
 #include "game/Game.h"
 #include "game/Quarrel.h"
 #include "game/Random.h"
@@ -67,8 +68,9 @@ private:
     SDebugFlags mFlags;
 };
 
-// ChallengeLevelData (0x827e3cf8). Keeps the streamed records in order; the
-// challenge lane (DECOMP-42) interprets them.
+// ChallengeLevelData (0x827e3cf8). Feeds the streamed records to the
+// CChallengeData singleton (CGlobals 0x821a2238, DECOMP-42) and keeps a copy
+// of them in order.
 class CChallengeLevelDataHost final : public IChallengeLevelDataHost {
 public:
     struct SRecord {
@@ -76,12 +78,19 @@ public:
         ScriptValue value;
     };
     void SetChallengeLevelData(double key, const ScriptValue& value) override;
-    void SetChallengeMinWordScore(int score) override { miMinWordScore = score; }  // 0x828480fc
+    void SetChallengeMinWordScore(int score) override {  // 0x828480fc
+        miMinWordScore = score;
+        mData.SetChallengeMinWordScore(score);
+    }
 
     const std::vector<SRecord>& RetRecords() const { return mRecords; }
     int RetMinWordScore() const { return miMinWordScore; }
+    // The decoded levels (ChallengeLevels.lua).
+    game::CChallengeData& RetData() { return mData; }
+    const game::CChallengeData& RetData() const { return mData; }
 
 private:
+    game::CChallengeData mData;
     std::vector<SRecord> mRecords;
     int miMinWordScore = 0;
 };
@@ -155,6 +164,8 @@ public:
         game::CRandom* random = nullptr;                 // CGlobals::RetRandom
         std::function<void(std::string_view)> playSound; // UI sound bank cue
         std::function<void(int)> territoryAdded;         // territory index revealed by AddTerritory
+        // CGameText::SetDynamicText(token, RetText(textKey)) (0x8219f5c8).
+        std::function<void(int, std::string_view)> setDynamicTextKey;
     };
     CGameHost(SServices services, LogSink sink);
 
@@ -165,13 +176,27 @@ public:
     void SetFinalPlacing(int placing) override;       // 0x82187ae8
     void PlayerUnlock(int player) override { miUnlockedPlayer = player; }  // 0x82187b30
     void DarkenTo(float amount) override { mfDarken = amount * 0.5f; }     // 0x821879e0
-    bool RetIsChallengeMode() override { return mbChallengeMode; }
+    // 0x82189a20: the front-end flag (0x8284b6d8), or the running game's.
+    bool RetIsChallengeMode() override;
     void SetChallengeMode(bool challenge) { mbChallengeMode = challenge; }
-    std::string RetState() override { return msState; }                     // 0x8218a360
+    // 0x8218a360: the running game's state, else the last SetState.
+    std::string RetState() override;
     void SetState(game::EGameState state) { msState = game::RetGameStateName(state); }
     void SetNextAnagram(std::string_view letters, std::string_view word1, std::string_view word2,
                         std::string_view word3) override;                   // 0x82187e70
-    void SetNextAIMove(int from, int to) override { miNextAIMove[0] = from; miNextAIMove[1] = to; }  // 0x82187f68
+    void SetNextAIMove(int from, int to) override;                          // 0x82187f68
+
+    // Challenge levels (DECOMP-42), read from the running game.
+    int RetMedalType() override;          // 0x82189ef8 -> 0x82189d98
+    int RetChallengeType() override;      // 0x82189f40
+    void RetChallengeName() override;     // 0x8218ba98
+    // Front-end challenge level id (0x8284b6e4) used when no game runs.
+    void SetChallengeLevelId(int id) { miChallengeLevelId = id; }
+
+    // Tutorial (Tutorial.lua) on the CGame state machine.
+    void SuspendAt(std::string_view state, bool beforeChange) override;  // 0x8218a0a0 -> 0x82187cb0
+    bool RetTutorialSuspended() override;                                // 0x8218a118
+    void TutorialProceed() override;                                     // 0x8218ab38 -> 0x82187d80
 
     // State read back by the game flow.
     int RetFinalPlacing() const { return miFinalPlacing; }
@@ -195,6 +220,7 @@ private:
     int miUnlockedPlayer = -1;    // 0x82848158
     float mfDarken = 0.0f;        // 0x8285030c
     bool mbChallengeMode = false;
+    int miChallengeLevelId = -1;  // 0x8284b6e4
     std::string msState = game::RetGameStateName(game::EGameState::NoState);
     std::string msNextAnagram;               // 0x82848138
     std::vector<std::string> masNextWords;   // 0x8284811c, 9 bytes each
@@ -257,8 +283,32 @@ public:
     bool StaleMateTimeDiffBreak() override { return mState.staleMateTimeDiffBreak; }
     int GetWordLength() override { return mState.wordLength; }
 
+    // Tutorial (DECOMP-42). The quarrel's own state machine (CQuarrel +0x64,
+    // state 0x18 = suspended) belongs to the quarrel screen; it reports each
+    // state it enters through EnterQuarrelState and holds while
+    // RetIsQuarrelSuspended is true.
+    void SuspendAt(std::string_view state) override;  // 0x821d6708 -> CQuarrel::SuspendAt (+0x5b8, +0x5b5)
+    bool RetTutorialSuspended() override;             // 0x821d6748: state 0x18 and not proceeding (+0x5b6)
+    void TutorialProceed() override;                  // 0x821d6798
+    void TutorialBackupRequired(bool a, bool b, bool c, bool d) override;  // 0x821d5ce8 (0x8284cdcc..cf)
+    bool RetIsNotTutorial() override { return !mbTutorial; }               // 0x821d5ca0: match type != 8
+    void SetTutorial(bool tutorial) { mbTutorial = tutorial; }
+    // Returns true when the quarrel must stop in its suspended state.
+    bool EnterQuarrelState(std::string_view state);
+    bool RetIsQuarrelSuspended() const { return mbQuarrelSuspended && !mbQuarrelProceed; }
+    // Called by the quarrel screen when it leaves the suspended state.
+    void ResumeQuarrel() { mbQuarrelSuspended = false; mbQuarrelProceed = false; }
+    const std::string& RetQuarrelSuspendState() const { return msQuarrelSuspendState; }
+    const bool* RetBackupRequired() const { return mabBackupRequired; }
+
 private:
     SQuarrelCeremonyState mState;
+    bool mbTutorial = false;
+    bool mbQuarrelSuspendRequested = false;  // +0x5b5
+    bool mbQuarrelSuspended = false;         // state 0x18
+    bool mbQuarrelProceed = false;           // +0x5b6
+    std::string msQuarrelSuspendState;       // +0x5b8
+    bool mabBackupRequired[4] = {};          // 0x8284cdcc..0x8284cdcf
 };
 
 }  // namespace script

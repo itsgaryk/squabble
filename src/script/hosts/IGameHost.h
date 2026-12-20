@@ -157,11 +157,11 @@ public:
     virtual void RetRoundText() = 0;
 
     // 0x82189ef8 Game.RetMedalType
-    // Medal won in the challenge level (0x82189d98): 0 none .. 3 gold.
+    // Medal won in the challenge level (0x82189d98): 0 bronze, 1 silver, 2 gold (3 none).
     virtual int RetMedalType() = 0;
 
     // 0x82189f40 Game.RetChallengeType
-    // Type of the current challenge level (0x8284b6e4).
+    // Group of the current challenge level id (0x8284b6e4): 0 Rampages .. 3 Prisoners.
     virtual int RetChallengeType() = 0;
 
     // 0x8218ba98 Game.RetChallengeName

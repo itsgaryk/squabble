@@ -117,6 +117,102 @@ TEST(QuarrelHostFlags) {
     CHECK_EQ(host.RetState().rackState, 3);
 }
 
+TEST(ChallengeLevelDataHostDecodesLevels) {
+    script::CChallengeLevelDataHost host;
+    auto num = [](double v) { return script::ScriptValue{false, v, {}}; };
+    auto str = [](const char* t) { return script::ScriptValue{true, 0.0, t}; };
+    // Invented level: showdown 2, thresholds 1/2/3, no opponent overrides.
+    int k = 1;
+    for (double v : {1.0, 2.0, 5.0, 4.0, 3.0}) host.SetChallengeLevelData(k++, num(v));
+    for (int p = 0; p < 3; ++p)
+        for (double v : {9.0, -1.0, -1.0, -1.0}) host.SetChallengeLevelData(k++, num(v));
+    host.SetChallengeLevelData(k++, str("ring.txt"));
+    host.SetChallengeLevelData(k++, str("A"));
+    host.SetChallengeLevelData(k++, num(1));
+    host.SetChallengeLevelData(k++, num(4));
+    host.SetChallengeLevelData(k, num(game::kEndOfLevelData));
+    host.SetChallengeMinWordScore(12);
+    const game::CChallengeData& data = host.RetData();
+    CHECK_EQ(data.RetNumLevels(), 1);
+    CHECK_EQ(data.RetChallengeMinWordScore(), 12);
+    CHECK_EQ(data.RetTreshhold(game::EChallengeType::Showdown, 2, 2), 3);
+    int owner = -1, troops = -1;
+    CHECK(data.RetTerritoryDetails(game::EChallengeType::Showdown, 2, "ring.txt", "A", owner, troops));
+    CHECK_EQ(owner, 1);
+    CHECK_EQ(troops, 4);
+    CHECK(host.RetRecords().size() > 18);
+}
+
+TEST(GameHostChallengeAndTutorial) {
+    game::SLevelData level;
+    level.iNumPlayers = 2;
+    level.aTerritories = {{"A", 0, 2, {{"B", true}}}, {"B", 1, 2, {{"A", true}}}};
+    game::CChallengeData data;
+    game::CGame g;
+    std::vector<std::pair<int, std::string>> dynamicText;
+    script::CGameHost::SServices services;
+    bool live = false;
+    services.game = [&] { return live ? &g : nullptr; };
+    services.setDynamicTextKey = [&](int token, std::string_view key) { dynamicText.emplace_back(token, key); };
+    script::CGameHost host(services, {});
+    // No game: the front-end level id decides.
+    host.SetChallengeLevelId(4);
+    CHECK_EQ(host.RetChallengeType(), 1);
+    host.RetChallengeName();
+    CHECK(dynamicText.size() == 1 && dynamicText[0].first == 1 &&
+          dynamicText[0].second == "Challenges_Fightback_02");
+    CHECK(!host.RetIsChallengeMode());
+    CHECK(!host.RetTutorialSuspended());
+    CHECK_EQ(host.RetMedalType(), 3);
+
+    g.SetChallenge(game::EChallengeType::Challenge, 10, &data);
+    g.Create(level);
+    g.SetPlayerOrder({0, 1});
+    live = true;
+    CHECK(host.RetIsChallengeMode());
+    CHECK_EQ(host.RetChallengeType(), 3);
+    host.RetChallengeName();
+    CHECK(dynamicText.back().second == "Challenge_Prisoners_02");
+    // Tutorial.lua: SuspendAt -> wait for RetTutorialSuspended -> TutorialProceed.
+    host.SuspendAt("WhoGoesFirst", true);
+    host.SetNextAnagram("stragint", "rag", "gas", "ring");
+    host.SetNextAIMove(1, 0);
+    CHECK_EQ(g.RetTutorialRack(), std::string("stragint"));
+    CHECK(g.RetTutorialWord(2) == "ring");
+    CHECK_EQ(g.RetNextAIMoveFrom(), 1);
+    g.StartGame();
+    CHECK_EQ(host.RetState(), std::string("StartGame"));
+    struct SIdle : game::IGameController {
+        game::SPlayerMove ChooseMove(game::CGame&, int) override { return {}; }
+        game::SQuarrelResult PlayQuarrel(game::CGame&, int, int) override { return {}; }
+    } controller;
+    for (int i = 0; i < 4 && !host.RetTutorialSuspended(); ++i) g.Update(controller);
+    CHECK(host.RetTutorialSuspended());
+    CHECK_EQ(host.RetState(), std::string("TutorialSuspend"));
+    host.TutorialProceed();
+    g.Update(controller);
+    CHECK_EQ(host.RetState(), std::string("WhoGoesFirst"));
+}
+
+TEST(QuarrelHostTutorialSuspend) {
+    script::CQuarrelHost host(script::LogSink{});
+    CHECK(host.RetIsNotTutorial());
+    host.SetTutorial(true);
+    CHECK(!host.RetIsNotTutorial());
+    host.SuspendAt("Selecting");
+    CHECK(!host.EnterQuarrelState("Intro"));
+    CHECK(!host.RetTutorialSuspended());
+    CHECK(host.EnterQuarrelState("Selecting"));
+    CHECK(host.RetTutorialSuspended());
+    CHECK(host.RetIsQuarrelSuspended());
+    host.TutorialProceed();
+    CHECK(!host.RetTutorialSuspended());
+    host.ResumeQuarrel();
+    CHECK(!host.EnterQuarrelState("Selecting"));  // one request, one stop
+    host.TutorialBackupRequired(true, false, true, false);
+    CHECK(host.RetBackupRequired()[2]);
+}
+
 TEST(LevelObjectMatrixSwapsYZ) {
     engine::data::LevelObject o;
     o.position = {10, 20, 30};
