@@ -1,0 +1,3 @@
+add_executable(squabble_engine_data_tests DataTests.cpp)
+target_link_libraries(squabble_engine_data_tests PRIVATE squabble_engine squabble_test_support)
+add_test(NAME engine_data COMMAND squabble_engine_data_tests)
