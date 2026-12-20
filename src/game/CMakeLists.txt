@@ -1,9 +1,11 @@
 add_library(squabble_game STATIC
     AIData.cpp
+    ArtificialController.cpp
     EngineData.cpp
     Game.cpp
     Map.cpp
     PlayerArtificial.cpp
+    PlayerData.cpp
     Quarrel.cpp
     Random.cpp
     WordList.cpp)
