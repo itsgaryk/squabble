@@ -361,6 +361,31 @@ TEST(MapBattleOutcomes) {
     CHECK_EQ(map.RetTerritory(2).RetNumTroops(), 8);
 }
 
+// Help_HowToPlay_Body_07: once a transfer is done, those squads cannot be
+// used again for the rest of that turn (flag +0x64, 0x821ef6b0 / 0x821bb068).
+TEST(TransferUsesUpBothSquads) {
+    SLevelData level;
+    ParseLevelData(kLevel, level);
+    CMap map;
+    map.Create(level);
+    map.ResetTroopsToStart();
+    map.RetTerritory(0).SetOwnership(0);
+    map.RetTerritory(2).SetOwnership(0);
+    map.RetTerritory(0).SetNumTroops(5);
+    map.RetTerritory(2).SetNumTroops(2);
+    CHECK(map.IsSelectable(0, 0));
+    CHECK(map.IsSelectable(2, 0));
+    CHECK(map.TransferTroop(0, 2));
+    CHECK(map.RetTerritory(0).RetIsUsed());
+    CHECK(map.RetTerritory(2).RetIsUsed());
+    CHECK(!map.IsSelectable(0, 0));
+    CHECK(!map.IsSelectable(2, 0));
+    // A new turn frees them.
+    map.InitNewRound(0);
+    CHECK(map.IsSelectable(0, 0));
+    CHECK(map.IsSelectable(2, 0));
+}
+
 TEST(GameTurnFlow) {
     SLevelData level;
     ParseLevelData(kLevel, level);

@@ -180,13 +180,16 @@ std::vector<int> CMap::RetOwnedTerritories(int iOwner) const {
 }
 
 // 0x821c0d10
-void CMap::InitNewRound(int iOwner) { m_playerData.InitNewRound(iOwner, RetOwnedTerritories(iOwner)); }
+void CMap::InitNewRound(int iOwner) {
+    for (CTerritory& t : m_aTerritories) t.m_bUsed = false;  // 0x821baf78
+    m_playerData.InitNewRound(iOwner, RetOwnedTerritories(iOwner));
+}
 
-// 0x821bb068 (selection state 2); the original also skips territories that
-// are still animating (+0x64).
+// 0x821bb068 (selection state 2): owned, 2+ troops and not already used by a
+// transfer this turn (+0x64).
 bool CMap::IsSelectable(int iTerritory, int iOwner) const {
     const CTerritory& t = m_aTerritories[iTerritory];
-    return t.m_iOwner == iOwner && t.m_iTroops >= 2;
+    return t.m_iOwner == iOwner && t.m_iTroops >= 2 && !t.m_bUsed;
 }
 
 // 0x821bbf78
@@ -441,7 +444,9 @@ std::vector<int> CMap::RetTransferSources(int iOwner) {
     std::vector<int> aiLevel;
     for (int i = 0; i < n; ++i) {
         const CTerritory& t = m_aTerritories[i];
-        if (t.m_iOwner != iOwner || t.m_iTransferLevel != 0 || t.m_iTroops <= 1) continue;
+        if (t.m_iOwner != iOwner || t.m_iTransferLevel != 0 || t.m_iTroops <= 1 ||
+            t.m_bUsed)
+            continue;
         // 0x821bfbb0: it needs a friendly neighbour to send to.
         bool bFriend = false;
         for (int j = 0; j < n && !bFriend; ++j) bFriend = joinedOwn(i, j);
@@ -458,7 +463,7 @@ std::vector<int> CMap::RetTransferSources(int iOwner) {
                 if (!joinedOwn(i, j) || t.m_iTransferLevel != -1) continue;
                 t.m_iTransferLevel = iLevel + 1;
                 bDone = false;
-                if (t.m_iTroops > 1) aiLevel.push_back(j);
+                if (t.m_iTroops > 1 && !t.m_bUsed) aiLevel.push_back(j);
             }
         }
         append(aiLevel);
@@ -578,6 +583,8 @@ bool CMap::TransferTroop(int iFrom, int iTo) {
     CTerritory& from = m_aTerritories[iFrom];
     CTerritory& to = m_aTerritories[iTo];
     if (iFrom == iTo || from.m_iTroops < 2 || to.m_iTroops > kMaxTroops - 1) return false;
+    from.m_bUsed = true;  // 0x821ef6b0 on both squads
+    to.m_bUsed = true;
     from.m_iTroops -= 1;
     to.m_iTroops += 1;
     return true;
