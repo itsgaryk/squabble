@@ -31,10 +31,20 @@ public:
 protected:
     void AddBillboardQuad(const CCamera& camera, Vec3 centre, Vec2 size, float rotation, Colour colour,
                           const CTexture* texture, int frame);
+    // Draw runs: consecutive quads that share a texture. AddBillboardQuad
+    // starts a new run whenever the texture changes, so one object can mix
+    // images from several textures and keep its draw order.
+    struct SRun {
+        const CTexture* texture = nullptr;
+        int frame = 0;                // an image of the run (selects the atlas page)
+        int page = 0;
+        size_t first = 0, count = 0;  // vertices
+    };
     CTexture* mpcTexture = nullptr;
     int miFrame = 0;
     EBlendMode meBlend = EBlendMode::Alpha;
     std::vector<SBatchVertex> mVerts;
+    std::vector<SRun> mRuns;
 
 private:
     IRenderDevice* mpDevice = nullptr;
@@ -54,6 +64,13 @@ private:
     float mfRotation = 0.0f;
 };
 
+// The game's billboard group (IRenderObject3D wrapper 0x82203c98..0x82203d10,
+// object 0x8220ce70): the little people are drawn with one group each. The
+// original takes 0x18-byte records {x, y, width, height, rotation, image}
+// (0x82203d08) with x/y in the camera plane, scaled by the group's scale
+// and drawn in record order. Images below the first texture's image count
+// come from that texture, the rest from the second one (0x82203c98), with an
+// optional remap table for the first (0x82203d10).
 class CBillboard3DGroup : public CDynamicObject3D {
 public:
     struct SBillboard {
@@ -63,8 +80,15 @@ public:
         Colour colour{1, 1, 1, 1};
         int frame = 0;
         bool visible = true;
+        // Texture of this billboard; null uses the group's texture.
+        const CTexture* texture = nullptr;
     };
     std::vector<SBillboard> mBillboards;
+    // When set, positions are offsets in the camera plane (x right, y up,
+    // z towards the camera) from the group origin, scaled by mfPlaneScale,
+    // and sizes are scaled too: the little people's cardboard cut-outs.
+    bool mbCameraPlane = false;
+    float mfPlaneScale = 1.0f;
     void BuildVertices(const CCamera& camera, const CTexture* texture) override;
 };
 

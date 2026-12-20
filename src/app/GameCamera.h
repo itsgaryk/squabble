@@ -1,0 +1,92 @@
+// The in-game camera (CMap +0x24; class at 0x82195dc8..0x8219a000, ctor
+// 0x821967a8). CMap::SetCameraState (0x821bd7e8, Lua Game.SetCameraState)
+// fills the target territories and calls the camera's SetState (0x82199410),
+// which enters the state (0x82197c38); the per-frame move is 0x82197800.
+//
+// Recovered layout (offsets in the camera object):
+//   +0x04 state, +0x08 previous state; +0x24/+0x30 eye/look-at target,
+//   +0x3c/+0x48 eye/look-at at the start of the move; +0x78 eye, +0x84 look-at;
+//   +0x13c level look-at (GameCameraData table 0), +0x148 establishing
+//   position (table 1), +0x154 strategic position (table 2); +0x194 moving
+//   (Game.GetCameraFinished returns !+0x194); +0x19c/+0x1a8 eye/look-at move
+//   length and +0x1a0/+0x1a4 elapsed, both in 1/100 s (0x82197800 adds
+//   dt * 100); +0x1e4 level index; +0x249 "exact strategic" flag (set by the
+//   constructor, so state 2 stays 2 and state 3 is never forced).
+// A move eases out: progress = sin(elapsed / length * 90 degrees) (0x82196d88).
+//
+// States and the game states that set them (CGame::EnterState 0x8218e4a8,
+// CQuarrel 0x821dda78, front end 0x82141d78..0x82152988):
+//   0  snap to the establishing shot          1  StartGame: orbit (see below)
+//   2  strategic view (StartTurn, Reinforcements, SuddenDeathCeremony,
+//      PlayerWipedOut, GameOver, SelectingTerritory, Ceremony_LevelAssemble)
+//   3  strategic * 1.25                       4  EndTurn: pull back to 1.5x
+//   5  LevelAssemble: (strategic x, 140, -200)
+//   6  SelectingTargetTerritory: over the selected territory
+//   7  SelectingTerritory (after a move)      8  Transfer: between two territories
+//   10..18 quarrel shots (CQuarrel), 19..21 front-end shots, 22 a level
+//   <Camera> track (0x82199448), 23 game review, 24 storm/victory shot
+//   (Ceremony "SetCameraState(24)": victory look-at and position tables).
+// State 1 (0x82197c38 case 1) spirals from the establishing position to the
+// strategic one: one full turn (6.28 rad) over 336 frames (198 with the
+// flag 0x821a2158), height and distance moving linearly.
+#pragma once
+
+#include <optional>
+
+#include "engine/data/LevelData.h"
+#include "render/Camera.h"
+#include "script/hosts/CameraData.h"
+
+namespace app {
+
+class CGameCamera {
+public:
+    enum EState {
+        kEstablishing = 0, kOrbit = 1, kStrategic = 2, kStrategicFar = 3, kEndTurn = 4, kAssemble = 5,
+        kTerritory = 6, kStrategicReturn = 7, kTransfer = 8, kTrack = 22, kReview = 23, kVictory = 24,
+    };
+
+    explicit CGameCamera(XBJam::CCamera& camera) : mCamera(camera) {}
+
+    // 0x82196168: the level's tables; starts at the establishing position
+    // looking at the level's look-at point, in state 2 without moving.
+    void Setup(const script::CGameCameraData& data, int levelIndex);
+    // The level's <Camera> fly-through (state 22), if any.
+    void SetTrack(const engine::data::LevelCamera* track) { mpTrack = track; }
+
+    // 0x82199410 + 0x82197c38. `focus` and `focus2` are world points used by
+    // the territory states (6: the territory, 8: source and target).
+    void SetState(int state, XBJam::Vec3 focus = {}, XBJam::Vec3 focus2 = {});
+    int RetState() const { return miState; }
+    // Game.GetCameraFinished (0x8218a4b0): !+0x194.
+    bool RetFinished() const { return !mbMoving; }
+
+    // 0x82197800 (and the orbit/track updates of 0x82199448).
+    void Update(float dt);
+
+    XBJam::Vec3 RetEye() const { return mvEye; }
+    XBJam::Vec3 RetLookAt() const { return mvLook; }
+
+private:
+    void MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length = -1.0f);
+    float RetMoveLength(int state);  // 0x82195fe8
+    void Apply();
+
+    XBJam::CCamera& mCamera;
+    const engine::data::LevelCamera* mpTrack = nullptr;
+    int miState = kStrategic, miPrevious = kStrategic;
+    int miLevel = 0;
+    XBJam::Vec3 mvLevelLook, mvEstablishing, mvStrategic, mvVictoryLook, mvVictoryPos;
+    XBJam::Vec3 mvEye, mvLook;
+    // Move (0x82196c58).
+    bool mbMoving = false;
+    XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;
+    float mfLength = 0, mfElapsed = 0;
+    // Orbit (state 1).
+    float mfAngle = 0, mfAngleStep = 0, mfHeight = 0, mfHeightStep = 0, mfRadius = 0, mfRadiusStep = 0;
+    float mfOrbitFrames = 0;
+    // Track (state 22).
+    float mfTrackTime = 0;
+};
+
+}  // namespace app

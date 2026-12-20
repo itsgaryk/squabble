@@ -60,6 +60,23 @@ void CGameTextHost::SetDynamicText(int token, std::string text) {
 CGameHost::CGameHost(SServices services, LogSink sink)
     : LoggingGameHost(std::move(sink)), mServices(std::move(services)) {}
 
+// 0x821872a0 -> CMap 0x821bd7e8
+void CGameHost::SetCameraState(int state) {
+    if (mServices.setCameraState) mServices.setCameraState(state);
+    else LoggingGameHost::SetCameraState(state);
+}
+
+// 0x821872e8 -> CMap 0x821ba328
+void CGameHost::WaveLittlePeople() {
+    if (mServices.waveLittlePeople) mServices.waveLittlePeople();
+    else LoggingGameHost::WaveLittlePeople();
+}
+
+// 0x8218a4b0
+bool CGameHost::GetCameraFinished() {
+    return mServices.cameraFinished ? mServices.cameraFinished() : LoggingGameHost::GetCameraFinished();
+}
+
 int CGameHost::RetCurrentPlayerID() {
     game::CGame* g = Game();
     return g ? g->RetCurrentPlayer() : 0;

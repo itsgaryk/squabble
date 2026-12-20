@@ -1,0 +1,206 @@
+#include "app/GameCamera.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace app {
+
+namespace {
+
+XBJam::Vec3 ToVec(const script::SCameraVec3* v, XBJam::Vec3 fallback) {
+    return v ? XBJam::Vec3{v->x, v->y, v->z} : fallback;
+}
+
+XBJam::Vec3 LerpV(XBJam::Vec3 a, XBJam::Vec3 b, float t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+}
+
+// Rotates (0, 0, 1) by the unit quaternion (x, y, z, w): the view direction
+// of a type-0 <Camera> key (position, rotation, target distance).
+XBJam::Vec3 QuatForward(const std::array<float, 4>& q) {
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    return {2.0f * (x * z + w * y), 2.0f * (y * z - w * x), 1.0f - 2.0f * (x * x + y * y)};
+}
+
+// The orbit (state 1) counts frames at this rate.
+constexpr float kOrbitFps = 30.0f;
+constexpr float kOrbitFrames = 336.0f;   // 198 with the flag 0x821a2158 (skipped intro)
+constexpr float kOrbitTurn = 6.28f;
+
+}  // namespace
+
+// 0x82196168
+void CGameCamera::Setup(const script::CGameCameraData& data, int levelIndex) {
+    using T = script::CGameCameraData;
+    miLevel = levelIndex;
+    mvLevelLook = ToVec(data.RetEntry(T::kLookAt, levelIndex), {0, 0, 0});
+    mvEstablishing = ToVec(data.RetEntry(T::kEstablishingPos, levelIndex), {0, 400, -400});
+    mvStrategic = ToVec(data.RetEntry(T::kStrategicPos, levelIndex), {0, 200, -180});
+    mvVictoryLook = ToVec(data.RetEntry(T::kVictoryLookAt, levelIndex), mvLevelLook);
+    mvVictoryPos = ToVec(data.RetEntry(T::kVictoryPosition, levelIndex), mvStrategic);
+    // The constructor (0x821967a8) leaves the camera in state 2 at the
+    // strategic position; squabble starts there so a level shows at once.
+    mvEye = mvStrategic;
+    mvLook = mvLevelLook;
+    miState = miPrevious = kStrategic;
+    mbMoving = false;
+    Apply();
+}
+
+// 0x82195fe8: move lengths in 1/100 s.
+float CGameCamera::RetMoveLength(int state) {
+    if (miPrevious == kEstablishing) return 100.0f;
+    switch (state) {
+        case 4: return 400.0f;
+        case 5: return 100.0f;
+        case 2: case 3: case 6: case 7: case 8: case 9: case 11: case 13: return 25.0f;
+        case 10: case 12: case 14: return 75.0f;
+        case 15: return 50.0f;
+        case 18: return 30.0f;
+        case 23: return 1000.0f;
+        case 24: return 100.0f;
+        default: return 0.0f;  // 19..21 and the rest: cut
+    }
+}
+
+// 0x82196c58
+void CGameCamera::MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length) {
+    if (length < 0.0f) length = RetMoveLength(miState);
+    mvFromEye = mvEye;
+    mvFromLook = mvLook;
+    mvToEye = eye;
+    mvToLook = look;
+    mfLength = length;
+    mfElapsed = 0.0f;
+    mbMoving = length > 0.0f;
+    if (!mbMoving) {
+        mvEye = eye;
+        mvLook = look;
+    }
+}
+
+// 0x82199410 + 0x82197c38
+void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
+    miPrevious = miState;
+    miState = state;
+    switch (state) {
+        case kEstablishing:
+            MoveTo(mvEstablishing, mvLevelLook, 0.0f);
+            break;
+        case kOrbit: {
+            // Spiral from the establishing position to the strategic one
+            // around the level's look-at point.
+            const float ex = mvEstablishing.x - mvLevelLook.x, ez = mvEstablishing.z - mvLevelLook.z;
+            const float sx = mvStrategic.x - mvLevelLook.x, sz = mvStrategic.z - mvLevelLook.z;
+            mfAngle = std::atan2(ex, ez);
+            mfRadius = std::sqrt(ex * ex + ez * ez);
+            mfHeight = mvEstablishing.y;
+            mfOrbitFrames = kOrbitFrames;
+            const float endAngle = std::atan2(sx, sz) + kOrbitTurn;
+            mfAngleStep = (endAngle - mfAngle) / kOrbitFrames;
+            mfRadiusStep = (std::sqrt(sx * sx + sz * sz) - mfRadius) / kOrbitFrames;
+            mfHeightStep = (mvStrategic.y - mfHeight) / kOrbitFrames;
+            mvEye = mvEstablishing;
+            mvLook = mvLevelLook;
+            mbMoving = true;
+            break;
+        }
+        case kStrategic:
+        case kStrategicReturn:
+            MoveTo(mvStrategic, mvLevelLook);
+            break;
+        case kStrategicFar:
+        case kEndTurn: {
+            const float k = state == kStrategicFar ? 1.25f : 1.5f;
+            const XBJam::Vec3 d{mvStrategic.x - mvLevelLook.x, mvStrategic.y - mvLevelLook.y,
+                                mvStrategic.z - mvLevelLook.z};
+            MoveTo({mvLevelLook.x + d.x * k, mvLevelLook.y + d.y * k, mvLevelLook.z + d.z * k}, mvLevelLook);
+            break;
+        }
+        case kAssemble:
+            MoveTo({mvStrategic.x, 140.0f, -200.0f}, mvLevelLook);
+            break;
+        case kTerritory: {
+            XBJam::Vec3 offset{0.0f, 200.0f, -50.0f};
+            if (miLevel == 8) offset = {0.0f, 200.0f, -100.0f};
+            if (miLevel == 2) offset = {0.0f, 260.0f, -110.0f};
+            MoveTo({focus.x + offset.x, focus.y + offset.y, focus.z + offset.z}, focus);
+            break;
+        }
+        case kTransfer: {
+            const XBJam::Vec3 mid = LerpV(focus, focus2, 0.5f);
+            MoveTo({mid.x, mid.y + 200.0f, mid.z - 50.0f}, mid);
+            break;
+        }
+        case kTrack:
+            mfTrackTime = 0.0f;
+            mbMoving = mpTrack && !mpTrack->frames.empty();
+            break;
+        case kReview:
+            MoveTo(mvStrategic, mvLevelLook);
+            break;
+        case kVictory:
+            MoveTo(mvVictoryPos, mvVictoryLook);
+            break;
+        default:
+            // Quarrel (10..18) and front-end (19..21) shots belong to other
+            // views; the level camera holds still.
+            mbMoving = false;
+            break;
+    }
+    Apply();
+}
+
+void CGameCamera::Update(float dt) {
+    if (miState == kOrbit && mbMoving) {
+        const float frames = std::min(dt * kOrbitFps, mfOrbitFrames);
+        mfOrbitFrames -= frames;
+        mfAngle += mfAngleStep * frames;
+        mfRadius += mfRadiusStep * frames;
+        mfHeight += mfHeightStep * frames;
+        mvEye = {mvLevelLook.x + std::sin(mfAngle) * mfRadius, mfHeight, mvLevelLook.z + std::cos(mfAngle) * mfRadius};
+        if (mfOrbitFrames <= 0.0f) {
+            mvEye = mvStrategic;
+            mbMoving = false;
+        }
+    } else if (miState == kTrack && mbMoving) {
+        const auto& frames = mpTrack->frames;
+        mfTrackTime += dt * mpTrack->fps;
+        const float last = static_cast<float>(frames.size() - 1);
+        const float t = std::min(mfTrackTime, last);
+        const size_t i = static_cast<size_t>(t);
+        const size_t j = std::min(i + 1, frames.size() - 1);
+        const float f = t - static_cast<float>(i);
+        auto key = [&](const engine::data::CameraFrame& k, XBJam::Vec3& eye, XBJam::Vec3& look) {
+            eye = {k.position.x, k.position.y, k.position.z};
+            if (k.hasW) {
+                const XBJam::Vec3 d = QuatForward(k.look);
+                const float dist = k.distance.value_or(100.0f);
+                look = {eye.x + d.x * dist, eye.y + d.y * dist, eye.z + d.z * dist};
+            } else {
+                look = {k.look[0], k.look[1], k.look[2]};
+            }
+        };
+        XBJam::Vec3 e0, l0, e1, l1;
+        key(frames[i], e0, l0);
+        key(frames[j], e1, l1);
+        mvEye = LerpV(e0, e1, f);
+        mvLook = LerpV(l0, l1, f);
+        if (mfTrackTime >= last) mbMoving = false;
+    } else if (mbMoving) {
+        // 0x82197800
+        mfElapsed += dt * 100.0f;
+        const float p = mfElapsed >= mfLength ? 1.0f : std::sin(mfElapsed / mfLength * 1.5707964f);
+        mvEye = LerpV(mvFromEye, mvToEye, p);
+        mvLook = LerpV(mvFromLook, mvToLook, p);
+        if (mfElapsed >= mfLength) mbMoving = false;
+    }
+    Apply();
+}
+
+void CGameCamera::Apply() {
+    mCamera.SetPosition(mvEye);
+    mCamera.SetLookAt(mvLook);
+}
+
+}  // namespace app

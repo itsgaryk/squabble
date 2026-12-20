@@ -166,6 +166,10 @@ public:
         std::function<void(int)> territoryAdded;         // territory index revealed by AddTerritory
         // CGameText::SetDynamicText(token, RetText(textKey)) (0x8219f5c8).
         std::function<void(int, std::string_view)> setDynamicTextKey;
+        // Level view (DECOMP-60): the map camera and the little people.
+        std::function<void(int)> setCameraState;  // CMap 0x821bd7e8
+        std::function<bool()> cameraFinished;     // !camera+0x194
+        std::function<void()> waveLittlePeople;   // CMap 0x821ba328
     };
     CGameHost(SServices services, LogSink sink);
 
@@ -175,6 +179,9 @@ public:
     bool ReinforceTerritory() override;               // 0x82187258 -> CMap 0x821bbc50
     void SetFinalPlacing(int placing) override;       // 0x82187ae8
     void PlayerUnlock(int player) override { miUnlockedPlayer = player; }  // 0x82187b30
+    void SetCameraState(int state) override;          // 0x821872a0 -> CMap 0x821bd7e8
+    void WaveLittlePeople() override;                 // 0x821872e8 -> CMap 0x821ba328
+    bool GetCameraFinished() override;                // 0x8218a4b0
     void DarkenTo(float amount) override { mfDarken = amount * 0.5f; }     // 0x821879e0
     // 0x8218a750: stage 2 shows the medal and plays its Level_Complete_* cue.
     void EndLevelCermony(int stage) override;

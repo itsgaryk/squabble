@@ -6,7 +6,9 @@
 
 #include "app/FrontEndHost.h"
 #include "app/GameAudio.h"
+#include "app/GameCamera.h"
 #include "app/LevelView.h"
+#include "app/LittlePeople.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
 #include "audio/GameSounds.h"
@@ -125,6 +127,11 @@ struct SState {
     std::optional<engine::data::Level> level;
     std::unique_ptr<game::CGame> game;  // gGame (0x8283fe40)
     std::unique_ptr<CLevelView> levelView;
+    // Level view (DECOMP-60): the map camera (CMap +0x24) and the little
+    // people manager (CMap +0x3c).
+    std::unique_ptr<CGameCamera> levelCamera;
+    std::unique_ptr<CLittlePeopleView> littlePeople;
+    game::EGameState lastGameState = game::EGameState::NoState;
 
     SState() {
         aiDataHost = std::make_unique<script::CAIDataHost>(aiData);
@@ -141,6 +148,13 @@ struct SState {
         };
         services.setDynamicTextKey = [this](int token, std::string_view key) {
             gameTextHost->SetDynamicText(token, gameTextHost->RetText(key));
+        };
+        services.setCameraState = [this](int state) {
+            if (levelCamera) levelCamera->SetState(state);
+        };
+        services.cameraFinished = [this] { return !levelCamera || levelCamera->RetFinished(); };
+        services.waveLittlePeople = [this] {
+            if (littlePeople) littlePeople->PlayAllAction(little_action::kGameStartWave);
         };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
@@ -221,6 +235,8 @@ void DestroyGameObjects() {
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
     CFrontEndHost::Destroy();
     s.scriptAudio.SetBank(nullptr);
+    s.littlePeople.reset();
+    s.levelCamera.reset();
     s.levelView.reset();
     if (s.game) CGameAudio::OnGameEnded();
     s.game.reset();
@@ -252,10 +268,45 @@ void UpdateBeforeEntities(float dt) {
     if (CMusicManager* music = S().musicManager.get()) music->Update(dt);
 }
 
+// The camera state each game state enters (CGame::EnterState 0x8218e4a8,
+// jump table 0x8218e558). SelectingTargetTerritory (6) and Transfer (8) need
+// territories: the HUD sets them through CGameGlobals::RetGameCamera().
+int RetCameraStateFor(game::EGameState state) {
+    using E = game::EGameState;
+    switch (state) {
+        case E::StartGame: return CGameCamera::kOrbit;
+        case E::LevelAssemble: return CGameCamera::kAssemble;
+        case E::SuddenDeathCeremony: case E::StartTurn: case E::Reinforcements: case E::SelectingTerritory:
+        case E::PlayerWipedOut: case E::GameOver: return CGameCamera::kStrategic;
+        case E::EndTurn: return CGameCamera::kEndTurn;
+        default: return -1;
+    }
+}
+
+void UpdateLevelView(float dt) {
+    SState& s = S();
+    if (s.game && s.levelCamera) {
+        const game::EGameState state = s.game->RetState();
+        if (state != s.lastGameState) {
+            s.lastGameState = state;
+            const int camera = RetCameraStateFor(state);
+            if (camera >= 0) s.levelCamera->SetState(camera);
+        }
+    }
+    if (s.levelCamera) s.levelCamera->Update(dt);
+    if (s.littlePeople && s.game) {
+        // During the level assemble ceremony people arrive by AddLittlePerson
+        // and drop in (action 75).
+        s.littlePeople->Sync(s.game->RetMap(), s.gameHost->RetNumTerritoriesAdded() > 0);
+        s.littlePeople->Update(dt);
+    }
+}
+
 void UpdateAfterEntities(float dt) {
     SState& s = S();
     // Territory colours follow the map's owners.
     if (s.levelView && s.game) s.levelView->SyncOwners(s.game->RetMap());
+    UpdateLevelView(dt);
     if (s.options.frontEnd) CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470
     for (auto& step : s.updateSteps) step(dt);
 }
@@ -481,6 +532,15 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
         const script::SCameraVec3* at = s.gameCameraData.RetEntry(script::CGameCameraData::kLookAt, index);
         if (eye) s.gameCamera->SetPosition({eye->x, eye->y, eye->z});
         if (at) s.gameCamera->SetLookAt({at->x, at->y, at->z});
+        s.levelCamera = std::make_unique<CGameCamera>(*s.gameCamera);
+        s.levelCamera->Setup(s.gameCameraData, index);
+        s.levelCamera->SetTrack(s.level->cameras.empty() ? nullptr : &s.level->cameras.front());
+        s.lastGameState = s.game->RetState();
+        if (!s.littlePeople) s.littlePeople = std::make_unique<CLittlePeopleView>(*s.renderManager, *s.gameTree3D);
+        s.littlePeople->Build(*s.level, index);
+        s.littlePeople->RandomiseSkins(static_cast<uint32_t>(index) * 2654435761u + 1u);
+        s.littlePeople->SetSoundPlayer([](std::string_view cue) { CGameGlobals::PlaySound(cue); });
+        s.littlePeople->Sync(s.game->RetMap(), false);
     }
     return true;
 }
@@ -493,5 +553,7 @@ int CGameGlobals::StartScriptThread(std::string_view function) {
 game::CGame* CGameGlobals::RetGame() { return S().game.get(); }
 const engine::data::Level* CGameGlobals::RetLevel() { return S().level ? &*S().level : nullptr; }
 CLevelView* CGameGlobals::RetLevelView() { return S().levelView.get(); }
+CGameCamera* CGameGlobals::RetGameCamera() { return S().levelCamera.get(); }
+CLittlePeopleView* CGameGlobals::RetLittlePeople() { return S().littlePeople.get(); }
 
 }  // namespace app
