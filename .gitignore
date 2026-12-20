@@ -1,0 +1,11 @@
+build*/
+.cache/
+compile_commands.json
+# Never commit game data
+assets/
+*.xex
+*.xwb
+*.xsb
+*.xgs
+*.xbjampack
+*.xzp

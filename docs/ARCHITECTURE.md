@@ -1,0 +1,26 @@
+# Architecture
+
+Quarrel runs on Denki's in-house **XBJam** engine: C++ with an embedded Lua 5.1.4 VM,
+Direct3D 9 (Xenos) rendering with HLSL effects, XAudio2 + XACT audio, and an XUI front end.
+Squabble keeps the original engine's structure and names (`XBJam::CRenderManager`, …)
+where they are known from the binary, and swaps only the console services underneath.
+
+## Modules
+
+| Directory | Replaces | Notes |
+| --- | --- | --- |
+| `src/platform/` | Xbox kernel, XAM, XInput, file system | SDL3: window, events, input, timing, paths. The only module that includes SDL. |
+| `src/render/` | Direct3D 9 / Xenos, D3DX effects | Renderer interface; first backend OpenGL ES 3.0 / WebGL 2 (runs on all six targets). Shaders are written fresh in GLSL ES; the original HLSL is never copied. |
+| `src/audio/` | XAudio2, XACT runtime | Mixer on an SDL3 audio stream; plays the cue tables the importer produces from XACT banks. |
+| `src/engine/` | XBJam core | Managers (render tree, textures, buffers, entities, particles, scenes, network), main loop, memory, resources. |
+| `src/script/` | Lua 5.1.4 + bindings | Vendored Lua 5.1.x; reimplemented engine tables called by the game scripts (`Script`, `Game`, `Quarrel`, `EntityManager`, `GameText`, `AIData`, …). |
+| `src/game/` | Quarrel game code | Rules, territories, word validation and scoring, turns, AI players, ceremonies, challenge levels, tutorial. |
+| `src/ui/` | XUI (`GameProject.xzp`) | Front-end screens rebuilt from the imported XUI scene data. |
+| `tools/importer/` | — | Reads the original STFS package / zip / folder and writes open formats (PNG/KTX, WAV/OGG, JSON, Lua) to the asset folder. |
+
+## Rules
+
+* No original game data in this repository, including tests and fixtures.
+* Platform-specific code only in `src/platform/` and render/audio backends.
+* Data is big-endian in the original files; the importer converts to native formats so the runtime never byte-swaps.
+* Xbox Live services (achievements, leaderboards, avatars, matchmaking) are stubbed behind interfaces; online multiplayer is a later feature.
