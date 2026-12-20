@@ -70,7 +70,7 @@ public:
 class LoggingAIDataHost : public IAIDataHost, protected LoggingHostBase {
 public:
     using LoggingHostBase::LoggingHostBase;
-    void SetArtificialPlayerData(double key, double value) override;
+    void SetArtificialPlayerData(double key, const ScriptValue& value) override;
     void SetPlayerOrder(int slot, int player) override;
     void SkipFFF() override;
     void SetFreeTrial() override;
