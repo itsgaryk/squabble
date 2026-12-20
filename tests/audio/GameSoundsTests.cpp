@@ -126,7 +126,7 @@ TEST(LevelWorldAndAmbience) {
     CHECK(audio::RetLevelAmbience(7).ambience == ESound::Count);
     CHECK(audio::RetQuarrelMusic(false, false, false) == ESound::NotQuarrelling);
     CHECK(audio::RetQuarrelMusic(true, true, false) == ESound::QuarrelAmbience02);
-    CHECK(audio::RetQuarrelMusic(true, false, false) == ESound::QuarrelAmbience01);
+    CHECK(audio::RetQuarrelMusic(true, false, false) == ESound::QuarrelAmbience);
     CHECK(audio::RetSuddenDeathWarning(2) == ESound::SuddenDeathWarning03);
 }
 

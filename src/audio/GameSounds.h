@@ -212,7 +212,8 @@ constexpr float kNaturalAmbienceVolume = 0.5f;  // 0x82002528
 // players hear Quarrel_Ambience_02 in local multiplayer (0x8284b6a1) or when
 // the alternate flag holds (0x8284b5c1 while 0x82170bb8 is false), otherwise
 // Quarrel_Ambience_01, which is in no bank (Quarrel_Ambience and
-// Quarrel_Ambience_02 both play Game wave 34).
+// Quarrel_Ambience_02 both play Game wave 34). Squabble deliberately returns
+// Quarrel_Ambience there so single-player quarrels have music.
 ESound RetQuarrelMusic(bool quarrelling, bool localMultiplayer, bool alternate);
 
 // Sudden death countdown warnings _01.._04 (0x82188b90), index 0..3.
