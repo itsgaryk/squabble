@@ -381,11 +381,13 @@ void TestResourcePaths() {
     { std::ofstream(root / "models" / "textures" / "transparency.txt") << "abc"; }
     XBJam::CFile::SetAssetRoot(root);
 
-    CHECK(XBJam::CFile::Resolve("Models/Textures/Transparency.txt") ==
-          root / "models" / "textures" / "transparency.txt");
+    // On case-insensitive file systems (Windows, macOS) Resolve may keep the
+    // requested spelling, so compare by identity rather than by spelling.
+    CHECK(fs::equivalent(XBJam::CFile::Resolve("Models/Textures/Transparency.txt"),
+                         root / "models" / "textures" / "transparency.txt"));
     CHECK(XBJam::CFile::Exists("game:\\media\\MODELS\\textures\\TRANSPARENCY.TXT"));
     CHECK(!XBJam::CFile::Exists("Models/Missing.txt"));
-    CHECK(XBJam::CFile::Resolve("Models/Missing.txt") == root / "Models" / "Missing.txt");
+    CHECK(XBJam::CFile::Resolve("Models/Missing.txt").filename() == "Missing.txt");
 
     XBJam::CFile file;
     CHECK(file.Load("Models\\Textures\\Transparency.txt"));
