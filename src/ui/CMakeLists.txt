@@ -3,6 +3,7 @@
 # framework and the game's menu scenes, drawn with squabble_render.
 add_library(squabble_ui STATIC
   Button.cpp
+  CeremonyHud.cpp
   EntityText.cpp
   FrontEnd.cpp
   LuaHosts.cpp

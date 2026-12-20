@@ -22,6 +22,7 @@
 #include "render/Camera.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
+#include "ui/CeremonyHud.h"
 #include "ui/FrontEnd.h"
 #include "ui/Scene.h"
 
@@ -128,6 +129,10 @@ struct SQuarrelUi {
     std::string autoWord;
     game::SQuarrelResult result;
     std::vector<game::SSuddenDeathEntry> entries;
+    std::vector<game::SSuddenDeathEntry> ranked;  // entries as CGame ranks them (best first)
+    game::ESuddenDeathOutcome outcome = game::ESuddenDeathOutcome::Ranked;
+    std::string anagram;       // the word the rack was jumbled from
+    bool resultShown = false;  // the multi-player result banner is up
 };
 
 enum class ESelect { Source, Target, Transfer };
@@ -143,6 +148,10 @@ struct SHost {
     std::unique_ptr<CController> controller;
     std::unique_ptr<ui::CMatchHud> hud;
     int cameraKey = -1;  // FollowSelection: last camera shot asked for
+    std::unique_ptr<ui::CCeremonyHud> fx;  // quarrel ceremony presentation (DECOMP-88)
+    std::vector<std::string> ceremonyQueue;  // ceremonies waiting for the running one
+    bool lastQuarrelAttackerWon = false;
+    int lastQuarrelLoserTroops = 0;
     ui::SHudModel model;
     bool autoplay = false;
     float pacing = 1.0f;
@@ -274,6 +283,13 @@ void RunCeremony(const char* name) {
     }
 }
 
+// Starts `name` once the running ceremony is over.
+void QueueCeremony(const char* name) {
+    SHost& h = H();
+    if (h.ceremonyThread < 0) RunCeremony(name);
+    else h.ceremonyQueue.push_back(name);
+}
+
 bool CeremonyRunning(float dt) {
     SHost& h = H();
     if (h.ceremonyThread < 0) return false;
@@ -281,6 +297,12 @@ bool CeremonyRunning(float dt) {
     h.ceremonyWait += dt;
     if (!lua || !lua->RetIsThreadRunning(h.ceremonyThread) || h.ceremonyWait > kCeremonyTimeout) {
         h.ceremonyThread = -1;
+        if (!h.ceremonyQueue.empty()) {
+            const std::string next = h.ceremonyQueue.front();
+            h.ceremonyQueue.erase(h.ceremonyQueue.begin());
+            RunCeremony(next.c_str());
+            return h.ceremonyThread >= 0;
+        }
         return false;
     }
     return true;
@@ -568,7 +590,9 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     q.multi = multi;
     q.suddenDeath = suddenDeath;
     game::SAnagramOptions options = g->RetAnagramOptions();
-    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), options);
+    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), options,
+                                          &q.anagram);
+    if (h.fx) h.fx->Clear();
     if (multi) {
         for (int owner : g->RetPlayerOrder()) {
             if (g->RetIsEliminated(owner) && suddenDeath) continue;
@@ -642,6 +666,17 @@ void Resolve() {
             e.fTime = s.time;
             q.entries.push_back(e);
         }
+        // The ranking CGame::ResolveMultiQuarrel will make, for the winner banner.
+        q.ranked = q.entries;
+        for (game::SSuddenDeathEntry& e : q.ranked) {
+            e.bHasTerritories = Game()->RetMap().HasTerritories(e.iOwner);
+            e.iMultiplier = q.suddenDeath ? game::CQuarrel::RetSuddenDeathMultiplier(
+                                                Game()->RetMap().RetPlayerData().RetPowerups(e.iOwner),
+                                                Game()->RetMap().RetNumTroops(e.iOwner),
+                                                Game()->RetMap().RetNumReinforcements(e.iOwner))
+                                          : 1;
+        }
+        q.outcome = game::CQuarrel::RankSuddenDeath(q.ranked);
         return;
     }
     game::SQuarrelSide a, d;
@@ -665,6 +700,142 @@ void Resolve() {
         data.SetQuarrelHistory(q.sides[1].owner, q.sides[0].owner, !attackerWon, true,
                                game::CQuarrel::RetQuarrelPoints(d.sWord, a.iTroops), bonus);
     }
+}
+
+// ---- quarrel ceremony presentation (DECOMP-88) ------------------------------------
+// The Quarrel.* ceremony calls queue effects on the host; the app draws them.
+
+std::string FormatText(const std::string& format, const std::string& a, const std::string& b = std::string()) {
+    std::string out;
+    int arg = 0;
+    for (size_t i = 0; i < format.size(); ++i) {
+        if (format[i] == '%' && i + 1 < format.size() && format[i + 1] == 's') {
+            out += arg++ == 0 ? a : b;
+            ++i;
+        } else {
+            out += format[i];
+        }
+    }
+    return out;
+}
+
+std::string UpperWord(std::string w) {
+    for (char& c : w) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return w;
+}
+
+// " > DUEL (n) a fight between two" from the word list's "*5 base*1 pos*3 meaning" lines.
+std::string DefinitionLine(const std::string& word) {
+    const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
+    std::string base, pos, meaning;
+    for (size_t i = 0; i + 1 < def.size(); ++i) {
+        if (def[i] != '*') continue;
+        const char kind = def[i + 1];
+        size_t end = def.find('*', i + 2);
+        if (end == std::string_view::npos) end = def.size();
+        std::string text(def.substr(i + 2, end - i - 2));
+        while (!text.empty() && text.front() == ' ') text.erase(text.begin());
+        while (!text.empty() && text.back() == ' ') text.pop_back();
+        if (kind == '5' && base.empty()) base = text;
+        else if (kind == '1' && pos.empty()) pos = text;
+        else if (kind == '3' && meaning.empty()) meaning = text;
+        i = end - 1;
+    }
+    std::string out;
+    if (!base.empty()) out += " > " + UpperWord(base);
+    if (!pos.empty()) out += " (" + pos + ")";
+    if (!meaning.empty()) out += " " + meaning;
+    if (out.size() > 70) out = out.substr(0, 67) + "...";
+    return out;
+}
+
+// "Gary made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
+std::string MadeLine(const SQuarrelSideUi& side) {
+    if (side.word.empty()) return std::string();
+    std::string made = FormatText(CGameGlobals::RetGameText().get("DICTIONARY_ONE"), CMatchHost::RetPlayerName(side.owner));
+    if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
+    return made + UpperWord(side.word) + DefinitionLine(side.word);
+}
+
+std::string PointsText(int points) {
+    return FormatText(CGameGlobals::RetGameText().get(points == 1 ? "Script_NotQuarreling_Points_01"
+                                                                  : "Script_NotQuarreling_Points_02"),
+                      std::to_string(points));
+}
+
+constexpr float kBubbleX = 1110.0f;
+constexpr float kRowY[2] = {220.0f, 390.0f};  // the attacker / defender word rows (BuildHud)
+
+// 0x821d5a08 / 0x821d5a20: the result bubbles next to the two words.
+void PopResultBubbles(bool winnerBubble, bool loserBubble) {
+    SHost& h = H();
+    const SQuarrelUi& q = h.quarrel;
+    if (!h.fx || q.multi || q.sides.size() != 2) return;
+    const game::SQuarrelResult& r = q.result;
+    if (r.eWinner == game::EQuarrelWinner::None) return;
+    const int win = r.eWinner == game::EQuarrelWinner::Attacker ? 0 : 1;
+    for (int side = 0; side < 2; ++side) {
+        const bool isWinner = side == win;
+        if (isWinner ? !winnerBubble : !loserBubble) continue;
+        const SQuarrelSideUi& s = q.sides[side];
+        if (s.word.empty()) continue;  // conceded: nothing to say
+        ui::SBubbleFx b;
+        b.winner = isWinner;
+        b.owner = s.owner;
+        b.word = UpperWord(s.word) + (isWinner ? "!" : "");
+        b.points = PointsText(game::CQuarrel::RetQuarrelPoints(s.word, q.sides[0].troops));
+        b.x = kBubbleX;
+        b.y = kRowY[side];
+        h.fx->PopBubble(b);
+    }
+}
+
+void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
+    SHost& h = H();
+    if (!h.fx) return;
+    script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
+    const SQuarrelUi& q = h.quarrel;
+    const script::SQuarrelFx fx = qh.TakeFx();
+    if (fx.popWinnerBubble || fx.popLoserBubble) PopResultBubbles(fx.popWinnerBubble, fx.popLoserBubble);
+    if (fx.startGiantKillerCeremony) h.fx->StartGiantKiller();
+    if (fx.awardCashBonus) h.fx->ShowCashBonus(CGameGlobals::RetGameText().get("Script_PlayerKnockedOut_CashBonus"));
+    if (fx.startDeaths) {
+        // The loser's squad dies on its territory.
+        const bool attackerWon = h.lastQuarrelAttackerWon;
+        const int territory = attackerWon ? h.moveTo : h.moveFrom;
+        if (territory >= 0 && territory < static_cast<int>(screen.size()))
+            h.fx->StartDeaths({{screen[territory].x, screen[territory].y, h.lastQuarrelLoserTroops}});
+    }
+    if (fx.showSuddenDeathPlayers) {
+        std::vector<ui::SPlayerFx> players;
+        if (game::CGame* g = Game())
+            for (int owner : g->RetPlayerOrder())
+                if (!g->RetIsEliminated(owner) || !q.suddenDeath) players.push_back({owner, CMatchHost::RetPlayerName(owner)});
+        h.fx->ShowPlayers(players);
+    }
+    // The result of a multi-player quarrel (turn order / sudden death): the winner banner.
+    if (q.active && q.multi && q.state == EQuarrelState::ShowWinner && !q.resultShown && !q.ranked.empty()) {
+        h.quarrel.resultShown = true;
+        if (q.outcome == game::ESuddenDeathOutcome::Ranked || q.outcome == game::ESuddenDeathOutcome::IdenticalWords) {
+            const game::SSuddenDeathEntry& top = q.ranked.front();
+            if (!top.sWord.empty())
+                h.fx->ShowBanner({CGameGlobals::RetGameText().get("Script_Quarrel_ShoutOut_Winner01"),
+                                  CMatchHost::RetPlayerName(top.iOwner), top.iOwner});
+        }
+    }
+    // The bottom info bar.
+    if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
+        if (q.state == EQuarrelState::ShowAttackerWord) h.fx->SetInfoBar(MadeLine(q.sides[0]));
+        else if (q.state == EQuarrelState::ShowDefenderWord) h.fx->SetInfoBar(MadeLine(q.sides[1]));
+        else if (q.state == EQuarrelState::ShowWinner && !q.anagram.empty())
+            h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+    } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
+        h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+    }
+    // The quarrel is over: the result presentation goes with it (the ceremonies that follow
+    // keep their own effects).
+    if (q.done || (!q.active && h.fx->RetNumBubbles() > 0)) h.fx->ClearResult();
+    h.fx->Update(dt);
 }
 
 void UpdateQuarrel(SInput& in, float dt) {
@@ -752,8 +923,8 @@ void UpdateQuarrel(SInput& in, float dt) {
         }
         break;
     case EQuarrelState::TransitionAfterBothWords:
-        EnterQuarrelState(q.multi ? EQuarrelState::ShowWinner : EQuarrelState::ShowAttackerWord);
         if (q.multi) Resolve();
+        EnterQuarrelState(q.multi ? EQuarrelState::ShowWinner : EQuarrelState::ShowAttackerWord);
         break;
     case EQuarrelState::ShowAttackerWord:
         if (q.stateTime >= kRevealWordTime * h.pacing) EnterQuarrelState(EQuarrelState::ShowDefenderWord);
@@ -762,6 +933,9 @@ void UpdateQuarrel(SInput& in, float dt) {
         if (q.stateTime >= kRevealWordTime * h.pacing) {
             Resolve();
             EnterQuarrelState(EQuarrelState::ShowWinner);
+            // CQuarrel pops the result bubbles when the winner is shown.
+            CGameGlobals::RetQuarrelHost().PopWinnerBubble();
+            CGameGlobals::RetQuarrelHost().PopLoserBubble();
         }
         break;
     case EQuarrelState::ShowWinner:
@@ -1006,10 +1180,32 @@ void OnStateEntered(EGameState prev, EGameState next) {
         cs.wordLength = static_cast<int>(h.lastQuarrelWords.empty() ? 0 : h.lastQuarrelWords[0].size());
         h.lastQuarrelWords.clear();
         h.lastQuarrelSurrendered = false;
+        // Who solved the anagram: a word that uses the whole rack (Quarrel.RetNumAnagramSolvers).
+        const SQuarrelUi& qu = h.quarrel;
+        cs.anagramSolvers.clear();
+        cs.anagramSolver = false;
+        for (const SQuarrelSideUi& side : qu.sides) {
+            std::string a = side.word, b = qu.anagram;
+            std::sort(a.begin(), a.end());
+            std::sort(b.begin(), b.end());
+            if (!a.empty() && a == b) {
+                cs.anagramSolvers.push_back(CMatchHost::RetPlayerName(side.owner));
+                if (IsLocal(side.owner)) cs.anagramSolver = true;
+            }
+        }
+        cs.numAnagramSolvers = static_cast<int>(cs.anagramSolvers.size());
+        h.lastQuarrelAttackerWon = r.eWinner == game::EQuarrelWinner::Attacker;
+        h.lastQuarrelLoserTroops = qu.sides.size() == 2 ? qu.sides[h.lastQuarrelAttackerWon ? 1 : 0].troops : 0;
         if (r.bNoWords) {
             RunCeremony("Ceremony_NoWords");
         } else if (index >= 0 && index < 6) {
             RunCeremony(game::kQuarrelCeremonies[index]);
+        }
+        // What the result brings with it, one ceremony after the other.
+        if (!r.bNoWords && winner >= 0) {
+            if (cs.numAnagramSolvers > 0) QueueCeremony("Ceremony_AnagramSolved");
+            if (r.bGiantKiller) QueueCeremony("Ceremony_GiantKiller");
+            if (h.lastQuarrelLoserTroops > 0) QueueCeremony("Ceremony_Death");
         }
         ResetSelection();
     }
@@ -1156,6 +1352,8 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     h.controller = std::make_unique<CController>();
     if (ui::CFrontEnd* fe = FrontEnd())
         if (!h.hud) h.hud = std::make_unique<ui::CMatchHud>(fe->Services(), CGameGlobals::RetRenderManager());
+    if (!h.fx)
+        h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetMenuFont());
     CGameGlobals::RetGameHost().ResetHud();
     h.active = true;
     h.quarrel = SQuarrelUi{};
@@ -1179,6 +1377,8 @@ void CMatchHost::Stop() {
     h.active = false;
     h.phase = EMatchPhase::None;
     if (h.hud) h.hud->Hide();
+    if (h.fx) h.fx->Clear();
+    h.ceremonyQueue.clear();
     h.quarrel = SQuarrelUi{};
     h.controller.reset();
     h.ai.reset();
@@ -1191,6 +1391,7 @@ void CMatchHost::Shutdown() {
     SHost& h = H();
     Stop();
     h.hud.reset();
+    h.fx.reset();
     h.injected.clear();
     h.injectedText.clear();
 }
@@ -1235,6 +1436,7 @@ void CMatchHost::Update(float dt) {
         h.injectedText.clear();
         BuildHud(screen, true);
         if (h.hud) h.hud->Sync(h.model, dt);
+        UpdateCeremonyFx(screen, dt);
         return;
     }
     if (h.pausedLastFrame) {
@@ -1264,6 +1466,7 @@ void CMatchHost::Update(float dt) {
             h.ceremonyWait < 60.0f) {
             BuildHud(screen, false);
             if (h.hud) h.hud->Sync(h.model, dt);
+            UpdateCeremonyFx(screen, dt);
             return;
         }
         // The assemble ceremony dropped the troops in; fill any it missed.
@@ -1302,6 +1505,7 @@ void CMatchHost::Update(float dt) {
     }
     BuildHud(TerritoriesOnScreen(), false);
     if (h.hud) h.hud->Sync(h.model, dt);
+    UpdateCeremonyFx(screen, dt);
 }
 
 bool CMatchHost::RetActive() { return H().active; }
