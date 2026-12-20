@@ -2,7 +2,7 @@
 // imported assets ($SQUABBLE_ASSETS) or the extracted package
 // ($QUARREL_PACKAGE) and skip when neither is set: no game data is in this
 // repository.
-#include "Test.h"
+#include "ScriptTestSupport.h"
 
 #include "script/CLuaManager.h"
 #include "script/EngineBindings.h"
@@ -47,10 +47,10 @@ const std::set<std::string> kUnboundInRetail = {
     "Console.Bind", "Game.TestFunction", "Quarrel.RetAnagramSolverNames", "Quarrel.RetCeremonyName",
     "Quarrel.RetWinnerName"};
 
-TEST_CASE("every Table.Function the game scripts call is bound") {
+TEST(EveryTableFunctionTheGameScriptsCallIsBound) {
     auto media = FindMediaFolder();
     if (!media) {
-        script_test::Skip("set SQUABBLE_ASSETS or QUARREL_PACKAGE to run");
+        Skip("set SQUABBLE_ASSETS or QUARREL_PACKAGE to run");
         return;
     }
     XBJam::CLuaManager::Services services;
@@ -82,7 +82,7 @@ TEST_CASE("every Table.Function the game scripts call is bound") {
                 if (!isTable && !kUnboundInRetail.count(name)) continue;  // a Lua table of the scripts
                 ++checked;
                 if (!bound && !kUnboundInRetail.count(name)) {
-                    script_test::Fail(__FILE__, __LINE__, entry.path().filename().string() + " calls unbound " + name);
+                    ::test::Fail(__FILE__, __LINE__, entry.path().filename().string() + " calls unbound " + name);
                 }
             }
         }
@@ -90,10 +90,10 @@ TEST_CASE("every Table.Function the game scripts call is bound") {
     CHECK(checked > 100);
 }
 
-TEST_CASE("the start-up scripts load and the ceremonies run against the stubs") {
+TEST(TheStartUpScriptsLoadAndTheCeremoniesRunAgainstTheStubs) {
     auto media = FindMediaFolder();
     if (!media) {
-        script_test::Skip("set SQUABBLE_ASSETS or QUARREL_PACKAGE to run");
+        Skip("set SQUABBLE_ASSETS or QUARREL_PACKAGE to run");
         return;
     }
     script::FolderFileSystem files(*media);
@@ -113,14 +113,14 @@ TEST_CASE("the start-up scripts load and the ceremonies run against the stubs") 
         manager.RunScript(script);
         for (size_t i = before; i < log.size(); ++i) {
             if (log[i].find("Failed") != std::string::npos || log[i].find(".lua:") != std::string::npos)
-                script_test::Fail(__FILE__, __LINE__, std::string(script) + ": " + log[i]);
+                ::test::Fail(__FILE__, __LINE__, std::string(script) + ": " + log[i]);
         }
     }
 
     lua_State* L = manager.RetMasterState();
     for (const char* function : {"ReadOnly", "ArtificialPlayers_SetData", "Scene_Assemble", "Ceremony_StartGame"}) {
         lua_getglobal(L, function);
-        if (!lua_isfunction(L, -1)) script_test::Fail(__FILE__, __LINE__, std::string(function) + " was not defined");
+        if (!lua_isfunction(L, -1)) ::test::Fail(__FILE__, __LINE__, std::string(function) + " was not defined");
         lua_pop(L, 1);
     }
 
@@ -130,7 +130,7 @@ TEST_CASE("the start-up scripts load and the ceremonies run against the stubs") 
     for (int frame = 0; frame < 60 * 30 && manager.RetNumThreads() > 0; ++frame) manager.Update(1.0f / 60.0f);
     CHECK_EQ(manager.RetNumThreads(), size_t{0});
     for (size_t i = before; i < log.size(); ++i) {
-        if (log[i].find(".lua:") != std::string::npos) script_test::Fail(__FILE__, __LINE__, log[i]);
+        if (log[i].find(".lua:") != std::string::npos) ::test::Fail(__FILE__, __LINE__, log[i]);
     }
 }
 

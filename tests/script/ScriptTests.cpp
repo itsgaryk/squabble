@@ -1,6 +1,6 @@
 // Tests for the XBJam Lua host (threads, waits, require, print, Script objects)
 // and the engine bindings, using inline Lua written for the tests.
-#include "Test.h"
+#include "ScriptTestSupport.h"
 
 #include "script/CLuaManager.h"
 #include "script/EngineBindings.h"
@@ -120,7 +120,7 @@ struct Fixture {
     }
 };
 
-TEST_CASE("only the four libraries the game opened are available") {
+TEST(OnlyTheFourLibrariesTheGameOpenedAreAvailable) {
     Fixture f;
     f.Run(
         "hasString = string ~= nil and 1 or 0\n"
@@ -139,7 +139,7 @@ TEST_CASE("only the four libraries the game opened are available") {
     CHECK_EQ(f.Global("hasPackage"), 0.0);
 }
 
-TEST_CASE("print goes to the log and RetMemUsed counts Lua memory") {
+TEST(PrintGoesToTheLogAndRetMemUsedCountsLuaMemory) {
     Fixture f;
     f.Run("print('hello', 42, true)\nmem = RetMemUsed()");
     CHECK(f.Logged("hello\t42\ttrue"));
@@ -147,7 +147,7 @@ TEST_CASE("print goes to the log and RetMemUsed counts Lua memory") {
     CHECK_EQ(static_cast<double>(f.manager->RetMemUsed()) > 0.0, true);
 }
 
-TEST_CASE("require runs a file once, case-insensitively, and reports missing files") {
+TEST(RequireRunsAFileOnceCaseInsensitivelyAndReportsMissingFiles) {
     Fixture f;
     f.files.files["Scripts/counter.lua"] = "counter = (counter or 0) + 1";
     f.Run("require('Scripts/counter.lua')\nrequire('Scripts/counter.lua')\nrequire('SCRIPTS/COUNTER.LUA')");
@@ -158,7 +158,7 @@ TEST_CASE("require runs a file once, case-insensitively, and reports missing fil
     CHECK(f.Logged("require usage: require [filename]"));
 }
 
-TEST_CASE("script errors are logged, not thrown") {
+TEST(ScriptErrorsAreLoggedNotThrown) {
     Fixture f;
     f.Run("this is not lua");
     CHECK(!f.log.empty());
@@ -169,7 +169,7 @@ TEST_CASE("script errors are logged, not thrown") {
     CHECK_EQ(f.manager->RetNumThreads(), size_t{0});
 }
 
-TEST_CASE("StartThread runs to the first WaitSeconds and resumes after the time") {
+TEST(StartThreadRunsToTheFirstWaitSecondsAndResumesAfterTheTime) {
     Fixture f;
     f.Run(
         "steps = 0\n"
@@ -195,7 +195,7 @@ TEST_CASE("StartThread runs to the first WaitSeconds and resumes after the time"
     CHECK(!f.manager->RetIsThreadRunning(id));
 }
 
-TEST_CASE("threads started from Lua get their user data and can be waited on") {
+TEST(ThreadsStartedFromLuaGetTheirUserDataAndCanBeWaitedOn) {
     Fixture f;
     f.Run(
         "results = ''\n"
@@ -220,7 +220,7 @@ TEST_CASE("threads started from Lua get their user data and can be waited on") {
     CHECK_EQ(f.manager->RetNumThreads(), size_t{0});
 }
 
-TEST_CASE("Script.SetUserData and engine arguments in 16.16 fixed point") {
+TEST(ScriptSetUserDataAndEngineArgumentsIn1616FixedPoint) {
     Fixture f;
     f.Run(
         "function ArgReader()\n"
@@ -236,7 +236,7 @@ TEST_CASE("Script.SetUserData and engine arguments in 16.16 fixed point") {
     CHECK_EQ(f.Global("u"), 77.0);
 }
 
-TEST_CASE("WaitSeconds from the master state is refused, usage errors are logged") {
+TEST(WaitSecondsFromTheMasterStateIsRefusedUsageErrorsAreLogged) {
     Fixture f;
     f.Run("Script.WaitSeconds(1)");
     CHECK(f.Logged("Can't use main Lua state as a thread"));
@@ -246,7 +246,7 @@ TEST_CASE("WaitSeconds from the master state is refused, usage errors are logged
     CHECK(f.Logged("startthread usage"));
 }
 
-TEST_CASE("Script objects are created, tweened and destroyed per thread") {
+TEST(ScriptObjectsAreCreatedTweenedAndDestroyedPerThread) {
     Fixture f;
     f.Run(
         "function Sprites()\n"
@@ -329,7 +329,7 @@ public:
     std::vector<double> keys;
 };
 
-TEST_CASE("engine bindings forward to the host interfaces") {
+TEST(EngineBindingsForwardToTheHostInterfaces) {
     Fixture f;
     std::vector<std::string> calls;
     script::LoggingHosts stubs([&calls](std::string_view line) { calls.emplace_back(line); });
@@ -389,7 +389,7 @@ TEST_CASE("engine bindings forward to the host interfaces") {
     CHECK(!called("WordList.SetScoreForLetterGerman(\"a\", 1)"));
 }
 
-TEST_CASE("GameText.CreateText creates a Script text object with the localised text") {
+TEST(GameTextCreateTextUsesTheLocalisedText) {
     Fixture f;
     class TextHost final : public script::LoggingGameTextHost {
     public:
@@ -415,7 +415,7 @@ TEST_CASE("GameText.CreateText creates a Script text object with the localised t
     CHECK_NEAR(f.renderer.nodes[0].x, 640.0, 1e-6);
 }
 
-TEST_CASE("every table and function from the binary inventory is registered") {
+TEST(EveryTableAndFunctionFromTheBinaryInventoryIsRegistered) {
     Fixture f;
     script::LoggingHosts stubs(nullptr);
     script::RegisterEngineBindings(*f.manager, stubs.Hosts());
@@ -440,7 +440,7 @@ TEST_CASE("every table and function from the binary inventory is registered") {
             lua_pop(L, 1);
         }
         lua_pop(L, 1);
-        if (count != e.count) script_test::Fail(__FILE__, __LINE__, std::string(e.table) + " has " + std::to_string(count));
+        if (count != e.count) ::test::Fail(__FILE__, __LINE__, std::string(e.table) + " has " + std::to_string(count));
     }
     for (const char* global : {"print", "require", "StartThread", "SetThreadUserData", "RetIsThreadRunning", "RetMemUsed", "CreateFont"}) {
         lua_getglobal(L, global);

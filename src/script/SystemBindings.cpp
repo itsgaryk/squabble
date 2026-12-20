@@ -90,10 +90,10 @@ int RetMemUsed(lua_State* L) {
 }
 
 // 0x82218fc8
-int CreateFont(lua_State* L) {
+int LuaCreateFont(lua_State* L) {
     if (lua_gettop(L) == 2 && lua_isstring(L, 1) && lua_isnumber(L, 2)) {
         const float size = static_cast<float>(lua_tonumber(L, 2));
-        lua_pushnumber(L, Manager(L).CreateFont(lua_tostring(L, 1), size));
+        lua_pushnumber(L, Manager(L).CreateBitmapFont(lua_tostring(L, 1), size));
         return 1;
     }
     return Usage(L, "CreateFont usage: CreateFont [texturename]");
@@ -158,7 +158,7 @@ int ObjectMethod(lua_State* L) {
 }
 
 // 0x82226bb0: the bank name (argument 1) is ignored.
-int PlaySound(lua_State* L) {
+int LuaPlaySound(lua_State* L) {
     if (const char* cue = lua_tostring(L, 2)) Manager(L).PlayCue(cue);
     return 0;
 }
@@ -198,7 +198,7 @@ const luaL_Reg kGlobals[] = {
     {"SetThreadUserData", SetThreadUserData},    // 0x82218dc8
     {"RetIsThreadRunning", RetIsThreadRunning},  // 0x82218e40
     {"RetMemUsed", RetMemUsed},                  // 0x82218ad0
-    {"CreateFont", CreateFont},                  // 0x82218fc8
+    {"CreateFont", LuaCreateFont},                  // 0x82218fc8
     {nullptr, nullptr},
 };
 
@@ -218,7 +218,7 @@ const luaL_Reg kScript[] = {
     {"MoveOpacity", ObjectMethod<&CLuaObject::MoveOpacity>},         // 0x82227368
     {"SetAnchor", ObjectMethod<&CLuaObject::SetAnchor>},             // 0x822273b8
     {"SetDepth", ObjectMethod<&CLuaObject::SetDepth>},               // 0x82227408
-    {"PlaySound", PlaySound},                                        // 0x82226bb0
+    {"PlaySound", LuaPlaySound},                                        // 0x82226bb0
     {"SetUserData", SetUserData},                                    // 0x82226890
     {"RetUserData", RetUserData},                                    // 0x822268e8
     {"RetArgumentInteger", RetArgumentInteger},                      // 0x82226938

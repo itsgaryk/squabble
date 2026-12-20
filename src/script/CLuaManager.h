@@ -67,7 +67,7 @@ public:
     CLuaThread* GetLuaThread(lua_State* L);
 
     // 0x82218ec8 / 0x82218c68: bitmap fonts created by CreateFont.
-    int CreateFont(std::string_view textureName, float size);
+    int CreateBitmapFont(std::string_view textureName, float size);
     int RetBitmapFont(int handle) const;
 
     // Sound bank used by Script.PlaySound (CLuaManager+0x34, set by 0x82200230).

@@ -15,6 +15,3 @@ add_library(squabble_script STATIC
 target_include_directories(squabble_script PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(squabble_script PUBLIC squabble_platform squabble_lua)
 
-if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
-  add_subdirectory(tests)
-endif()

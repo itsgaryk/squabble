@@ -204,7 +204,7 @@ CLuaThread* CLuaManager::GetLuaThread(lua_State* L) {
 }
 
 // 0x82218ec8
-int CLuaManager::CreateFont(std::string_view textureName, float size) {
+int CLuaManager::CreateBitmapFont(std::string_view textureName, float size) {
     mBitmapFonts.push_back(mRenderer->CreateBitmapFont(textureName, size));
     return static_cast<int>(mBitmapFonts.size()) - 1;
 }
