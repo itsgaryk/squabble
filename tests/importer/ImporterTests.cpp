@@ -4,6 +4,8 @@
 #include <fstream>
 #include <random>
 
+#include "converters/data/DataConverters.h"
+#include "converters/data/TextEncoding.h"
 #include "core/Converter.h"
 #include "core/Importer.h"
 #include "core/SourceFileSystem.h"
@@ -129,6 +131,7 @@ TEST(RegistryPicksHighestPriority) {
     CHECK(reg.find("media/a.up") != nullptr && reg.find("media/a.up")->name() == "test.upper");
     CHECK(reg.find("media/Special/a.up")->name() == "test.special");
     CHECK(reg.find("media/Scripts/x.lua")->name() == "copy");  // built-in data converter
+    CHECK(reg.find("media/Levels/Q.txt")->name() == "levels");
     CHECK(reg.find("media/unknown.zzz") == nullptr);
 }
 
@@ -296,6 +299,155 @@ TEST(ZipOfExtractedFilesStripsLeadingFolder) {
     CHECK_EQ(src->info().kind, std::string("zip"));
     CHECK_EQ(src->readText("media/scripts/X.lua").value_or(""), std::string("y"));
     CHECK(src->exists("GameIcon.png"));
+}
+
+// ---- data converters (synthetic snippets in the original syntax) ----
+
+TEST(ParseLevelReadsObjectsTerritoriesAndCameras) {
+    const char* text = R"(<?QUARRELLEVELDATA version="1.0"?>
+<QuarrelLevel>
+	<LevelInfo NumPlayers="1"/>
+	<Object Name="LandA" ModelName="LandModel">
+		<Pos X="20.0" Y="-50.0" Z="0.0"/>
+		<Scale X="1.0" Y="1.0" Z="1.0"/>
+		<Rot X="0.0" Y="0.0" Z="-45.0"/>
+		<TerritoryInfo Player="0" StartingPeople="6">
+			<Join Territory="LandB" X="1.5" Y="2.5" Z="0.0" Attackable="undefined"/>
+			<Join Territory="LandC" X="3.0" Y="4.0" Z="0.0" Attackable="false"/>
+			<Home X="20.0" Y="-53.5" Z="0.0"/>
+		</TerritoryInfo>
+		<Object Name="Tree01" ModelName="Tree">
+			<Pos X="8.5" Y="-36.5" Z="0.0"/>
+			<Particle Type="2"/>
+		</Object>
+	</Object>
+	<Object Name="Sky" ModelName="Sky" Lit="false" Transparent="true">
+		<Glow R="180" G="0" B="0"/>
+		<Rot X="0.0" Y="-1.00179e-005" Z="0.0"/>
+	</Object>
+	<Camera Name="Intro" FPS="30" TYPE="0">
+		<Frame X="1" Y="2" Z="3" LX="0.5" LY="0.5" LZ="0.5" LW="0.5" D="250.0"/>
+	</Camera>
+</QuarrelLevel>
+)";
+    engine::data::Level level;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK(data::ParseLevel(text, "Test", level, warnings, error));
+    CHECK(warnings.empty());
+    CHECK_EQ(level.numPlayers, 1);
+    CHECK_EQ(level.objects.size(), 2u);
+    const auto& land = level.objects[0];
+    CHECK_EQ(land.model, std::string("LandModel"));
+    CHECK_EQ(land.rotation.z, -45.0f);
+    CHECK(land.territory.has_value());
+    CHECK_EQ(land.territory->startingPeople, 6);
+    CHECK(land.territory->joins[0].attackable);
+    CHECK(!land.territory->joins[1].attackable);
+    CHECK_EQ(land.territory->home->y, -53.5f);
+    CHECK_EQ(land.children.size(), 1u);
+    CHECK_EQ(land.children[0].particles.size(), 1u);
+    CHECK_EQ(land.children[0].scale.x, 1.0f);  // default
+    const auto& sky = level.objects[1];
+    CHECK(!sky.lit);
+    CHECK(sky.transparent);
+    CHECK_EQ((*sky.glow)[0], 180);
+    CHECK_EQ(sky.rotation.y, -1.00179e-05f);
+    CHECK_EQ(level.cameras[0].frames[0].look[3], 0.5f);
+    CHECK_EQ(*level.cameras[0].frames[0].distance, 250.0f);
+
+    CHECK(data::ParseLevel("<?QUARRELLEVELDATA?><QuarrelLevel><Bogus A=\"1\"/></QuarrelLevel>",
+                           "x", level, warnings, error));
+    CHECK_EQ(warnings.size(), 1u);
+    CHECK(!data::ParseLevel("<QuarrelLevel>", "x", level, warnings, error));
+    CHECK(!data::ParseLevel("<?OTHER?><Root/>", "x", level, warnings, error));
+}
+
+TEST(ParseLittlePersonToleratesLooseSyntax) {
+    // Declaration without '?>' and "R =" with a space, as in the shipped files.
+    const char* text = R"(<?QUARRELLITTLEPERSONDATA version="1.0">
+<QuarrelLittlePerson FPS="30.0">
+	<Part Name="Body">
+		<Frame X="-0.25" Y="25.0" Z="2.5" SX="30.5" SY="29.5" R ="0.0" M="Body.png"/>
+		<Frame X="-0.25" Y="25.5" Z="2.5" SX="30.0" SY="30.0" R ="5.0" M="Body.png"/>
+	</Part>
+	<Part Name="Hand">
+		<Frame X="1" Y="2" Z="3" SX="4" SY="5" R ="6" M="Hand.png"/>
+	</Part>
+</QuarrelLittlePerson>
+)";
+    engine::data::LittlePersonAnimation anim;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK(data::ParseLittlePerson(text, "Wave", anim, warnings, error));
+    CHECK(warnings.empty());
+    CHECK_EQ(anim.parts.size(), 2u);
+    CHECK_EQ(anim.materials.size(), 2u);
+    CHECK_EQ(anim.parts[0].frames[1].rotation, 5.0f);
+    CHECK_EQ(anim.parts[1].frames[0].material, 1);
+    CHECK_EQ(anim.frameCount(), 2u);
+}
+
+TEST(ParseWordListWithRatingsAndEncodings) {
+    // Made-up entries in the original layout; "caf\xE9" is Latin-1.
+    std::string text = "ant\n*1 n\n*3 small insect\nants\n*5 ant\ncaf\xE9\nzonk\n*0 offensive\n*1 vb\n";
+    Bytes ratings = {0x3F, 0x80, 0, 0, 0x40, 0, 0, 0, 0x40, 0x40, 0, 0, 0x3F, 0x80, 0, 0};
+    std::vector<engine::data::Dictionary::Entry> entries;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK(data::ParseWordList(text, ratings, data::WordListEncoding::Latin1, entries, warnings, error));
+    CHECK_EQ(entries.size(), 4u);
+    CHECK_EQ(entries[0].info, std::string("*1 n\n*3 small insect"));
+    CHECK_EQ(entries[1].rating, 2.0f);
+    CHECK_EQ(entries[2].word, std::string("caf\xC3\xA9"));
+    CHECK_EQ(entries[2].rating, 3.0f);
+    CHECK_EQ(entries[3].flags, static_cast<std::uint32_t>(engine::data::Dictionary::kOffensive));
+    ratings.resize(8);
+    CHECK(!data::ParseWordList(text, ratings, data::WordListEncoding::Latin1, entries, warnings, error));
+    CHECK(data::ParseWordList("ch\x83teau\n", {}, data::WordListEncoding::Cp850, entries, warnings, error));
+    CHECK_EQ(entries[0].word, std::string("ch\xC3\xA2teau"));
+}
+
+TEST(ParseGameTextRecords) {
+    std::u16string src = u"\uFEFFHello\tHi there\r\nTwoLines\tFirst\nSecond\r\nUmlaut\tgel\u00F6st\r";
+    Bytes bytes;
+    for (char16_t c : src) {
+        bytes.push_back(std::uint8_t(c & 0xFF));
+        bytes.push_back(std::uint8_t(c >> 8));
+    }
+    engine::data::StringTable table;
+    std::vector<std::string> warnings;
+    std::string error;
+    CHECK(data::ParseGameText(bytes, table, warnings, error));
+    CHECK_EQ(table.size(), 3u);
+    CHECK_EQ(table.get("TwoLines"), std::string("First\nSecond"));
+    CHECK_EQ(table.get("Umlaut"), std::string("gel\xC3\xB6st"));
+    Bytes noBom(bytes.begin() + 2, bytes.end());
+    CHECK(!data::ParseGameText(noBom, table, warnings, error));
+}
+
+TEST(DataConvertersEndToEnd) {
+    TempDir in, out;
+    WriteFile(in.path / "media/Levels/Mini.txt",
+              "<?QUARRELLEVELDATA version=\"1.0\"?><QuarrelLevel><LevelInfo NumPlayers=\"1\"/>"
+              "<Object Name=\"A\" ModelName=\"A\"><Pos X=\"1\" Y=\"2\" Z=\"3\"/></Object></QuarrelLevel>");
+    WriteFile(in.path / "media/Text/TestWordList.txt", "ant\nbee\n");
+    WriteFile(in.path / "media/Text/TestWordListRatings.txt", std::string("\x3F\x80\0\0\x40\0\0\0", 8));
+    std::string error;
+    auto src = OpenSource(in.path, error);
+    CHECK(src != nullptr);
+    if (!src) return;
+    ImportReport report = RunImport(*src, out.path);
+    CHECK(report.ok());
+    CHECK(report.unhandled.empty());
+    engine::data::Level level;
+    CHECK(engine::data::LoadLevel(ReadFile(out.path / "Levels/Mini.json"), level, &error));
+    CHECK_EQ(level.objects[0].position.z, 3.0f);
+    std::string dict = ReadFile(out.path / "Text/TestWordList.dict");
+    engine::data::Dictionary d;
+    CHECK(d.load(std::span(reinterpret_cast<const std::uint8_t*>(dict.data()), dict.size()), &error));
+    CHECK_EQ(d.size(), 2u);
+    CHECK_EQ(d.rating(1), 2.0f);
 }
 
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }

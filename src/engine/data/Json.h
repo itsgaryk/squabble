@@ -36,6 +36,9 @@ public:
     Value(Object o) : data_(std::make_shared<Object>(std::move(o))) {}
 
     static Value MakeArray() { return Value(Array{}); }
+    // A number holding the shortest decimal that round-trips `f` as a float, so
+    // 37.868f is written as 37.868 rather than 37.86800003051758.
+    static Value FromFloat(float f);
     static Value MakeObject() { return Value(Object{}); }
 
     Type type() const { return static_cast<Type>(data_.index()); }
