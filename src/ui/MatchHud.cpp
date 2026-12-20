@@ -117,6 +117,10 @@ CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderM
     mpSource = MakeSprite(mpHud, hud::RingForOwner(0), 46);
     mpTarget = MakeSprite(mpHud, hud::kArrowUp, 44);
     mpCardCursor = MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
+    for (int i = 0; i < 4; ++i) {
+        mAvatarRings.push_back(MakeSprite(mpHud, hud::RingForOwner(i), 47));
+        mAvatarNames.push_back(MakeText("", 0.0f, 0.0f, 0.3f, 5, 48));
+    }
     Hide();
 }
 
@@ -149,6 +153,27 @@ XBJam::CSprite* CMatchHud::MakeSprite(XBJam::CTexture* tex, int frame, int depth
     s->SetVisible(false);
     mAllSprites.push_back(s);
     return s;
+}
+
+void CMatchHud::SyncAvatars() {
+    for (size_t i = 0; i < mAvatarRings.size(); ++i) {
+        const bool on = mModel.visible && i < mModel.avatars.size() && mModel.avatars[i].visible;
+        if (mAvatarRings[i]) mAvatarRings[i]->SetVisible(on);
+        if (!on) {
+            SetText(mAvatarNames[i], std::string());
+            continue;
+        }
+        const SHudAvatar& a = mModel.avatars[i];
+        if (mAvatarRings[i]) {
+            mAvatarRings[i]->SetFrame(hud::RingForOwner(a.owner));
+            mAvatarRings[i]->SetPosition(XBJam::Vec2{a.x, a.y});
+            mAvatarRings[i]->SetScale(XBJam::Vec2{a.scale, a.scale});
+        }
+        if (mAvatarNames[i]) {
+            mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + 70.0f * a.scale});
+            SetText(mAvatarNames[i], a.name);
+        }
+    }
 }
 
 void CMatchHud::SetText(XBJam::CBitmapText* t, const std::string& s) {
@@ -194,6 +219,7 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     }
     SyncMap(dt);
     SyncQuarrel();
+    SyncAvatars();
     SetText(mpPlayPal, model.visible ? model.playPal : std::string());
     SetText(mpCentre, model.visible ? model.centre : std::string());
 }
