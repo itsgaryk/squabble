@@ -15,7 +15,13 @@ target_link_libraries(squabble_app PUBLIC
   squabble_engine squabble_render squabble_audio squabble_script squabble_game squabble_input squabble_ui squabble_platform)
 
 if(SQUABBLE_BUILD_GAME)
-  add_executable(squabble Main.cpp)
+  if(ANDROID)
+    # SDLActivity loads libmain.so and calls SDL_main in it.
+    add_library(squabble SHARED Main.cpp)
+    set_target_properties(squabble PROPERTIES OUTPUT_NAME main)
+  else()
+    add_executable(squabble Main.cpp)
+  endif()
   target_link_libraries(squabble PRIVATE squabble_runtime)
   if(EMSCRIPTEN)
     set_target_properties(squabble PROPERTIES SUFFIX ".html")

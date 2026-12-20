@@ -2,6 +2,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <string>
+#include <vector>
+
 namespace platform {
 namespace {
 SDL_Window* g_window = nullptr;
@@ -50,11 +53,92 @@ double TimeSeconds() {
     return double(SDL_GetTicksNS() - g_startTicks) / 1e9;
 }
 
-std::string AssetRoot() {
-    if (const char* env = SDL_getenv("SQUABBLE_ASSETS")) return env;
+namespace {
+bool IsDirectory(const std::string& path) {
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+}
+
+std::string PrefAssetsDir() {
     char* pref = SDL_GetPrefPath("Squabble", "Squabble");
     std::string root = pref ? std::string(pref) + "assets/" : "assets/";
     SDL_free(pref);
+    return root;
+}
+
+#if defined(SDL_PLATFORM_ANDROID)
+// The APK carries the imported data as assets plus assets_manifest.txt: one
+// relative path per line and a "#stamp <id>" line. Game code uses plain
+// filesystem paths, so unpack into the app's private storage when the stamp changes.
+bool CopyApkAsset(const std::string& rel, const std::string& dest) {
+    SDL_IOStream* in = SDL_IOFromFile(rel.c_str(), "rb");
+    if (!in) return false;
+    const size_t slash = dest.find_last_of('/');
+    if (slash != std::string::npos) SDL_CreateDirectory(dest.substr(0, slash).c_str());
+    SDL_IOStream* out = SDL_IOFromFile(dest.c_str(), "wb");
+    if (!out) { SDL_CloseIO(in); return false; }
+    static char buf[1 << 16];
+    bool ok = true;
+    for (;;) {
+        const size_t n = SDL_ReadIO(in, buf, sizeof buf);
+        if (n == 0) break;
+        if (SDL_WriteIO(out, buf, n) != n) { ok = false; break; }
+    }
+    SDL_CloseIO(in);
+    ok = SDL_CloseIO(out) && ok;
+    return ok;
+}
+
+void EnsureApkAssets(const std::string& root) {
+    size_t manifestSize = 0;
+    char* data = static_cast<char*>(SDL_LoadFile("assets_manifest.txt", &manifestSize));
+    if (!data) return;  // APK without bundled data
+    std::string manifest(data, manifestSize);
+    SDL_free(data);
+
+    std::string stamp;
+    std::vector<std::string> files;
+    size_t pos = 0;
+    while (pos < manifest.size()) {
+        size_t end = manifest.find('\n', pos);
+        if (end == std::string::npos) end = manifest.size();
+        std::string line = manifest.substr(pos, end - pos);
+        pos = end + 1;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty()) continue;
+        if (line.rfind("#stamp ", 0) == 0) stamp = line.substr(7);
+        else if (line[0] != '#') files.push_back(line);
+    }
+    const std::string stampPath = root + ".stamp";
+    size_t oldSize = 0;
+    char* old = static_cast<char*>(SDL_LoadFile(stampPath.c_str(), &oldSize));
+    const bool current = old && IsDirectory(root) && std::string(old, oldSize) == stamp;
+    SDL_free(old);
+    if (current) return;
+    SDL_Log("Unpacking %zu asset files from the APK", files.size());
+    for (const std::string& rel : files) {
+        if (!CopyApkAsset("assets/" + rel, root + rel)) {
+            SDL_Log("Failed to unpack %s", rel.c_str());
+            return;  // no stamp written: retry next launch
+        }
+    }
+    SDL_SaveFile(stampPath.c_str(), stamp.data(), stamp.size());
+}
+#endif
+} // namespace
+
+std::string AssetRoot() {
+    if (const char* env = SDL_getenv("SQUABBLE_ASSETS")) return env;
+    // Next to the executable (Windows zip / portable install).
+    if (const char* base = SDL_GetBasePath()) {
+        const std::string beside = std::string(base) + "assets/";
+        if (IsDirectory(beside)) return beside;
+    }
+    const std::string root = PrefAssetsDir();
+#if defined(SDL_PLATFORM_ANDROID)
+    static bool unpacked = false;
+    if (!unpacked) { unpacked = true; EnsureApkAssets(root); }
+#endif
     return root;
 }
 

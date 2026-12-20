@@ -1,0 +1,84 @@
+name: Test builds
+# Code-only builds (no game data). Uploaded to a DRAFT release; data is added locally.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSQUABBLE_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p pkg/squabble
+          cp build/src/app/Release/squabble.exe pkg/squabble/
+          cp build/tools/importer/Release/squabble-import.exe pkg/squabble/
+          cp build/src/app/Release/*.dll pkg/squabble/ 2>/dev/null || true
+          cat > pkg/squabble/README.txt <<'TXT'
+          Squabble test build (Windows x64)
+
+          The game data is NOT included in this zip unless it came with an assets folder.
+          To import it yourself from your own copy of the XBLA release:
+            squabble-import.exe "Quarrel! (World) (XBLA).zip" assets
+          Put the resulting assets folder next to squabble.exe, then run squabble.exe.
+          (Alternatively set SQUABBLE_ASSETS to the folder.)
+          TXT
+          cd pkg && 7z a -tzip ../squabble-windows-x64.zip squabble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: squabble-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bin
+          path: pkg/squabble
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Collect
+        run: cp android/app/build/outputs/apk/release/*.apk squabble-android-nodata.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: squabble-android-nodata.apk
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "test-build-${{ github.run_number }}" --draft \
+            --title "Test build ${{ github.run_number }}" \
+            --notes "Code only, no game data. Commit ${{ github.sha }}" \
+            squabble-windows-x64.zip squabble-android-nodata.apk
