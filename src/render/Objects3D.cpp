@@ -25,11 +25,16 @@ void CDynamicObject3D::AddBillboardQuad(const CCamera& camera, Vec3 centre, Vec2
     SBatchVertex q[4] = {{p[0].x, p[0].y, p[0].z, col, u0, v0}, {p[1].x, p[1].y, p[1].z, col, u1, v0},
                          {p[2].x, p[2].y, p[2].z, col, u1, v1}, {p[3].x, p[3].y, p[3].z, col, u0, v1}};
     const SBatchVertex tri[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
+    const int page = im ? im->page : 0;
+    if (mRuns.empty() || mRuns.back().texture != texture || mRuns.back().page != page)
+        mRuns.push_back({texture, frame, page, mVerts.size(), 0});
+    mRuns.back().count += 6;
     mVerts.insert(mVerts.end(), tri, tri + 6);
 }
 
 void CDynamicObject3D::Render(CRenderContext3D& ctx) {
     mVerts.clear();
+    mRuns.clear();
     BuildVertices(ctx.Camera(), mpcTexture);
     if (mVerts.empty()) return;
     IRenderDevice& dev = ctx.Device();
@@ -46,8 +51,6 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
     DrawCall dc;
     dc.vertexFormat = EVertexFormat::PositionColourTex;
     dc.vertexBuffer = mBuffer;
-    dc.count = uint32_t(mVerts.size());
-    dc.textures[0] = ctx.Textures().BindTexture(mpcTexture, miFrame);
     dc.constants = &c;
     if (ctx.mePass == ERenderPass3D::GlowAndBlur) {
         dc.technique = ETechnique::DefaultGlowAndBlurAlphaTest;
@@ -58,7 +61,14 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
         dc.blend = meBlend;
         dc.depth = EDepthMode::Test;
     }
-    dev.Draw(dc);
+    // Objects that add raw vertices (beams) have no runs: one draw.
+    if (mRuns.empty()) mRuns.push_back({mpcTexture, miFrame, 0, 0, mVerts.size()});
+    for (const SRun& run : mRuns) {
+        dc.first = uint32_t(run.first);
+        dc.count = uint32_t(run.count);
+        dc.textures[0] = ctx.Textures().BindTexture(run.texture, run.frame);
+        dev.Draw(dc);
+    }
 }
 
 void CBillboard3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
@@ -67,8 +77,21 @@ void CBillboard3D::BuildVertices(const CCamera& camera, const CTexture* texture)
 }
 
 void CBillboard3DGroup::BuildVertices(const CCamera& camera, const CTexture* texture) {
-    for (const SBillboard& b : mBillboards)
-        if (b.visible) AddBillboardQuad(camera, mWorld.TransformPoint(b.position), b.size, b.rotation, b.colour, texture, b.frame);
+    if (!mbCameraPlane) {
+        for (const SBillboard& b : mBillboards)
+            if (b.visible)
+                AddBillboardQuad(camera, mWorld.TransformPoint(b.position), b.size, b.rotation, b.colour,
+                                 b.texture ? b.texture : texture, b.frame);
+        return;
+    }
+    const Vec3 origin{mWorld.At(0, 3), mWorld.At(1, 3), mWorld.At(2, 3)};
+    const Vec3 right = camera.RetRight(), up = camera.RetUpVector(), back = camera.RetForward() * -1.0f;
+    const float k = mfPlaneScale;
+    for (const SBillboard& b : mBillboards) {
+        if (!b.visible) continue;
+        const Vec3 centre = origin + right * (b.position.x * k) + up * (b.position.y * k) + back * (b.position.z * k);
+        AddBillboardQuad(camera, centre, b.size * k, b.rotation, b.colour, b.texture ? b.texture : texture, b.frame);
+    }
 }
 
 void CBeam3D::BuildVertices(const CCamera& camera, const CTexture* texture) {

@@ -56,7 +56,9 @@ class CSoundBank;
 
 namespace app {
 
+class CGameCamera;
 class CLevelView;
+class CLittlePeopleView;
 class CScriptRenderer;
 
 struct SStartupOptions {
@@ -131,6 +133,10 @@ public:
     static game::CGame* RetGame();
     static const engine::data::Level* RetLevel();
     static CLevelView* RetLevelView();
+    // Level view (DECOMP-60): the map camera and the little people; null
+    // until a level is loaded with a render manager.
+    static CGameCamera* RetGameCamera();
+    static CLittlePeopleView* RetLittlePeople();
 };
 
 }  // namespace app
