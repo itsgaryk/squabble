@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "FontDescription.h"
 #include "GltfWriter.h"
+#include "render/FontGlyphs.h"
 #include "TexturePack.h"
 #include "XbgModel.h"
 
@@ -260,9 +262,34 @@ void TestGlb() {
     CHECK(json.find("\"min\":[0,0,1],\"max\":[1,1,1]") != std::string::npos);
 }
 
+// Font description round trip: the importer's JSON parses back into the
+// built-in character table, with the pack's spacing and line height.
+void TestFontDescription() {
+    CHECK(IsFontPack("BlackFont") && IsFontPack("ShoutFont") && !IsFontPack("General"));
+    TexturePack pack;
+    pack.pages.push_back(FakePng(64, 64, 0));
+    for (int i = 0; i < 182; ++i) pack.entries.push_back({0, uint32_t(10 + i % 7), 96, 0, 0, 0.1f, 0.1f});
+    const std::string json = FontDescriptionToJson(pack, "BlackFont");
+    XBJam::SFontDescription d;
+    std::string err;
+    CHECK(XBJam::ParseFontDescription(json, &d, &err));
+    CHECK(d.lineHeight == 96);
+    CHECK(d.spacing.x == 2.0f && d.spacing.y == 0.0f);
+    CHECK(d.charMap.size() > 0x216C && d.charMap['!'] == 0 && d.charMap['A'] == 32 && d.charMap['a'] == 58);
+    CHECK(d.charMap[' '] == 181 && d.charMap[0xDF] == 111 && d.charMap[0xFC] == 135 && d.charMap[0x2160] == 168);
+    CHECK(d.charMap['['] == -1);
+    CHECK(d.charMap == XBJam::CharMapFromGlyphs(XBJam::kGameTextGlyphs));
+    const std::string shout = FontDescriptionToJson(pack, "ShoutFont");
+    CHECK(XBJam::ParseFontDescription(shout, &d, &err));
+    CHECK(d.charMap['A'] == 0 && d.charMap['Z'] == 25 && d.charMap['!'] == 26 && d.charMap.size() <= 'a');
+    CHECK(XBJam::ParseFontDescription(FontDescriptionToJson(pack, "GenericFont"), &d, &err));
+    CHECK(d.spacing.x == -16.0f && d.spacing.y == -44.0f);
+}
+
 }  // namespace
 
 int main() {
+    TestFontDescription();
     TestTexturePackRoundTrip();
     TestTexturePackRejectsBadInput();
     TestAtlasHeader();

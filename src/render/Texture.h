@@ -98,6 +98,7 @@ public:
     TextureHandle RetWhiteTexture() const { return mWhite; }
 
     IRenderDevice& Device() { return mDevice; }
+    IAssetSource& Assets() { return mAssets; }
 
 private:
     TextureHandle UploadPage(const DecodedImage& img);

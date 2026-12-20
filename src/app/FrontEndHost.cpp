@@ -27,9 +27,8 @@ void Log(const char* text) {
 class CAppFrontEndServices final : public ui::IFrontEndServices {
 public:
     XBJam::CRenderManager* RetRenderManager() override { return CGameGlobals::RetRenderManager(); }
-    // 0x821a2178: the menu font. The glyph table of the font packs is not
-    // known yet (DECOMP-35), so labels are not drawn until it is.
-    XBJam::CBitmapFont* RetMenuFont() override { return nullptr; }
+    // 0x821a2178: the menu font (GenericFont).
+    XBJam::CBitmapFont* RetMenuFont() override { return CGameGlobals::RetMenuFont(); }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
     bool ReadAsset(const std::string& path, std::string* out) override {

@@ -18,6 +18,7 @@
 #include "engine/data/Dictionary.h"
 #include "game/EngineData.h"
 #include "input/SdlInputDevices.h"
+#include "render/FontGlyphs.h"
 #include "render/RenderManager.h"
 #include "script/EngineLuaManager.h"
 
@@ -92,6 +93,12 @@ struct SState {
     engine::data::StringTable gameText;
     std::unique_ptr<CMusicManager> musicManager;
     XBJam::CSoundBank* uiSoundBank = nullptr;       // 0x8284b640
+    // Bitmap fonts (DECOMP-35), created with CGameText's glyph tables.
+    XBJam::CBitmapFont* menuFont = nullptr;          // 0x8284b64c GenericFont
+    XBJam::CBitmapFont* blackFont = nullptr;         // 0x8284b648
+    XBJam::CBitmapFont* blackFontItalic = nullptr;   // 0x8284b688
+    XBJam::CBitmapFont* blackFontBold = nullptr;     // 0x8284b68c
+    XBJam::CBitmapFont* shoutFont = nullptr;         // 0x8284b644
 
     // Lua table hosts.
     script::LoggingHosts loggingHosts{[](std::string_view line) {
@@ -324,6 +331,9 @@ void CGameGlobals::StartLoad() {
         if (!ok || !engine::data::LoadStringTable(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
                                                   s.gameText, &error))
             Log("Couldn't load the game text");
+        // 0x821a1650: controller button tags become the font's icon glyphs.
+        for (const auto& [key, value] : std::vector(s.gameText.entries()))
+            s.gameText.set(key, XBJam::ExpandGameTextTags(value));
     }
 
     Log("Create Word List");  // 0x821f4f40 CWordList::CWordList
@@ -339,11 +349,15 @@ void CGameGlobals::StartLoad() {
     Log("Init Lua");
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->RunScript("Scripts/gameinit.lua");
 
+    // ISystem init 0x821a8f88 / 0x821a9004: GenericFont (spacing -16, -44) is
+    // the menu font, BlackFont (2, 0) the plain one.
     Log("Load Fonts 1");
+    if (s.renderManager) {
+        s.menuFont = s.renderManager->LoadBitmapFont("Textures/GenericFont.xbjampack");
+        s.blackFont = s.renderManager->LoadBitmapFont("Textures/BlackFont.xbjampack");
+    }
     Log("Load general Textures");
     if (s.renderManager) {
-        s.renderManager->TextureManager().LoadTexture("Textures/GenericFont.xbjampack");
-        s.renderManager->TextureManager().LoadTexture("Textures/BlackFont.xbjampack");
         s.renderManager->TextureManager().LoadTexture("Textures/General.xbjampack");
     }
 }
@@ -372,8 +386,11 @@ void CGameGlobals::StartLoadExtra() {
         lua->RunScript("Scripts/Tutorial.lua");
     }
     if (s.renderManager) {
-        s.renderManager->TextureManager().LoadTexture("Textures/BlackFontBold.xbjampack");
-        s.renderManager->TextureManager().LoadTexture("Textures/BlackFontItalic.xbjampack");
+        // 0x821a5cec: BlackFontBold / BlackFontItalic (2, 0); ShoutFont (2, 0)
+        // with its own table (0x821a46c8, created on first use there).
+        s.blackFontBold = s.renderManager->LoadBitmapFont("Textures/BlackFontBold.xbjampack");
+        s.blackFontItalic = s.renderManager->LoadBitmapFont("Textures/BlackFontItalic.xbjampack");
+        if (!s.shoutFont) s.shoutFont = s.renderManager->LoadBitmapFont("Textures/ShoutFont.xbjampack");
     }
     Log("Load UI audio");
     if (XBJam::CAudioManager* audio = Audio()) {
@@ -398,6 +415,11 @@ script::CGameCameraData& CGameGlobals::RetGameCameraData() { return S().gameCame
 script::CChallengeLevelDataHost& CGameGlobals::RetChallengeData() { return S().challengeHost; }
 game::CWordList& CGameGlobals::RetWordList() { return S().wordList; }
 const engine::data::StringTable& CGameGlobals::RetGameText() { return S().gameText; }
+XBJam::CBitmapFont* CGameGlobals::RetMenuFont() { return S().menuFont; }
+XBJam::CBitmapFont* CGameGlobals::RetBlackFont() { return S().blackFont; }
+XBJam::CBitmapFont* CGameGlobals::RetBlackFontItalic() { return S().blackFontItalic; }
+XBJam::CBitmapFont* CGameGlobals::RetBlackFontBold() { return S().blackFontBold; }
+XBJam::CBitmapFont* CGameGlobals::RetShoutFont() { return S().shoutFont; }
 CMusicManager* CGameGlobals::RetMusicManager() { return S().musicManager.get(); }
 XBJam::CSoundBank* CGameGlobals::RetUISoundBank() { return S().uiSoundBank; }
 XBJam::CRenderManager* CGameGlobals::RetRenderManager() { return S().renderManager; }

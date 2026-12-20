@@ -8,6 +8,7 @@
 
 #include "render/Json.h"
 #include "render/NullRenderDevice.h"
+#include "render/FontGlyphs.h"
 #include "render/RenderManager.h"
 
 using namespace XBJam;
@@ -297,24 +298,66 @@ void TestText() {
     CHECK_NEAR(g[1].x0, 18);          // 16 + spacing 2
     CHECK_NEAR(g[2].x0, 18 + 10 + 34); // B 8+2, space 32+2
     Vec2 size = text.RetTextSize();
-    CHECK_NEAR(size.x, 18 + 10 + 34 + 18);
+    CHECK_NEAR(size.x, 18 + 10 + 34 + 16); // the last glyph's spacing is not counted
+    CHECK_NEAR(size.y, 32);
     text.SetText("A\nBB");
     const auto& g2 = text.UpdateVerts();
     CHECK(g2.size() == 3);
     CHECK_NEAR(g2[1].y0, 36); // size 32 + spacing.y 4
     CHECK_NEAR(g2[1].x0, 0);
+    CHECK_NEAR(text.RetTextSize().y, 32 + 36);
+    text.SetText("A?A"); // no glyph: skipped without advancing
+    const auto& gq = text.UpdateVerts();
+    CHECK(gq.size() == 2);
+    CHECK_NEAR(gq[1].x0, 18);
     text.SetCentred(true);
     text.SetText("BB");
     const auto& g3 = text.UpdateVerts();
-    CHECK_NEAR(g3[0].x0, -10); // line width 20 centred
+    CHECK_NEAR(g3[0].x0, -9); // line width 18 centred
     CBitmapFont bold(t, CBitmapFont::CharMapFromString("BA "), {0, 0}, 0);
     text.SetCentred(false);
     text.SetStyleFonts(nullptr, &bold);
     text.SetText("A<b>A</b>A");
     const auto& g4 = text.UpdateVerts();
     CHECK(g4.size() == 3);
-    CHECK(g4[0].image == 0 && g4[1].image == 1 && g4[2].image == 0);
+    // Image indices come from the main font's table; the bold font supplies
+    // the texture and its own spacing.
+    CHECK(g4[0].image == 0 && g4[1].image == 0 && g4[2].image == 0);
+    CHECK_NEAR(g4[2].x0, 18 + 16);
     CHECK(DecodeUtf8("\xC3\xA9") == std::u32string(1, char32_t(0xE9)));
+}
+
+void TestFontGlyphs() {
+    CHECK(kGameTextGlyphs.size() == 182 && kShoutGlyphs.size() == 27);
+    const std::vector<int> map = CharMapFromGlyphs(kGameTextGlyphs);
+    CHECK(map['!'] == 0 && map['Z'] == 57 && map['a'] == 58 && map['z'] == 83 && map[' '] == 181);
+    CHECK(map[0xC4] == 92 && map[0xD6] == 106 && map[0xDC] == 110 && map[0xDF] == 111); // Ä Ö Ü ß
+    CHECK(map[0xE4] == 117 && map[0xF6] == 131 && map[0xFC] == 135);                   // ä ö ü
+    CHECK(map[0x2160] == 168 && map[0x216C] == 180);
+    CHECK(BuiltInGlyphsForPack("Textures/ShoutFont.xbjampack") == kShoutGlyphs);
+    CHECK(DefaultSpacingForPack("Textures/GenericFont.xbjampack").y == -44.0f);
+    CHECK(FontDescriptionPathFor("Textures\\BlackFont.xbjampack") == "Textures/BlackFont.font.json");
+    CHECK(ExpandGameTextTags("Press <A> or <LB>/<RS>, <ID> x<q>") ==
+          "Press \xE2\x85\xA0 or \xE2\x85\xA4/\xE2\x85\xA8, \xE2\x85\xA9 xq");
+
+    // CRenderManager::LoadBitmapFont: the description when present, the
+    // built-in table otherwise.
+    Fixture f;
+    f.assets.files["Textures/Test.font.json"] =
+        R"({"format": "squabble-font-1", "spacing": [3, 1], "lineHeight": 40,
+            "glyphs": [{"char": 65, "entry": 1}, {"char": 66, "entry": 0}]})";
+    CRenderManager rm(f.device, f.assets, f.decoder);
+    CBitmapFont* font = rm.LoadBitmapFont("Textures/Test.xbjampack");
+    CHECK(font && font->RetImageForChar('A') == 1 && font->RetImageForChar('B') == 0);
+    CHECK(font && font->RetSize() == 40 && font->RetSpacing().x == 3.0f);
+    const Vec2 sp{-16, 0};
+    font = rm.LoadBitmapFont("Textures/Test.xbjampack", &sp);
+    CHECK(font && font->RetSpacing().x == -16.0f);
+    f.assets.files.erase("Textures/Test.font.json");
+    font = rm.LoadBitmapFont("Textures/Test.xbjampack");
+    CHECK(font && font->RetImageForChar('!') == 0 && font->RetImageForChar('a') == 58);
+    CHECK(font && font->RetSize() == 32 && font->RetSpacing().x == 2.0f);
+    CHECK(rm.LoadBitmapFont("Textures/Missing.xbjampack") == nullptr);
 }
 
 void TestCamera() {
@@ -561,6 +604,7 @@ int main() {
     TestTexturesAndAtlas();
     TestBatching();
     TestText();
+    TestFontGlyphs();
     TestCamera();
     TestRenderTree3D();
     TestParticles();

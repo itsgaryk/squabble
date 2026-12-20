@@ -49,6 +49,7 @@
 
 class CMusicManager;
 namespace XBJam {
+class CBitmapFont;
 class CRenderManager;
 class CSoundBank;
 }  // namespace XBJam
@@ -98,6 +99,12 @@ public:
     static script::CChallengeLevelDataHost& RetChallengeData(); // 0x821a2238
     static game::CWordList& RetWordList();
     static const engine::data::StringTable& RetGameText();  // 0x821a2278
+    // Bitmap fonts (null until StartLoad / StartLoadExtra created them).
+    static XBJam::CBitmapFont* RetMenuFont();         // 0x821a2178 GenericFont
+    static XBJam::CBitmapFont* RetBlackFont();        // 0x821a2188
+    static XBJam::CBitmapFont* RetBlackFontItalic();  // 0x821a2198
+    static XBJam::CBitmapFont* RetBlackFontBold();    // 0x821a21a8
+    static XBJam::CBitmapFont* RetShoutFont();        // 0x8284b644
     static CMusicManager* RetMusicManager();                // 0x8284b5f8
     static XBJam::CSoundBank* RetUISoundBank();             // 0x821a21c8 (0x8284b640)
     // The real render manager, or null when headless.

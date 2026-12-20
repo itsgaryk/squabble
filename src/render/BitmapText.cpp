@@ -1,6 +1,7 @@
 #include "render/BitmapText.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "render/RenderContext.h"
 #include "render/Texture.h"
@@ -30,8 +31,10 @@ CBitmapFont::CBitmapFont(CTexture* texture, std::vector<int> charToImage, Vec2 s
     : mpcTexture(texture), mCharToImage(std::move(charToImage)), mvSpacing(spacing), miSize(size) {
     if (mpcTexture) {
         mbMultiPage = mpcTexture->RetNumPages() > 1;
+        // CBitmapText::SetFont (0x82208dd0) takes the line height from the
+        // font's first image.
         if (miSize <= 0)
-            for (const auto& im : mpcTexture->mImages) miSize = std::max(miSize, im.height);
+            if (const STextureImage* first = mpcTexture->RetImage(0)) miSize = first->height;
     }
 }
 
@@ -61,6 +64,17 @@ Vec2 CBitmapText::RetTextSize() {
     return mvSize;
 }
 
+// 0x82209068 CBitmapText::UpdateVerts. Layout, as the original:
+//   * every glyph is its image rectangle, placed with its top-left at the pen;
+//     the pen then moves right by image width + spacing.x (no kerning, no
+//     per-glyph offsets: the packs bake the side bearings into the images);
+//   * a character with no glyph is skipped without moving the pen;
+//   * '\n' moves the pen to the next line, line height + spacing.y lower
+//     (half the line height + spacing.y + 5 with the half-line flag, +0x165);
+//   * the text size is (widest line - spacing.x, lines * line height +
+//     (lines - 1) * spacing.y);
+//   * <b> and <i> switch to the bold / italic font (+0x128 / +0x124) and
+//     </b> </i> back; glyph indices always come from the main font's table.
 const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
     if (!mbVertsDirty) return mGlyphs;
     mbVertsDirty = false;
@@ -69,22 +83,25 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
     if (!mpcFont) return mGlyphs;
 
     enum { Regular, Italic, Bold } style = Regular;
-    const int lineHeight = mpcFont->RetSize() + int(mpcFont->RetSpacing().y) + miLineSpacing;
+    const float lineHeight = float(mpcFont->RetSize());
+    const Vec2 baseSpacing = mpcFont->RetSpacing();
     float x = 0, y = 0;
+    float height = lineHeight;
     size_t lineStart = 0;
     auto finishLine = [&]() {
-        mvSize.x = std::max(mvSize.x, x);
+        const float lineWidth = x - baseSpacing.x;
+        mvSize.x = std::max(mvSize.x, lineWidth);
         if (mbCentred)
             for (size_t i = lineStart; i < mGlyphs.size(); ++i) {
-                mGlyphs[i].x0 -= x * 0.5f;
-                mGlyphs[i].x1 -= x * 0.5f;
+                mGlyphs[i].x0 -= lineWidth * 0.5f;
+                mGlyphs[i].x1 -= lineWidth * 0.5f;
             }
         lineStart = mGlyphs.size();
     };
 
     for (size_t i = 0; i < msText.size(); ++i) {
         char32_t c = msText[i];
-        if (c == U'<') { // inline style tags, as parsed by UpdateVerts
+        if (c == U'<') { // inline style tags
             std::u32string_view rest(msText.data() + i, msText.size() - i);
             if (rest.starts_with(U"<b>")) { style = Bold; i += 2; continue; }
             if (rest.starts_with(U"<i>")) { style = Italic; i += 2; continue; }
@@ -93,19 +110,18 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
         if (c == U'\n') {
             finishLine();
             x = 0;
-            y += float(lineHeight);
+            y += mbHalfLines ? std::floor(lineHeight * 0.5f) + baseSpacing.y + 5.0f : lineHeight + baseSpacing.y;
+            height += lineHeight + baseSpacing.y + float(miLineSpacing);
+            y += float(miLineSpacing);
             continue;
         }
+        const int image = mpcFont->RetImageForChar(c);
+        if (image < 0) continue;
         CBitmapFont* font = mpcFont;
         if (style == Bold && mpcBold) font = mpcBold;
         if (style == Italic && mpcItalic) font = mpcItalic;
-        int image = font->RetImageForChar(c);
-        if (image < 0) image = mpcFont->RetImageForChar(U'?');
         const STextureImage* im = font->RetTexture() ? font->RetTexture()->RetImage(image) : nullptr;
-        if (!im) {
-            x += float(font->RetSize()) * 0.5f + font->RetSpacing().x; // unknown glyph: blank advance
-            continue;
-        }
+        if (!im) continue;
         SGlyphQuad q;
         q.texture = font->RetTexture();
         q.image = image;
@@ -114,11 +130,11 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
         q.x1 = x + float(im->width);
         q.y1 = y + float(im->height);
         q.u0 = im->u0; q.v0 = im->v0; q.u1 = im->u1; q.v1 = im->v1;
-        if (c != U' ') mGlyphs.push_back(q);
+        if (c != U' ') mGlyphs.push_back(q); // the space image is blank
         x += float(im->width) + font->RetSpacing().x;
     }
     finishLine();
-    mvSize.y = y + float(mpcFont->RetSize());
+    mvSize.y = height;
     return mGlyphs;
 }
 

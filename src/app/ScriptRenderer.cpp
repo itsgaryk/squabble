@@ -11,11 +11,11 @@ CScriptRenderer::~CScriptRenderer() {
     }
 }
 
-// The character map of the font packs is not known yet (DECOMP-35); fonts get
-// an empty map until it is.
+// 0x82218ec8: the font gets the Lua manager's glyph table (+0x30, the same
+// CGameText table the engine fonts use) and spacing (size, 0).
 int CScriptRenderer::CreateBitmapFont(std::string_view textureName, float size) {
-    XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(std::string(textureName));
-    mFonts.push_back(mManager.CreateBitmapFont(texture, {}, {size, 0.0f}));
+    const XBJam::Vec2 spacing{size, 0.0f};
+    mFonts.push_back(mManager.LoadBitmapFont(std::string(textureName), &spacing));
     return static_cast<int>(mFonts.size()) - 1;
 }
 

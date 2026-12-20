@@ -84,6 +84,11 @@ public:
 
     // Script CreateFont(pack, spacing). charMap: see CBitmapFont.
     CBitmapFont* CreateBitmapFont(CTexture* texture, std::vector<int> charMap, Vec2 spacing, int size = 0);
+    // Loads a font pack ("Textures/BlackFont.xbjampack") and its description
+    // (<pack>.font.json, written by the importer; the built-in tables of
+    // render/FontGlyphs.h when missing). `spacing` overrides the description's
+    // spacing (Script CreateFont passes its own). Null if the texture is missing.
+    CBitmapFont* LoadBitmapFont(const std::string& packName, const Vec2* spacing = nullptr);
     CBitmapText* CreateBitmapText(CRenderTree* tree, CBitmapFont* font, const std::string& utf8Text);
     void DestroyBitmapText(CBitmapText* text);
 
