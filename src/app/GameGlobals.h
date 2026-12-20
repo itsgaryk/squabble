@@ -50,6 +50,7 @@
 class CMusicManager;
 namespace XBJam {
 class CBitmapFont;
+class CCamera;
 class CRenderManager;
 class CSoundBank;
 }  // namespace XBJam
@@ -113,6 +114,9 @@ public:
     static XBJam::CRenderManager* RetRenderManager();
     static script::CGameHost& RetGameHost();
     static script::CQuarrelHost& RetQuarrelHost();
+    static script::CGameTextHost& RetGameTextHost();         // dynamic text tokens
+    // The game's 3D render camera (strategic view); null when headless.
+    static XBJam::CCamera* RetGameRenderCamera();
 
     // Plays a cue on the UI sound bank (the game's PlaySound(name) calls).
     static int PlaySound(std::string_view cue);

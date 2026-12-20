@@ -15,6 +15,13 @@
 //   --press KEYS        front-end keystrokes, comma separated (up, down, left,
 //                       right, a, b, x, y, lb, rb), one every --press-interval
 //                       frames (default 45) from frame 60: scripted menu runs
+//               In a match (GamePlayScene up) they go to the game instead;
+//               there also start, back, lt, rt and type:WORD (letters).
+//   --match NAME        start a local match on Levels/NAME.json straight away
+//                       (player 1 local, the rest computer players)
+//   --players N         players in the --match (default from the level name)
+//   --autoplay          the computer plays the local player too (via the input path)
+//   --seed N            seed the shared random generator for --match
 //   --ceremony NAME     with --level: start the level empty and run the Lua
 //                       ceremony NAME (e.g. Ceremony_LevelAssemble) as a thread
 //   --screenshot PATH   save the last frame as a BMP (with --frames)
@@ -31,10 +38,12 @@
 
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
+#include "app/MatchHost.h"
 #include "app/Screenshot.h"
 #include "engine/App.h"
 #include "engine/Debug.h"
 #include "input/FrontEndInput.h"
+#include "ui/FrontEnd.h"
 #include "platform/Platform.h"
 
 namespace {
@@ -52,16 +61,53 @@ std::uint16_t KeyFromName(const std::string& name) {
     return 0;
 }
 
-std::vector<std::uint16_t> ParseKeys(const std::string& list) {
-    std::vector<std::uint16_t> keys;
+std::vector<std::string> ParseKeys(const std::string& list) {
+    std::vector<std::string> keys;
     size_t start = 0;
     while (start <= list.size()) {
         size_t comma = list.find(',', start);
         if (comma == std::string::npos) comma = list.size();
-        if (std::uint16_t vk = KeyFromName(list.substr(start, comma - start))) keys.push_back(vk);
+        if (comma > start) keys.push_back(list.substr(start, comma - start));
         start = comma + 1;
     }
     return keys;
+}
+
+// --press name -> the pad button the game reads (CMatchHost input).
+bool ButtonFromName(const std::string& name, XBJam::EInputButton* out) {
+    static const struct { const char* name; XBJam::EInputButton button; } kButtons[] = {
+        {"a", XBJam::INPUT_BUTTON_A},          {"b", XBJam::INPUT_BUTTON_B},
+        {"x", XBJam::INPUT_BUTTON_X},          {"y", XBJam::INPUT_BUTTON_Y},
+        {"lb", XBJam::INPUT_BUTTON_LEFT_SHOULDER}, {"rb", XBJam::INPUT_BUTTON_RIGHT_SHOULDER},
+        {"up", XBJam::INPUT_BUTTON_DPAD_UP},   {"down", XBJam::INPUT_BUTTON_DPAD_DOWN},
+        {"left", XBJam::INPUT_BUTTON_DPAD_LEFT}, {"right", XBJam::INPUT_BUTTON_DPAD_RIGHT},
+        {"start", XBJam::INPUT_BUTTON_START},  {"back", XBJam::INPUT_BUTTON_BACK},
+        {"lt", XBJam::INPUT_BUTTON_LEFT_TRIGGER}, {"rt", XBJam::INPUT_BUTTON_RIGHT_TRIGGER},
+    };
+    for (const auto& k : kButtons)
+        if (name == k.name) {
+            *out = k.button;
+            return true;
+        }
+    return false;
+}
+
+bool InMatchScene() {
+    if (!app::CMatchHost::RetActive()) return false;
+    ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd();
+    if (!fe) return true;
+    const std::vector<std::string> files = fe->RetChainFiles();
+    return !files.empty() && files.back() == "GamePlayScene.xur";
+}
+
+void PressKey(const std::string& name) {
+    if (InMatchScene()) {
+        XBJam::EInputButton button;
+        if (name.rfind("type:", 0) == 0) app::CMatchHost::InjectText(name.substr(5));
+        else if (ButtonFromName(name, &button)) app::CMatchHost::InjectButton(button);
+        return;
+    }
+    if (std::uint16_t vk = KeyFromName(name)) app::CFrontEndHost::InjectKey(vk, 0);
 }
 
 }  // namespace
@@ -79,6 +125,10 @@ int main(int argc, char** argv) {
     std::string press;
     long pressInterval = 45;
     bool frontEnd = true;
+    std::string matchLevel;
+    int matchPlayers = 0;
+    bool autoplay = false;
+    unsigned long seed = 0;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--headless") == 0) headless = true;
         else if (std::strcmp(argv[i], "--offscreen") == 0) offscreen = true;
@@ -91,6 +141,10 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--language") == 0 && i + 1 < argc) language = argv[++i];  // e.g. German
         else if (std::strcmp(argv[i], "--no-frontend") == 0) frontEnd = false;
         else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) press = argv[++i];
+        else if (std::strcmp(argv[i], "--match") == 0 && i + 1 < argc) matchLevel = argv[++i];
+        else if (std::strcmp(argv[i], "--players") == 0 && i + 1 < argc) matchPlayers = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--autoplay") == 0) autoplay = true;
+        else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
         else if (std::strcmp(argv[i], "--press-interval") == 0 && i + 1 < argc)
             pressInterval = std::strtol(argv[++i], nullptr, 10);
     }
@@ -121,12 +175,27 @@ int main(int argc, char** argv) {
             if (!ceremony.empty()) app::CGameGlobals::StartScriptThread(ceremony);
         });
     }
+    if (!matchLevel.empty()) {
+        app::CMatchHost::SetAutoplay(autoplay);
+        app::CGameGlobals::AddInitStep([matchLevel, matchPlayers, seed] {
+            app::SMatchSetup setup;
+            setup.level = matchLevel;
+            setup.numPlayers = matchPlayers;
+            if (setup.numPlayers <= 0) {
+                const size_t p = matchLevel.find("Player");
+                setup.numPlayers = p != std::string::npos && p > 0 ? matchLevel[p - 1] - '0' : 2;
+            }
+            setup.seed = static_cast<std::uint32_t>(seed);
+            if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd()) fe->NavigateFirst("GamePlayScene.xur");
+            app::CMatchHost::Start(setup);
+        });
+    }
     if (!press.empty() && pressInterval > 0) {
         app::CGameGlobals::AddUpdateStep([keys = ParseKeys(press), pressInterval, n = 0L](float) mutable {
             ++n;
             if (n < 60 || (n - 60) % pressInterval != 0) return;
             const size_t index = static_cast<size_t>((n - 60) / pressInterval);
-            if (index < keys.size()) app::CFrontEndHost::InjectKey(keys[index], 0);
+            if (index < keys.size()) PressKey(keys[index]);
         });
     }
     long frame = 0;

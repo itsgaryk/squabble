@@ -9,6 +9,7 @@
 #include "app/GameCamera.h"
 #include "app/LevelView.h"
 #include "app/LittlePeople.h"
+#include "app/MatchHost.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
 #include "audio/GameSounds.h"
@@ -164,9 +165,19 @@ struct SState {
         services.waveLittlePeople = [this] {
             if (littlePeople) littlePeople->PlayAllAction(little_action::kGameStartWave);
         };
+        services.setDynamicText = [this](int token, std::string_view text) {
+            gameTextHost->SetDynamicText(token, std::string(text));
+        };
+        // In-game screens (DECOMP-67/59).
+        services.playerName = [](int owner) { return CMatchHost::RetPlayerName(owner); };
+        services.localOwner = [] { return CMatchHost::RetLocalOwner(); };
+        services.transferSize = [] { return CMatchHost::RetTransferSize(); };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
         quarrelHost->SetReturnAmbience([] { audio::CGameSounds::ReturnAmbience(); });
+        quarrelHost->SetDynamicTextSink([this](int token, std::string_view text) {
+            gameTextHost->SetDynamicText(token, std::string(text));
+        });
 
         hosts = loggingHosts.Hosts();  // Scene, Button, AmbientEffectManager stay stubs
         hosts.wordList = &wordListHost;
@@ -241,6 +252,7 @@ void CreateGameObjects() {
 void DestroyGameObjects() {
     SState& s = S();
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
+    CMatchHost::Shutdown();
     CFrontEndHost::Destroy();
     s.scriptAudio.SetBank(nullptr);
     s.littlePeople.reset();
@@ -494,6 +506,8 @@ XBJam::CSoundBank* CGameGlobals::RetUISoundBank() { return S().uiSoundBank; }
 XBJam::CRenderManager* CGameGlobals::RetRenderManager() { return S().renderManager; }
 script::CGameHost& CGameGlobals::RetGameHost() { return *S().gameHost; }
 script::CQuarrelHost& CGameGlobals::RetQuarrelHost() { return *S().quarrelHost; }
+script::CGameTextHost& CGameGlobals::RetGameTextHost() { return *S().gameTextHost; }
+XBJam::CCamera* CGameGlobals::RetGameRenderCamera() { return S().gameCamera; }
 
 int CGameGlobals::PlaySound(std::string_view cue) {
     XBJam::CSoundBank* bank = S().uiSoundBank;

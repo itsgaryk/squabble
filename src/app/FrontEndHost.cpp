@@ -5,6 +5,7 @@
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
+#include "app/MatchHost.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
 #include "engine/System.h"
@@ -86,22 +87,26 @@ void CAppFrontEndServices::OnAction(ui::EFrontEndAction action) {
 }
 
 // The local stand-in for GameConnectScene -> LoadingScene -> GamePlayScene
-// (the console's QNet session and the CGame setup in between are DECOMP-41
-// work): loads the level for the chosen player count, runs the assemble
-// ceremony and swaps the menus for the in-game scene.
+// (the console's QNet session in between is not needed locally): the match
+// for the chosen player count runs in CMatchHost (DECOMP-67), which loads
+// the level, runs the assemble ceremony and drives CGame.
 void StartLocalGame() {
     SHost& h = H();
-    const int players = PlayersInSetup(h.frontEnd->State());
-    const std::string level = CFrontEndHost::LevelForPlayers(players);
+    const ui::SFrontEndState& state = h.frontEnd->State();
+    const int players = PlayersInSetup(state);
+    SMatchSetup setup;
+    setup.level = CFrontEndHost::LevelForPlayers(players);
+    setup.numPlayers = players;
+    setup.localOwner = 0;
     XBJam::Debug_SetChannel("FrontEnd");
-    XBJam::Debug_Printf("Start local game: %d players, %s", players, level.c_str());
+    XBJam::Debug_Printf("Start local game: %d players, %s", players, setup.level.c_str());
     if (XBJam::ISystem* system = XBJam::ISystem::Get()) {
         XBJam::IInputManager& input = system->RetInputManager();
         input.SetActivePad(0);  // 0x821525c8
         input.LockToPad(0, true);
     }
-    if (CGameGlobals::LoadLevel(level, true)) CGameGlobals::StartScriptThread("Ceremony_LevelAssemble");
     h.frontEnd->NavigateFirst("GamePlayScene.xur");
+    CMatchHost::Start(setup);
 }
 
 }  // namespace
@@ -141,6 +146,7 @@ void CFrontEndHost::Update(float dt) {
         h.startGamePending = false;
         StartLocalGame();
     }
+    CMatchHost::Update(dt);  // the running match (CGame::Update, HUD)
 }
 
 void CFrontEndHost::Destroy() {

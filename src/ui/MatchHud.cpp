@@ -1,0 +1,344 @@
+#include "ui/MatchHud.h"
+
+#include <cctype>
+#include <cmath>
+
+#include "game/WordList.h"
+#include "render/BitmapText.h"
+#include "render/RenderManager.h"
+#include "render/Sprite.h"
+#include "render/Texture.h"
+#include "ui/FrontEndServices.h"
+#include "ui/XuiTypes.h"
+
+namespace ui {
+
+namespace cards {
+int FaceForOwner(int owner) {
+    static const int k[] = {kFaceRed, kFaceBlue, kFaceYellow, kFaceGreen};
+    return owner >= 0 && owner < 4 ? k[owner] : kFaceGrey;
+}
+int BackForOwner(int owner) {
+    static const int k[] = {kBackRed, kBackBlue, kBackYellow, kBackGreen};
+    return owner >= 0 && owner < 4 ? k[owner] : kBackGrey;
+}
+int GlowForOwner(int owner) {
+    static const int k[] = {kGlowRed, kGlowBlue, kGlowYellow, kGlowGreen};
+    return owner >= 0 && owner < 4 ? k[owner] : kGlowGrey;
+}
+int ScoreFrame(int score) {
+    static const int kScores[] = {1, 2, 3, 4, 5, 6, 10, 12, 15};
+    for (int i = 0; i < 9; ++i)
+        if (kScores[i] == score) return kScore1 + i;
+    return -1;
+}
+int LetterFrame(char c) {
+    const int u = std::toupper(static_cast<unsigned char>(c));
+    return u >= 'A' && u <= 'Z' ? kLetterA + (u - 'A') : -1;
+}
+}  // namespace cards
+
+namespace hud {
+int DotForOwner(int owner) {
+    static const int k[] = {13, 11, 14, 12};
+    return owner >= 0 && owner < 4 ? k[owner] : 0;
+}
+int RingForOwner(int owner) {
+    static const int k[] = {60, 58, 61, 59};
+    return owner >= 0 && owner < 4 ? k[owner] : 54;
+}
+int BigRingForOwner(int owner) {
+    static const int k[] = {4, 2, 5, 3};
+    return owner >= 0 && owner < 4 ? k[owner] : 2;
+}
+}  // namespace hud
+
+namespace {
+
+constexpr float kPromptX = 50.0f;         // after the slide-in (not recovered)
+constexpr float kPromptScale = 0.35f;     // 0x82003f9c
+constexpr int kPromptDepth = 40;          // CGame::CGame
+constexpr float kCardSpacing = 104.0f;    // card face 98 px + gap
+constexpr float kCardScale = 1.0f;
+constexpr float kLetterScale = 0.8f;
+constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
+
+void SetAnchor(XBJam::CRenderObject* o, int align) {
+    const SAnchor a = AnchorFromAlign(align);
+    o->SetAnchor(XBJam::Vec2{a.x, a.y});
+}
+
+void Show(XBJam::CRenderObject* o, bool show) {
+    if (o) o->SetVisible(show);
+}
+
+}  // namespace
+
+CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderManager)
+    : mServices(services), mpRM(renderManager) {
+    if (!mpRM) return;
+    mpTree = mpRM->CreateRenderTree();
+    mpCards = mpRM->TextureManager().LoadTexture("Textures/Cards.xbjampack");
+    mpHud = mpRM->TextureManager().LoadTexture("Textures/HUD.xbjampack");
+    mpGeneral = mpRM->TextureManager().LoadTexture("Textures/General.xbjampack");
+
+    // CGame::CGame 0x8218c4a8: the darkening sheet, General frame 177 scaled
+    // to the screen at depth 34.
+    mpDarken = MakeSprite(mpGeneral, 177, 34);
+    if (mpDarken) {
+        mpDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
+        mpDarken->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+        mpDarken->SetColour(XBJam::Colour{0, 0, 0, 0});
+    }
+    mpSelect = MakeText("GameOption_Map_Select", kPromptX, 315.0f, kPromptScale, 4, kPromptDepth);
+    mpDeselect = MakeText("GameOption_Map_Deselect", kPromptX, 350.0f, kPromptScale, 4, kPromptDepth);
+    mpEndTurn = MakeText("GameOption_Map_EndTurn", kPromptX, 385.0f, kPromptScale, 4, kPromptDepth);
+    mpTransfer = MakeText("GameOption_Transfer", kPromptX, 315.0f, kPromptScale, 4, kPromptDepth);
+    mpTransferConfirm = MakeText("GameOption_Transfer_Confirm", kPromptX, 350.0f, kPromptScale, 4, kPromptDepth);
+    mpTransferCancel = MakeText("GameOption_Transfer_Cancel", kPromptX, 385.0f, kPromptScale, 4, kPromptDepth);
+    mpSuddenDeath = MakeText("GameOption_SuddenDeath", kPromptX, 390.0f, 0.25f, 4, kPromptDepth);
+    mpBanner = MakeText("", 640.0f, 40.0f, 0.4f, 5, kPromptDepth);
+    mpTransferCount = MakeText("", 640.0f, 300.0f, 0.6f, 5, kPromptDepth);
+    static const char* const kQuarrelKeys[] = {
+        "GameOption_Quarrel_SelectLetter", "GameOption_Quarrel_Backspace", "GameOption_Quarrel_ClearWord",
+        "GameOption_Quarrel_JumbleLetters", "GameOption_Quarrel_SubmitWord", "GameOption_Quarrel_Concede"};
+    float y = 280.0f;
+    for (const char* key : kQuarrelKeys) {
+        mQuarrelPrompts.push_back(MakeText(key, kPromptX, y, 0.3f, 4, kPromptDepth));
+        y += 30.0f;
+    }
+    // CTimer: (656, 97) once it has slid in.
+    mpTimer = MakeText("", 656.0f, 97.0f, 0.6f, 5, kPromptDepth);
+    mpMessage = MakeText("", 640.0f, 300.0f, 0.5f, 5, kPromptDepth);
+    mpStatus = MakeText("", 640.0f, 200.0f, 0.4f, 5, kPromptDepth);
+    mpPlayPal = MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth);
+    mpCentre = MakeText("", 640.0f, 360.0f, 0.6f, 5, kPromptDepth);
+    mpCursor = MakeSprite(mpHud, hud::BigRingForOwner(0), 45);
+    mpSource = MakeSprite(mpHud, hud::RingForOwner(0), 46);
+    mpTarget = MakeSprite(mpHud, hud::kArrowUp, 44);
+    mpCardCursor = MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
+    Hide();
+}
+
+CMatchHud::~CMatchHud() {
+    if (!mpRM) return;
+    for (XBJam::CSprite* s : mAllSprites) mpRM->DestroySprite(s);
+    for (XBJam::CBitmapText* t : mAllTexts) mpRM->DestroyBitmapText(t);
+    if (mpTree) mpRM->DestroyRenderTree(mpTree);
+}
+
+XBJam::CBitmapText* CMatchHud::MakeText(const std::string& key, float x, float y, float scale, int align,
+                                        int depth) {
+    if (!mpRM) return nullptr;
+    XBJam::CBitmapText* t =
+        mpRM->CreateBitmapText(mpTree, mServices.RetMenuFont(), key.empty() ? std::string() : mServices.RetGameText(key));
+    t->SetPosition(XBJam::Vec2{x, y});
+    t->SetScale(XBJam::Vec2{scale, scale});
+    SetAnchor(t, align);
+    t->SetDepth(depth);
+    t->SetVisible(false);
+    mAllTexts.push_back(t);
+    return t;
+}
+
+XBJam::CSprite* CMatchHud::MakeSprite(XBJam::CTexture* tex, int frame, int depth) {
+    if (!mpRM) return nullptr;
+    XBJam::CSprite* s = mpRM->CreateSprite(mpTree, tex, frame);
+    SetAnchor(s, 5);
+    s->SetDepth(depth);
+    s->SetVisible(false);
+    mAllSprites.push_back(s);
+    return s;
+}
+
+void CMatchHud::SetText(XBJam::CBitmapText* t, const std::string& s) {
+    if (!t) return;
+    // Bitmap texts rebuild their vertices on every SetText; skip unchanged.
+    std::u32string now = t->RetText();
+    std::string cur;
+    for (char32_t c : now) cur.push_back(static_cast<char>(c));
+    if (cur != s) t->SetText(s);
+    t->SetVisible(!s.empty());
+}
+
+void CMatchHud::Hide() {
+    SHudModel hidden;
+    Sync(hidden, 0.0f);
+}
+
+SHudCardRow CMatchHud::RackRow(const CWordEntry& entry, int owner, float y, bool showCursor) {
+    SHudCardRow row;
+    row.letters = entry.RetRack();
+    row.owner = owner;
+    row.y = y;
+    for (int i = 0; i < entry.RetNumCards(); ++i) row.dim.push_back(entry.RetUsed(i));
+    row.cursor = showCursor ? entry.RetCursor() : -1;
+    return row;
+}
+
+SHudCardRow CMatchHud::WordRow(const std::string& word, int owner, float y) {
+    SHudCardRow row;
+    row.letters = word;
+    row.owner = owner;
+    row.y = y;
+    return row;
+}
+
+void CMatchHud::Sync(const SHudModel& model, float dt) {
+    mModel = model;
+    mfTime += dt;
+    if (!mpRM) return;
+    if (mpDarken) {
+        mpDarken->SetVisible(model.visible && model.darken > 0.0f);
+        mpDarken->SetColour(XBJam::Colour{0, 0, 0, model.darken});
+    }
+    SyncMap(dt);
+    SyncQuarrel();
+    SetText(mpPlayPal, model.visible ? model.playPal : std::string());
+    SetText(mpCentre, model.visible ? model.centre : std::string());
+}
+
+void CMatchHud::SyncMap(float) {
+    const SHudModel& m = mModel;
+    const bool map = m.visible && !m.quarrel;
+    // Territory markers: owner dot and troop count.
+    while (mMarkers.size() < m.territories.size()) {
+        SMarker mk;
+        mk.dot = MakeSprite(mpHud, hud::DotForOwner(0), 48);
+        mk.count = MakeText("", 0, 0, 0.3f, 5, 47);
+        mMarkers.push_back(mk);
+    }
+    const bool blink = std::fmod(mfTime, 0.5f) < 0.25f;
+    for (size_t i = 0; i < mMarkers.size(); ++i) {
+        SMarker& mk = mMarkers[i];
+        const bool on = map && i < m.territories.size() && m.territories[i].visible;
+        if (!on) {
+            Show(mk.dot, false);
+            Show(mk.count, false);
+            continue;
+        }
+        const SHudTerritory& t = m.territories[i];
+        if (mk.dot) {
+            mk.dot->SetFrame(hud::DotForOwner(t.owner));
+            mk.dot->SetPosition(XBJam::Vec2{t.x, t.y});
+            const float s = t.flashing && blink ? 0.7f : 0.45f;
+            mk.dot->SetScale(XBJam::Vec2{s, s});
+            mk.dot->SetVisible(t.owner >= 0);
+        }
+        if (mk.count) {
+            mk.count->SetPosition(XBJam::Vec2{t.x, t.y});
+            SetText(mk.count, std::to_string(t.troops));
+        }
+    }
+    auto place = [&](XBJam::CSprite* s, int territory, int frame, float scale) {
+        if (!s) return;
+        const bool on = map && territory >= 0 && territory < static_cast<int>(m.territories.size());
+        s->SetVisible(on);
+        if (!on) return;
+        s->SetFrame(frame);
+        s->SetPosition(XBJam::Vec2{m.territories[territory].x, m.territories[territory].y});
+        s->SetScale(XBJam::Vec2{scale, scale});
+    };
+    const float pulse = 0.45f + 0.05f * std::sin(mfTime * 6.0f);
+    place(mpCursor, m.cursor, hud::BigRingForOwner(m.cursorOwner), pulse);
+    place(mpSource, m.source, hud::RingForOwner(m.cursorOwner), 0.9f);
+    place(mpTarget, m.target, hud::kArrowUp, 0.8f);
+
+    Show(mpSelect, map && m.promptSelect && !m.promptTransfer);
+    Show(mpDeselect, map && m.promptDeselect && !m.promptTransfer);
+    Show(mpSuddenDeath, map && m.promptSuddenDeath);
+    if (mpEndTurn) {
+        const bool on = map && m.promptEndTurn && !m.promptTransfer;
+        mpEndTurn->SetVisible(on);
+        // 0x8218dd88: with nothing left to do the prompt sits in the centre
+        // and pulses (0.75 / 0.5 scale every 0.2 s).
+        if (m.promptEndTurnCentre) {
+            mpEndTurn->SetPosition(XBJam::Vec2{640.0f, 360.0f});
+            SetAnchor(mpEndTurn, 5);
+            const float s = std::fmod(mfTime, 0.4f) < 0.2f ? 0.75f : 0.5f;
+            mpEndTurn->SetScale(XBJam::Vec2{s, s});
+        } else {
+            mpEndTurn->SetPosition(XBJam::Vec2{kPromptX, 385.0f});
+            SetAnchor(mpEndTurn, 4);
+            mpEndTurn->SetScale(XBJam::Vec2{kPromptScale, kPromptScale});
+        }
+    }
+    Show(mpTransfer, map && m.promptTransfer);
+    Show(mpTransferConfirm, map && m.promptTransfer);
+    Show(mpTransferCancel, map && m.promptTransfer);
+    SetText(mpTransferCount, map && m.promptTransfer ? std::to_string(m.transferCount) : std::string());
+    SetText(mpBanner, m.visible ? m.banner : std::string());
+}
+
+void CMatchHud::SyncQuarrel() {
+    const SHudModel& m = mModel;
+    const bool on = m.visible && m.quarrel;
+    for (XBJam::CBitmapText* t : mQuarrelPrompts) Show(t, on && m.quarrelPrompts);
+    while (mRows.size() < m.rows.size()) mRows.emplace_back();
+    bool cursorShown = false;
+    for (size_t r = 0; r < mRows.size(); ++r) {
+        std::vector<SCard>& cardsRow = mRows[r];
+        const SHudCardRow* row = on && r < m.rows.size() ? &m.rows[r] : nullptr;
+        const size_t n = row ? row->letters.size() : 0;
+        while (cardsRow.size() < n) {
+            SCard c;
+            c.face = MakeSprite(mpCards, cards::kFaceGrey, kCardDepth);
+            c.letter = MakeSprite(mpCards, cards::kLetterA, kCardDepth - 1);
+            c.score = MakeSprite(mpCards, cards::kScore1, kCardDepth - 1);
+            cardsRow.push_back(c);
+        }
+        const float x0 = 640.0f - kCardSpacing * (static_cast<float>(n) - 1.0f) * 0.5f;
+        for (size_t i = 0; i < cardsRow.size(); ++i) {
+            SCard& c = cardsRow[i];
+            if (i >= n) {
+                Show(c.face, false);
+                Show(c.letter, false);
+                Show(c.score, false);
+                continue;
+            }
+            const float x = x0 + kCardSpacing * static_cast<float>(i);
+            const char letter = row->letters[i];
+            const bool dim = i < row->dim.size() && row->dim[i];
+            const float alpha = dim ? 0.35f : 1.0f;
+            if (c.face) {
+                c.face->SetFrame(cards::FaceForOwner(row->owner));
+                c.face->SetPosition(XBJam::Vec2{x, row->y});
+                c.face->SetScale(XBJam::Vec2{kCardScale, kCardScale});
+                c.face->SetOpacity(alpha);
+                c.face->SetVisible(true);
+            }
+            if (c.letter) {
+                const int f = cards::LetterFrame(letter);
+                c.letter->SetVisible(f >= 0);
+                if (f >= 0) c.letter->SetFrame(f);
+                c.letter->SetPosition(XBJam::Vec2{x, row->y - 4.0f});
+                c.letter->SetScale(XBJam::Vec2{kLetterScale, kLetterScale});
+                c.letter->SetOpacity(alpha);
+            }
+            if (c.score) {
+                const int f = cards::ScoreFrame(game::CWordList::RetScoreForLetter(letter));
+                c.score->SetVisible(f >= 0);
+                if (f >= 0) c.score->SetFrame(f);
+                c.score->SetPosition(XBJam::Vec2{x + 32.0f, row->y + 44.0f});
+                c.score->SetScale(XBJam::Vec2{0.6f, 0.6f});
+                c.score->SetOpacity(alpha);
+            }
+            if (static_cast<int>(i) == row->cursor && mpCardCursor) {
+                mpCardCursor->SetFrame(cards::GlowForOwner(row->owner));
+                mpCardCursor->SetPosition(XBJam::Vec2{x, row->y});
+                mpCardCursor->SetVisible(true);
+                cursorShown = true;
+            }
+        }
+    }
+    if (!cursorShown) Show(mpCardCursor, false);
+    if (on && m.timer >= 0.0f) {
+        SetText(mpTimer, std::to_string(static_cast<int>(m.timer)));
+    } else {
+        SetText(mpTimer, std::string());
+    }
+    SetText(mpMessage, on ? m.message : std::string());
+    SetText(mpStatus, on ? m.status : std::string());
+}
+
+}  // namespace ui
