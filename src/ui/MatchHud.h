@@ -25,9 +25,11 @@
 // selection rings from Textures/HUD.xbjampack) stand in for the original's
 // 3D territory highlight and free-moving cursor arrow; positions of the
 // prompts after their slide-in are not recovered yet (x = 50 is used).
+#include <map>
 #include <string>
 #include <vector>
 
+#include "render/RenderMath.h"
 #include "ui/WordEntry.h"
 
 namespace XBJam {
@@ -151,6 +153,7 @@ private:
     XBJam::CSprite* MakeSprite(XBJam::CTexture* tex, int frame, int depth);
     void SetText(XBJam::CBitmapText* t, const std::string& s);
     void SyncMap(float dt);
+    void SlidePrompt(XBJam::CBitmapText* t, float y, bool visible, float dt);
     void SyncQuarrel();
     void SyncAvatars();
 
@@ -166,6 +169,10 @@ private:
     float mfTime = 0.0f;
 
     std::vector<SMarker> mMarkers;
+    std::map<XBJam::CBitmapText*, float> mSlide;
+    int mCursorTerritory = -1;
+    float mCursorHopT = 1.0f;
+    XBJam::Vec2 mCursorFrom{0, 0}, mCursorPos{0, 0};
     XBJam::CSprite* mpCursor = nullptr;
     XBJam::CSprite* mpSource = nullptr;
     XBJam::CSprite* mpTarget = nullptr;

@@ -17,6 +17,8 @@
 #include "game/Quarrel.h"
 #include "game/WordList.h"
 #include "input/GameInput.h"
+#include "app/GameCamera.h"
+#include "app/LittlePeople.h"
 #include "render/Camera.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
@@ -72,6 +74,7 @@ void Log(const char* fmt, const std::string& a = {}, int b = 0) {
 }
 
 // Original timings that are recovered; the rest are pacing constants.
+constexpr float kTypeLetterTime = 0.12f;  // pacing: seconds per letter of an opponent's word (not recovered)
 constexpr float kQuarrelTimeLimit = 30.99f;  // CTimer::Reset 0x821c4538 (0x41f7eb85)
 constexpr float kQuarrelWarningTime = 10.0f; // CTimer +0x10
 constexpr float kCeremonyTimeout = 20.0f;    // squabble: never hang on a script
@@ -139,6 +142,7 @@ struct SHost {
     std::unique_ptr<game::CArtificialController> autoAi;  // plays the local owner in autoplay
     std::unique_ptr<CController> controller;
     std::unique_ptr<ui::CMatchHud> hud;
+    int cameraKey = -1;  // FollowSelection: last camera shot asked for
     ui::SHudModel model;
     bool autoplay = false;
     float pacing = 1.0f;
@@ -378,6 +382,7 @@ void ResetSelection() {
     h.source = h.target = -1;
     h.transferCount = 1;
     h.pendingMove.reset();
+    h.cameraKey = -1;
 }
 
 int FirstSelectable(const game::CMap& map, int owner) {
@@ -387,6 +392,33 @@ int FirstSelectable(const game::CMap& map, int owner) {
         if (any < 0 && map.RetTerritory(i).RetOwnership() == owner) any = i;
     }
     return any;
+}
+
+XBJam::Vec3 TerritoryWorld(int index) {
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    if (!level) return {};
+    const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    if (index < 0 || index >= static_cast<int>(objects.size())) return {};
+    const engine::data::LevelObject& o = *objects[index];
+    const engine::data::Vec3 p = o.territory && o.territory->home ? *o.territory->home : o.position;
+    return XBJam::Vec3{p.x, p.z, p.y};  // Z up in the level files (0x821c232c)
+}
+
+// The level camera follows the selection (CGameCamera 6: over the selected
+// territory, 8: between source and target; back to the strategic view once
+// nothing is selected).
+void FollowSelection() {
+    SHost& h = H();
+    CGameCamera* camera = CGameGlobals::RetGameCamera();
+    if (!camera) return;
+    int want = CGameCamera::kStrategic;
+    if (h.select == ESelect::Transfer && h.source >= 0 && h.target >= 0) want = CGameCamera::kTransfer;
+    else if (h.source >= 0) want = CGameCamera::kTerritory;
+    const int key = want == CGameCamera::kStrategic ? -1 : h.source * 256 + (want == CGameCamera::kTransfer ? h.target : 255);
+    if (key == h.cameraKey) return;
+    h.cameraKey = key;
+    if (want == CGameCamera::kStrategic) camera->SetState(want);
+    else camera->SetState(want, TerritoryWorld(h.source), want == CGameCamera::kTransfer ? TerritoryWorld(h.target) : XBJam::Vec3{});
 }
 
 void Autoplay(SInput& in, float dt);
@@ -403,6 +435,7 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
                                            map.RetTerritory(h.target).RetNumTroops());
         if (in.dx > 0 || in.dy < 0) h.transferCount = std::min(max, h.transferCount + 1);
         if (in.dx < 0 || in.dy > 0) h.transferCount = std::max(1, h.transferCount - 1);
+        FollowSelection();
         if (in.y || in.a) {
             game::SPlayerMove move;
             move.eType = game::EPlayerMove::Transfer;
@@ -454,14 +487,55 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
     } else if (in.y && CGameGlobals::RetGameHost().RetEndTurnActive()) {
         h.pendingMove = game::SPlayerMove{};  // EndTurn
     }
+    FollowSelection();
 }
 
 // ---- the quarrel screen (CQuarrel) -------------------------------------------
+
+bool LocalInQuarrel();
+
+// The shots CQuarrel::EnterState (0x821dda78) asks the game for with the two
+// quarrel territories (CGame::SetCameraState 0x821bd7e8): 12/14 at the start
+// (0x821d6590: 12 when a human takes part, else 14), 15 after both words are
+// in, 16 on ShowWinner, 18 on Attack, 10 on ZoomOutTransfer and 11 at the end
+// (the original's case is a state past Celebrate; Celebrate stands in).
+// The people of both quarrel territories hold their cards while the quarrel runs
+// (action table 0x827e6300).
+void HoldCards(bool hold) {
+    SHost& h = H();
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people) return;
+    for (int t : {h.moveFrom, h.moveTo}) {
+        if (t < 0) continue;
+        people->SetTerritoryHoldingCards(t, hold);
+        people->PlayTerritoryAction(t, little_action::kTerritoryIdle);
+    }
+}
+
+void FollowQuarrel(EQuarrelState state) {
+    SHost& h = H();
+    CGameCamera* camera = CGameGlobals::RetGameCamera();
+    if (h.moveFrom < 0 || h.moveTo < 0) return;
+    if (state == EQuarrelState::ZoomToFormation) HoldCards(true);
+    if (!camera) return;
+    int shot = -1;
+    switch (state) {
+        case EQuarrelState::ZoomToFormation: shot = LocalInQuarrel() ? CGameCamera::kQuarrelSide : CGameCamera::kQuarrelSideFar; break;
+        case EQuarrelState::TransitionAfterBothWords: shot = CGameCamera::kQuarrelKick; break;
+        case EQuarrelState::ShowWinner: shot = CGameCamera::kQuarrelHold; break;
+        case EQuarrelState::Attack: shot = CGameCamera::kQuarrelNudge; break;
+        case EQuarrelState::ZoomOutTransfer: shot = CGameCamera::kQuarrelOverview; break;
+        case EQuarrelState::Celebrate: shot = CGameCamera::kQuarrelStrategic; break;
+        default: break;
+    }
+    if (shot >= 0) camera->SetState(shot, TerritoryWorld(h.moveFrom), TerritoryWorld(h.moveTo));
+}
 
 void EnterQuarrelState(EQuarrelState state) {
     SHost& h = H();
     h.quarrel.state = state;
     h.quarrel.stateTime = 0.0f;
+    FollowQuarrel(state);
     // The tutorial latch (Quarrel.SuspendAt): hold in this state.
     if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state)))
         h.quarrel.suspended = true;
@@ -691,7 +765,10 @@ void UpdateQuarrel(SInput& in, float dt) {
         }
         break;
     case EQuarrelState::ShowWinner:
-        if (q.stateTime >= kShowWinnerTime * h.pacing) q.done = true;
+        if (q.stateTime >= kShowWinnerTime * h.pacing) {
+            q.done = true;
+            HoldCards(false);
+        }
         break;
     default:
         break;
@@ -868,8 +945,16 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
                            q.state == EQuarrelState::ShowWinner;
         const bool showD = q.state == EQuarrelState::ShowDefenderWord || q.state == EQuarrelState::ShowWinner;
         if (!q.multi && q.sides.size() == 2) {
-            if (showA) m.rows.push_back(ui::CMatchHud::WordRow(q.sides[0].word, q.sides[0].owner, 220.0f));
-            if (showD) m.rows.push_back(ui::CMatchHud::WordRow(q.sides[1].word, q.sides[1].owner, 390.0f));
+            // The opponent's word is typed in letter by letter while its state runs.
+            auto typed = [&](int side, EQuarrelState own) {
+                const std::string& w = q.sides[side].word;
+                if (side == q.localSide || q.state != own) return w;
+                return w.substr(0, std::min(w.size(), static_cast<size_t>(q.stateTime / kTypeLetterTime)));
+            };
+            if (showA)
+                m.rows.push_back(ui::CMatchHud::WordRow(typed(0, EQuarrelState::ShowAttackerWord), q.sides[0].owner, 220.0f));
+            if (showD)
+                m.rows.push_back(ui::CMatchHud::WordRow(typed(1, EQuarrelState::ShowDefenderWord), q.sides[1].owner, 390.0f));
         } else if (q.multi && q.state == EQuarrelState::ShowWinner) {
             float y = 140.0f;
             for (const SQuarrelSideUi& s : q.sides) {
