@@ -98,6 +98,16 @@ Value& Value::set(std::string key, Value v) {
     return *this;
 }
 
+Value Value::FromFloat(float f) {
+    if (!std::isfinite(f)) return Value(static_cast<double>(f));
+    char buf[32];
+    for (int prec = 6; prec <= 9; ++prec) {
+        std::snprintf(buf, sizeof buf, "%.*g", prec, static_cast<double>(f));
+        if (std::strtof(buf, nullptr) == f) break;
+    }
+    return Value(std::strtod(buf, nullptr));
+}
+
 std::string Quote(std::string_view s) {
     std::string out;
     out.reserve(s.size() + 2);
