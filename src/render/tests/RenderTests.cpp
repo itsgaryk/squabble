@@ -182,9 +182,13 @@ void TestTransforms() {
     CSprite s;
     s.SetTexture(tex, 0);
     s.SetPosition({10, 20});
-    s.SetScale({200, 100});
     root.AddRenderObject(&s);
     SBatchVertex q[4];
+    // Scale 1 draws the image (16x32) at its own size.
+    s.BuildQuad(q);
+    CHECK_NEAR(q[2].x - q[0].x, 16); CHECK_NEAR(q[0].y - q[2].y, 32);
+    // The scale multiplies the image size: 200x100 pixels.
+    s.SetScale({200.0f / 16.0f, 100.0f / 32.0f});
     s.BuildQuad(q);
     // Top-left at parent + position (pixels, y down => negated internally).
     CHECK_NEAR(q[0].x, 110); CHECK_NEAR(q[0].y, -70);

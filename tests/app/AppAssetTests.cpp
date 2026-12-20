@@ -7,13 +7,17 @@
 #include <cstdlib>
 #include <string>
 
+#include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "audio/SoundBank.h"
 #include "engine/Globals.h"
 #include "game/ChallengeData.h"
 #include "game/EngineData.h"
 #include "game/Game.h"
+#include "input/FrontEndInput.h"
 #include "script/EngineLuaManager.h"
+#include "ui/FrontEnd.h"
+#include "ui/Scene.h"
 
 TEST(HeadlessStartupWithAssets) {
     const char* assets = std::getenv("SQUABBLE_ASSETS");
@@ -120,6 +124,49 @@ TEST(HeadlessStartupWithAssets) {
         CGlobals::RetSystem()->Update();
         CGlobals::Update(1.0f / 60);
     }
+    CGlobals::Shutdown();
+    app::CGameGlobals::Uninstall();
+}
+
+// The rebuilt front end (DECOMP-26) on the imported scene files: the main
+// menu comes up after loading, and Local Game -> Quick Match starts a local
+// match on the level for the chosen players.
+TEST(FrontEndStartsALocalGame) {
+    const char* assets = std::getenv("SQUABBLE_ASSETS");
+    if (!assets || !*assets) {
+        std::puts("SKIP FrontEndStartsALocalGame: SQUABBLE_ASSETS not set");
+        return;
+    }
+    app::SStartupOptions options;
+    options.headless = true;
+    options.audioDevice = false;
+    app::CGameGlobals::Install(options);
+    CHECK(CGlobals::Init());
+    ui::CFrontEnd* frontEnd = app::CFrontEndHost::RetFrontEnd();
+    CHECK(frontEnd != nullptr);
+    if (!frontEnd) return;
+    auto frames = [](int n) {
+        for (int i = 0; i < n; ++i) {
+            CGlobals::RetSystem()->Update();
+            CGlobals::Update(1.0f / 60);
+        }
+    };
+    auto current = [&] {
+        ui::CXuiScene* scene = app::CFrontEndHost::RetFrontEnd()->RetCurrentScene();
+        return std::string(scene ? scene->RetClassName() : "");
+    };
+    frames(60);
+    CHECK_EQ(current(), std::string("CMainMenuScene"));
+    // The scene file came from UI/MainMenuScene.json.
+    CHECK(frontEnd->RetSceneFile(frontEnd->RetCurrentScene())->root != nullptr);
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
+    frames(60);
+    CHECK_EQ(current(), std::string("CMatchTypeScene"));
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));  // Quick match
+    frames(60);
+    CHECK_EQ(current(), std::string("CGamePlayScene"));
+    CHECK(app::CGameGlobals::RetGame() != nullptr);
+    CHECK(app::CGameGlobals::RetLevel() != nullptr);
     CGlobals::Shutdown();
     app::CGameGlobals::Uninstall();
 }

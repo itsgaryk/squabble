@@ -1,3 +1,12 @@
-add_library(squabble_ui STATIC Module.cpp)
+# Front end (DECOMP-26): the XUI subset on the imported scene JSON
+# (UI/<Scene>.json from GameProject.xzp), the CXuiScene / CMenuButton
+# framework and the game's menu scenes, drawn with squabble_render.
+add_library(squabble_ui STATIC
+  Button.cpp
+  FrontEnd.cpp
+  LuaHosts.cpp
+  Scene.cpp
+  Scenes.cpp
+  Xui.cpp)
 target_include_directories(squabble_ui PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(squabble_ui PUBLIC squabble_platform)
+target_link_libraries(squabble_ui PUBLIC squabble_render squabble_script squabble_engine squabble_platform)
