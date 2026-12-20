@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "engine/data/LevelData.h"
+#include "game/Map.h"
 #include "render/RenderManager.h"
 
 namespace app {
@@ -40,15 +41,37 @@ public:
     int RetNumModels() const { return static_cast<int>(mModels.size()); }
     int RetNumMissing() const { return miMissing; }
 
+    // Territories, in the order of engine::data::Territories (the CMap order):
+    // each owns its territory model and the decoration objects nested in it.
+    int RetNumTerritories() const { return static_cast<int>(mTerritories.size()); }
+    // Hidden territories wait for Game.AddTerritory (level assemble ceremony).
+    void SetTerritoryVisible(int territory, bool visible);
+    void SetAllTerritoriesVisible(bool visible);
+    bool RetTerritoryVisible(int territory) const { return mTerritories[territory].visible; }
+    // Swaps the territory model's Territory<Colour>, Territory<Colour>Side and
+    // Territory<Colour>Top textures for the owner's colour (0 red, 1 blue,
+    // 2 yellow, 3 green, otherwise neutral): the texture sets StartLoadExtra
+    // preloads (0x827e4ae8, 0x827e4afc, 0x827e4b10).
+    void SetTerritoryOwner(int territory, int owner);
+    // Applies every territory's current owner from the game map.
+    void SyncOwners(const game::CMap& map);
+
     // World matrix of a level object (row-vector order above, z flip included).
     static XBJam::Mat4 ObjectMatrix(const engine::data::LevelObject& object);
 
 private:
-    void AddObject(const engine::data::LevelObject& object);
+    struct STerritory {
+        XBJam::CModelData* data = nullptr;       // the territory model (unique per territory)
+        std::vector<XBJam::CModel3D*> models;    // territory model and its decorations
+        int owner = -2;                          // last owner applied
+        bool visible = true;
+    };
+    void AddObject(const engine::data::LevelObject& object, int territory);
 
     XBJam::CRenderManager& mManager;
     XBJam::CRenderTree3D* mpTree = nullptr;
     std::vector<XBJam::CModel3D*> mModels;
+    std::vector<STerritory> mTerritories;
     int miMissing = 0;
 };
 

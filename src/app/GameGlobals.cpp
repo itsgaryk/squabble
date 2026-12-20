@@ -124,6 +124,9 @@ struct SState {
         services.game = [this] { return game.get(); };
         services.random = &random;
         services.playSound = [](std::string_view cue) { CGameGlobals::PlaySound(cue); };
+        services.territoryAdded = [this](int territory) {
+            if (levelView) levelView->SetTerritoryVisible(territory, true);
+        };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
 
@@ -222,7 +225,10 @@ void UpdateBeforeEntities(float dt) {
 }
 
 void UpdateAfterEntities(float dt) {
-    for (auto& step : S().updateSteps) step(dt);
+    SState& s = S();
+    // Territory colours follow the map's owners.
+    if (s.levelView && s.game) s.levelView->SyncOwners(s.game->RetMap());
+    for (auto& step : s.updateSteps) step(dt);
 }
 
 XBJam::CAudioManager* Audio() { return XBJam::CAudioManager::Get(); }
@@ -397,7 +403,7 @@ void CGameGlobals::SetCategoryVolume(std::string_view category, float linear) {
     }
 }
 
-bool CGameGlobals::LoadLevel(std::string_view name) {
+bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
     SState& s = S();
     bool ok = false;
     const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll("Levels/" + std::string(name) + ".json", &ok);
@@ -413,10 +419,13 @@ bool CGameGlobals::LoadLevel(std::string_view name) {
     s.game = std::make_unique<game::CGame>();
     s.game->Create(game::LevelDataFromLevel(*s.level));
     s.gameHost->ResetLevelAssemble();
+    if (!assemble) s.game->FillStartingTroops(false, s.random);
 
     if (s.renderManager) {
         if (!s.levelView) s.levelView = std::make_unique<CLevelView>(*s.renderManager, *s.gameTree3D);
         s.levelView->Build(*s.level);
+        s.levelView->SyncOwners(s.game->RetMap());
+        if (assemble) s.levelView->SetAllTerritoriesVisible(false);
         // The strategic camera of the level (GameCamera.lua tables, in the
         // order of the level table 0x8200c51b).
         const int index = script::RetLevelIndex(name);
@@ -427,6 +436,11 @@ bool CGameGlobals::LoadLevel(std::string_view name) {
         if (at) s.gameCamera->SetLookAt({at->x, at->y, at->z});
     }
     return true;
+}
+
+int CGameGlobals::StartScriptThread(std::string_view function) {
+    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+    return lua ? lua->StartThread(function) : -1;
 }
 
 game::CGame* CGameGlobals::RetGame() { return S().game.get(); }

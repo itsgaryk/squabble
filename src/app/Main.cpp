@@ -10,6 +10,8 @@
 //   --frames N          quit after N frames
 //   --level NAME        load Levels/NAME.json after start-up and show it
 //                       (until the front end exists), e.g. Q1_Forest_2Player
+//   --ceremony NAME     with --level: start the level empty and run the Lua
+//                       ceremony NAME (e.g. Ceremony_LevelAssemble) as a thread
 //   --screenshot PATH   save the last frame as a BMP (with --frames)
 //   --no-audio          do not open an audio device
 // SQUABBLE_HEADLESS=1 is the same as --headless. Assets are read from
@@ -34,6 +36,7 @@ int main(int argc, char** argv) {
     long frames = 0;
     std::string level;
     std::string screenshot;
+    std::string ceremony;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--headless") == 0) headless = true;
         else if (std::strcmp(argv[i], "--offscreen") == 0) offscreen = true;
@@ -41,6 +44,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = std::strtol(argv[++i], nullptr, 10);
         else if (std::strcmp(argv[i], "--level") == 0 && i + 1 < argc) level = argv[++i];
         else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) screenshot = argv[++i];
+        else if (std::strcmp(argv[i], "--ceremony") == 0 && i + 1 < argc) ceremony = argv[++i];
     }
     if (headless) {
         SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
@@ -57,11 +61,13 @@ int main(int argc, char** argv) {
     options.audioDevice = audioDevice;
     app::CGameGlobals::Install(options);
     if (!level.empty()) {
-        app::CGameGlobals::AddInitStep([level] {
-            if (!app::CGameGlobals::LoadLevel(level)) {
+        app::CGameGlobals::AddInitStep([level, ceremony] {
+            if (!app::CGameGlobals::LoadLevel(level, !ceremony.empty())) {
                 XBJam::Debug_SetChannel("Game");
                 XBJam::Debug_Printf("--level %s: not found", level.c_str());
+                return;
             }
+            if (!ceremony.empty()) app::CGameGlobals::StartScriptThread(ceremony);
         });
     }
     long frame = 0;

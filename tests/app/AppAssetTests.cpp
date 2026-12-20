@@ -7,8 +7,10 @@
 #include <cstdlib>
 
 #include "app/GameGlobals.h"
+#include "audio/SoundBank.h"
 #include "engine/Globals.h"
 #include "game/Game.h"
+#include "script/EngineLuaManager.h"
 
 TEST(HeadlessStartupWithAssets) {
     const char* assets = std::getenv("SQUABBLE_ASSETS");
@@ -34,6 +36,29 @@ TEST(HeadlessStartupWithAssets) {
     CHECK(app::CGameGlobals::LoadLevel("Q1_Forest_2Player"));
     CHECK(app::CGameGlobals::RetGame() != nullptr);
     CHECK_EQ(app::CGameGlobals::RetGame()->RetMap().RetNumTerritories(), 10);
+    // The UI bank plays the game's cues.
+    const int cue = app::CGameGlobals::PlaySound("Select");
+    CHECK(cue >= 0);
+    CHECK(app::CGameGlobals::RetUISoundBank()->RetIsPlaying(cue));
+    // Ceremony_LevelAssemble (ceremonies.lua) reveals every territory and drops
+    // in the starting troops through Game.AddTerritory / Game.AddLittlePerson.
+    CHECK(app::CGameGlobals::LoadLevel("Q0_Paradise_4Player", true));
+    game::CGame* g = app::CGameGlobals::RetGame();
+    CHECK_EQ(g->RetMap().RetNumTroops(0), 0);
+    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+    CHECK(lua != nullptr);
+    const int thread = app::CGameGlobals::StartScriptThread("Ceremony_LevelAssemble");
+    CHECK(thread >= 0);
+    for (int step = 0; step < 2000 && lua->RetIsThreadRunning(thread); ++step) lua->Update(0.1f);
+    CHECK(!lua->RetIsThreadRunning(thread));
+    CHECK_EQ(app::CGameGlobals::RetGameHost().RetNumTerritoriesAdded(), g->RetMap().RetNumTerritories());
+    int troops = 0, starting = 0;
+    for (int i = 0; i < g->RetMap().RetNumTerritories(); ++i) {
+        troops += g->RetMap().RetTerritory(i).RetNumTroops();
+        starting += g->RetMap().RetTerritory(i).RetStartingTroops();
+    }
+    CHECK(troops > 0);
+    CHECK_EQ(troops, starting);
     for (int frame = 0; frame < 5; ++frame) {
         CGlobals::RetSystem()->Update();
         CGlobals::Update(1.0f / 60);

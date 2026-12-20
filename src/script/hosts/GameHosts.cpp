@@ -69,6 +69,7 @@ bool CGameHost::AddTerritory() {
     if (!g) return false;
     const int total = g->RetMap().RetNumTerritories();
     if (miTerritoriesAdded >= total) return false;
+    if (mServices.territoryAdded) mServices.territoryAdded(miTerritoriesAdded);
     ++miTerritoriesAdded;
     if (mServices.playSound) mServices.playSound("Territory_Created");
     return miTerritoriesAdded < total;

@@ -112,8 +112,13 @@ public:
     // ---- levels ----------------------------------------------------------
     // Loads Levels/<name>.json: builds the CGame map (game/EngineData.h) and,
     // with a render manager, the 3D scene with the level's strategic camera
-    // from GameCameraData. Returns false if the level cannot be read.
-    static bool LoadLevel(std::string_view name);
+    // from GameCameraData. With `assemble` the territories start hidden and
+    // empty, for Ceremony_LevelAssemble (Game.AddTerritory reveals them,
+    // Game.AddLittlePerson fills them). Returns false if the level cannot be read.
+    static bool LoadLevel(std::string_view name, bool assemble = false);
+    // Starts a global Lua function as a script thread (CLuaManager::StartThread
+    // 0x82219668), e.g. "Ceremony_LevelAssemble". Returns the thread id or -1.
+    static int StartScriptThread(std::string_view function);
     static game::CGame* RetGame();
     static const engine::data::Level* RetLevel();
     static CLevelView* RetLevelView();
