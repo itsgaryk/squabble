@@ -105,7 +105,8 @@ struct SLittleAction {
     bool flag15;        // +0x15
     int next;           // +0x1c action after a non-looping animation, 85 = none
 };
-const SLittleAction& RetLittleAction(int action);
+// `holdingCard`: the table 0x827e6300 used while a person holds a card.
+const SLittleAction& RetLittleAction(int action, bool holdingCard = false);
 // Animation names (without "LittlePeople/" and ".txt") for a skin.
 const char* RetLittleAnimationName(ELittleSkin skin, int animation);
 
@@ -139,6 +140,9 @@ public:
     // quarrel, kDistraught for the loser). People return to kTerritoryIdle
     // when the action's chain ends.
     void PlayTerritoryAction(int territory, int action);
+    // The people of a territory hold their owner's card (the quarrel): their
+    // actions use the hold-card table 0x827e6300 and its animations.
+    void SetTerritoryHoldingCards(int territory, bool holding);
     // Selection highlight: bounce and wave while selected, stand otherwise.
     void SetTerritoryHighlight(int territory, bool highlighted);
     // Plays an action on everyone (Game.WaveLittlePeople 0x821ba328: kWaving).

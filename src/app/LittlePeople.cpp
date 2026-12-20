@@ -122,6 +122,94 @@ constexpr std::array<SLittleAction, kNumLittleActions> kActions = {{
     {0, false, 0.0f, 0, 0, false, false, 0},  // 83
     {0, false, 0.0f, 0, 0, false, false, 0},  // 84
 }};
+// 0x827e6300: the same actions while the person holds a card (the quarrel).
+constexpr std::array<SLittleAction, kNumLittleActions> kHoldActions = {{
+    {42, false, 0.0f, 3, 0, false, false, 16},  // 0
+    {43, false, 0.5f, 20, 60, false, false, 16},  // 1
+    {6, true, 0.5f, 20, 0, false, false, 85},  // 2
+    {12, true, 0.5f, 20, 0, false, false, 85},  // 3
+    {12, true, 0.5f, 20, 0, false, false, 85},  // 4
+    {44, false, 0.1f, 20, 0, false, false, 19},  // 5
+    {12, true, 0.5f, 20, 0, false, false, 85},  // 6
+    {12, true, 0.5f, 20, 0, false, false, 85},  // 7
+    {10, true, 0.5f, 20, 0, false, false, 85},  // 8
+    {10, true, 0.5f, 20, 0, false, false, 85},  // 9
+    {10, true, 0.5f, 20, 0, false, false, 85},  // 10
+    {10, true, 0.5f, 20, 0, false, false, 85},  // 11
+    {6, true, 0.5f, 20, 0, false, false, 85},  // 12
+    {6, true, 0.5f, 20, 0, false, false, 85},  // 13
+    {14, true, 0.5f, 20, 0, false, false, 85},  // 14
+    {13, true, 0.5f, 20, 0, false, false, 85},  // 15
+    {33, true, 0.5f, 20, 0, false, false, 85},  // 16
+    {6, true, 0.5f, 15, 0, false, false, 16},  // 17
+    {44, false, 0.1f, 20, 0, false, false, 19},  // 18
+    {45, true, 0.0f, 20, 0, false, false, 85},  // 19
+    {46, false, 0.1f, 1, 0, false, false, 22},  // 20
+    {47, false, 0.1f, 20, 0, false, false, 4},  // 21
+    {10, true, 0.25f, 20, 30, false, false, 85},  // 22
+    {6, true, 0.25f, 19, 30, false, false, 16},  // 23
+    {9, true, 0.0f, 13, 20, false, false, 85},  // 24
+    {33, true, 0.25f, 20, 60, true, false, 85},  // 25
+    {42, false, 0.0f, 3, 0, false, false, 74},  // 26
+    {15, false, 0.0f, 1, 20, false, false, 74},  // 27
+    {33, false, 0.0f, 19, 20, false, false, 85},  // 28
+    {41, false, 0.0f, 18, 0, false, true, 74},  // 29
+    {33, true, 0.25f, 2, 20, true, false, 85},  // 30
+    {35, true, 0.25f, 14, 20, true, false, 85},  // 31
+    {6, false, 0.15f, 0, 20, false, false, 74},  // 32
+    {6, false, 0.15f, 4, 20, false, false, 74},  // 33
+    {6, false, 0.15f, 6, 20, false, false, 74},  // 34
+    {6, false, 0.15f, 6, 20, false, false, 74},  // 35
+    {51, false, 0.15f, 6, 20, false, false, 74},  // 36
+    {40, true, 0.05f, 20, 60, true, false, 85},  // 37
+    {22, false, 0.0f, 20, 0, false, false, 74},  // 38
+    {22, false, 0.0f, 20, 0, false, false, 74},  // 39
+    {31, false, 0.25f, 20, 0, false, false, 74},  // 40
+    {33, false, 0.0f, 12, 0, false, false, 74},  // 41
+    {36, false, 0.0f, 16, 0, false, false, 74},  // 42
+    {37, false, 0.0f, 10, 0, false, false, 74},  // 43
+    {38, false, 0.0f, 11, 0, false, false, 74},  // 44
+    {39, false, 0.0f, 8, 0, false, false, 74},  // 45
+    {31, true, 0.5f, 17, 0, true, false, 85},  // 46
+    {31, true, 0.5f, 17, 0, true, false, 85},  // 47
+    {31, true, 0.5f, 17, 0, true, false, 85},  // 48
+    {33, true, 0.0f, 20, 0, true, false, 85},  // 49
+    {33, true, 0.0f, 20, 0, true, false, 49},  // 50
+    {33, true, 0.0f, 20, 0, true, false, 49},  // 51
+    {33, true, 0.0f, 20, 0, true, false, 85},  // 52
+    {6, false, 0.0f, 5, 0, false, false, 85},  // 53
+    {34, true, 0.25f, 9, 0, true, false, 85},  // 54
+    {33, true, 0.25f, 9, 0, true, false, 85},  // 55
+    {33, true, 0.25f, 14, 0, true, false, 85},  // 56
+    {34, true, 0.25f, 9, 0, true, false, 85},  // 57
+    {32, true, 0.25f, 4, 0, true, false, 85},  // 58
+    {32, true, 0.25f, 7, 0, true, false, 85},  // 59
+    {32, true, 0.25f, 6, 120, true, false, 74},  // 60
+    {33, true, 0.0f, 20, 60, true, false, 74},  // 61
+    {33, true, 0.25f, 4, 0, true, false, 85},  // 62
+    {33, true, 0.25f, 20, 60, true, false, 85},  // 63
+    {33, true, 0.5f, 20, 120, true, false, 74},  // 64
+    {33, true, 0.5f, 20, 120, true, false, 16},  // 65
+    {33, true, 0.5f, 20, 120, true, false, 85},  // 66
+    {34, true, 0.5f, 7, 120, true, false, 16},  // 67
+    {34, true, 0.5f, 7, 120, true, false, 16},  // 68
+    {29, true, 0.0f, 20, 0, true, false, 85},  // 69
+    {30, true, 0.0f, 20, 0, true, false, 85},  // 70
+    {27, false, 0.3f, 20, 0, false, false, 74},  // 71
+    {50, true, 0.25f, 20, 0, false, false, 74},  // 72
+    {33, true, 0.25f, 20, 0, true, false, 85},  // 73
+    {33, true, 0.0f, 20, 0, true, false, 85},  // 74
+    {42, false, 0.0f, 3, 0, false, false, 84},  // 75
+    {6, true, 0.5f, 3, 0, true, false, 85},  // 76
+    {54, false, 0.0f, 20, 0, false, false, 80},  // 77
+    {55, false, 0.0f, 20, 0, false, false, 85},  // 78
+    {56, true, 0.0f, 20, 0, false, false, 85},  // 79
+    {57, true, 0.0f, 20, 0, false, false, 85},  // 80
+    {58, false, 0.0f, 20, 0, false, false, 80},  // 81
+    {0, false, 0.0f, 0, 0, false, false, 0},  // 82
+    {0, false, 0.0f, 0, 0, false, false, 0},  // 83
+    {0, false, 0.0f, 0, 0, false, false, 0},  // 84
+}};
 // 0x827e5330
 constexpr std::array<const char*, kNumLittleAnimations> kAlienAnimations = {
     "AlienCelebrateQuarrel", "AlienCelebrate02", "AlienDistraught", "AlienTurnEndPositive", "AlienCower",
@@ -213,7 +301,8 @@ int PeopleInRow(int count, int row) {
 
 const char* RetSkinName(ELittleSkin skin) { return kSkinNames[static_cast<size_t>(skin)]; }
 
-const SLittleAction& RetLittleAction(int action) {
+const SLittleAction& RetLittleAction(int action, bool holdingCard) {
+    if (holdingCard) return kHoldActions[static_cast<size_t>(std::clamp(action, 0, kNumLittleActions - 1))];
     return kActions[static_cast<size_t>(std::clamp(action, 0, kNumLittleActions - 1))];
 }
 
@@ -242,6 +331,7 @@ struct CLittlePeopleView::SGuy {
     ELittleSkin skin = ELittleSkin::Pirate;
     XBJam::Vec3 position, walkFrom, walkTo;
     float walkTime = -1;           // >= 0 while walking
+    bool holding = false;          // holds a card: table 0x827e6300
     int action = little_action::kNone;
     int pendingAction = little_action::kNone;
     float delay = 0;               // +0x24 start delay of the pending action
@@ -445,7 +535,7 @@ void CLittlePeopleView::DestroyGuy(SGuy& guy) {
 // 0x821b27e8 (CLittleGuy::SetAction): the action starts after its random delay.
 void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     if (action < 0 || action >= kNumLittleActions) return;
-    const SLittleAction& a = RetLittleAction(action);
+    const SLittleAction& a = RetLittleAction(action, guy.holding);
     guy.delay = withDelay ? RandFloat(a.randomDelay) : 0.0f;
     if (guy.delay > 0.0f) {
         guy.pendingAction = action;
@@ -507,7 +597,7 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
     const int numFrames = guy.data->RetNumFrames();
     if (!guy.finished) guy.frame += guy.data->fps * dt;
     if (guy.frame >= static_cast<float>(numFrames)) {
-        const SLittleAction& a = RetLittleAction(guy.action);
+        const SLittleAction& a = RetLittleAction(guy.action, guy.holding);
         if (guy.loop) {
             guy.frame = std::fmod(guy.frame, static_cast<float>(numFrames));
             if (a.randomIdle && guy.action == little_action::kTerritoryIdle) {
@@ -589,6 +679,11 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn) {
 void CLittlePeopleView::Update(float dt) {
     for (STerritory& t : mTerritories)
         for (auto& guy : t.guys) UpdateGuy(*guy, dt);
+}
+
+void CLittlePeopleView::SetTerritoryHoldingCards(int territory, bool holding) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    for (auto& guy : mTerritories[territory].guys) guy->holding = holding;
 }
 
 void CLittlePeopleView::PlayTerritoryAction(int territory, int action) {
