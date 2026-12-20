@@ -18,7 +18,9 @@ void Usage() {
                  "  -v, --verbose     log every file\n"
                  "  --only <glob>     only convert package paths matching glob (repeatable),\n"
                  "                    e.g. --only 'media/Levels/*'\n"
-                 "  --list            list package files and the converter for each\n");
+                 "  --list            list package files and the converter for each\n"
+                 "  --extract         copy the package files unconverted to <output-dir>\n"
+                 "                    (for inspection; never commit the result)\n");
 }
 
 }  // namespace
@@ -26,6 +28,7 @@ void Usage() {
 int main(int argc, char** argv) {
     squabble::importer::ImportOptions options;
     bool list = false;
+    bool extract = false;
     std::vector<std::string> positional;
     for (int i = 1; i < argc; ++i) {
         const char* a = argv[i];
@@ -33,6 +36,8 @@ int main(int argc, char** argv) {
             options.verbose = true;
         } else if (!std::strcmp(a, "--list")) {
             list = true;
+        } else if (!std::strcmp(a, "--extract")) {
+            extract = true;
         } else if (!std::strcmp(a, "--only") && i + 1 < argc) {
             options.only.emplace_back(argv[++i]);
         } else if (!std::strcmp(a, "-h") || !std::strcmp(a, "--help")) {
@@ -71,6 +76,20 @@ int main(int argc, char** argv) {
             std::printf("%-12s %s\n", name.c_str(), path.c_str());
         }
         return 0;
+    }
+
+    if (extract) {
+        squabble::importer::AssetWriter writer(positional[1]);
+        std::size_t failed = 0;
+        for (const std::string& path : source->files()) {
+            auto data = source->read(path);
+            if (!data || !writer.write(path, *data)) {
+                std::fprintf(stderr, "error: cannot extract %s\n", path.c_str());
+                ++failed;
+            }
+        }
+        std::fprintf(stderr, "extracted %zu files, %zu failed\n", writer.records().size(), failed);
+        return failed ? 1 : 0;
     }
 
     squabble::importer::ImportReport report = squabble::importer::RunImport(*source, positional[1], options);
