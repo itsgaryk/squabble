@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "GltfWriter.h"
 #include "TexturePack.h"
+#include "XbgModel.h"
 
 using namespace squabble::importer::graphics;
 
@@ -109,12 +111,163 @@ void TestAtlasHeader() {
     }
 }
 
+// ---- XBG models ----
+
+struct BeWriter {
+    std::vector<uint8_t> v;
+    void U8(uint8_t x) { v.push_back(x); }
+    void U16(uint16_t x) { U8(uint8_t(x >> 8)); U8(uint8_t(x)); }
+    void U32(uint32_t x) { U16(uint16_t(x >> 16)); U16(uint16_t(x)); }
+    void F32(float f) { uint32_t b; std::memcpy(&b, &f, 4); U32(b); }
+    void Fill(size_t n, uint8_t b) { v.insert(v.end(), n, b); }
+    void Str(const char* s, size_t field) {
+        size_t n = std::strlen(s);
+        v.insert(v.end(), s, s + n);
+        U8(0);
+        Fill(field - n - 1, 0xFD);  // debug-heap fill, as in the real files
+    }
+};
+
+// One frame, one mesh (position/normal/uv, stride 32), one triangle, one material,
+// following the layout read by the loader at 0x82225160.
+std::vector<uint8_t> MakeXbg() {
+    const uint32_t vertexCount = 3, indexCount = 3, stride = 32;
+    const uint32_t ibBytes = 8;  // 3 x u16, padded to 4
+    BeWriter s;  // struct block, starts at file offset 0x10
+    s.Str("", 0x40);
+    for (int i = 0; i < 16; ++i) s.F32(i % 5 == 0 ? 1.0f : 0.0f);  // identity
+    s.U32(0x10 + 0x90);  // mesh pointer (file offset)
+    s.U32(0);
+    s.U32(0);
+    s.U32(0x11111111);
+    // Mesh: vertex buffer header.
+    for (uint32_t x : {1u, 1u, 0u, 0u, 0u, 0xFFFF0000u}) s.U32(x);
+    s.U32(ibBytes | 3);                                 // fetch dword0: address | type 3
+    s.U32(((vertexCount * stride / 4) << 2) | 2);       // fetch dword1: size in dwords | endian 8in32
+    s.U32(vertexCount);
+    for (uint32_t x : {0x20000002u, 1u, 0u, 0u, 0u, 0xFFFF0000u, 0u, 6u}) s.U32(x);  // index buffer
+    s.U32(indexCount);
+    struct { uint16_t off; uint32_t type; uint8_t usage; } decl[] = {
+        {0, 0x2A23B9, 0}, {12, 0x2A23B9, 3}, {24, 0x2C23A5, 5}};
+    for (auto& e : decl) {
+        s.U16(0); s.U16(e.off); s.U32(e.type); s.U8(0); s.U8(e.usage); s.U8(0); s.U8(0);
+    }
+    s.U16(0xFF); s.U16(0); s.U32(0xFFFFFFFF); s.U32(0);  // D3DDECL_END
+    s.Fill(12 * 12, 0xCD);
+    s.U32(0); s.U32(stride); s.U32(4); s.U32(1);
+    // Material.
+    for (float f : {0.5f, 0.25f, 1.0f, 1.0f}) s.F32(f);  // diffuse
+    for (int i = 0; i < 4; ++i) s.F32(1);
+    for (int i = 0; i < 3; ++i) s.F32(0);
+    s.F32(1);
+    for (int i = 0; i < 3; ++i) s.F32(0);
+    s.F32(1);
+    s.F32(3.2f);
+    s.U32(0);
+    s.Str("Leaf.png", 0x40);
+    for (uint32_t x : {0u, vertexCount, 0u, indexCount, 1u, 0x11111111u}) s.U32(x);
+
+    BeWriter g;  // GPU block: indices then vertices
+    g.U16(0); g.U16(1); g.U16(2); g.U16(0);
+    float verts[3][8] = {{0, 0, 1, 0, 0, -1, 0, 0}, {1, 0, 1, 0, 0, -1, 1, 0}, {0, 1, 1, 0, 0, -1, 0, 1}};
+    for (auto& vtx : verts)
+        for (float f : vtx) g.F32(f);
+
+    BeWriter f;
+    f.U32(0x58424707);
+    f.U32(uint32_t(s.v.size()));
+    f.U32(uint32_t(g.v.size()));
+    f.U32(1);
+    f.v.insert(f.v.end(), s.v.begin(), s.v.end());
+    f.v.insert(f.v.end(), g.v.begin(), g.v.end());
+    return f.v;
+}
+
+uint32_t LE32(const std::vector<uint8_t>& d, size_t o) {
+    return d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (uint32_t(d[o + 3]) << 24);
+}
+
+void TestXbgParse() {
+    std::vector<uint8_t> bytes = MakeXbg();
+    XbgModel model;
+    std::string err;
+    CHECK(ParseXbg(bytes, model, &err));
+    CHECK(model.frames.size() == 1);
+    if (model.frames.size() != 1) return;
+    const XbgFrame& fr = model.frames[0];
+    CHECK(fr.name.empty() && fr.hasMesh);
+    CHECK(fr.transform[0] == 1 && fr.transform[15] == 1 && fr.transform[1] == 0);
+    const XbgMesh& m = fr.mesh;
+    CHECK(m.hasNormal && m.hasUv && !m.hasColor && m.primitiveType == 4);
+    CHECK(m.vertices.size() == 3 && m.indices == std::vector<uint32_t>({0, 1, 2}));
+    if (m.vertices.size() == 3) {
+        CHECK(m.vertices[1].position[0] == 1 && m.vertices[1].position[2] == 1);
+        CHECK(m.vertices[2].uv[1] == 1 && m.vertices[0].normal[2] == -1);
+    }
+    CHECK(m.materials.size() == 1);
+    if (m.materials.size() == 1) {
+        CHECK(m.materials[0].texture == "Leaf.png");
+        CHECK(m.materials[0].diffuse[1] == 0.25f && m.materials[0].power == 3.2f);
+        CHECK(m.materials[0].indexCount == 3 && m.materials[0].primitiveCount == 1);
+    }
+
+    // Corruptions are rejected, not crashed on.
+    std::vector<uint8_t> bad = bytes;
+    bad[3] = 6;  // wrong version
+    CHECK(!ParseXbg(bad, model, &err));
+    bad = bytes;
+    bad.resize(bytes.size() - 4);
+    CHECK(!ParseXbg(bad, model, &err));
+    bad = bytes;
+    bad[bytes.size() - 32 * 3 - 8 + 5] = 9;  // index 9 >= vertexCount
+    CHECK(!ParseXbg(bad, model, &err));
+}
+
+void TestGlb() {
+    XbgModel model;
+    std::string err;
+    CHECK(ParseXbg(MakeXbg(), model, &err));
+    GltfOptions opt;
+    opt.transparentTextures = ParseTransparencyList("Leaf 1 Bark 0\r\n");
+    CHECK(opt.transparentTextures.size() == 1 && opt.transparentTextures.count("Leaf"));
+    std::vector<uint8_t> glb = WriteGlb(model, opt, &err);
+    CHECK(glb.size() > 28);
+    if (glb.size() <= 28) return;
+    CHECK(LE32(glb, 0) == 0x46546C67 && LE32(glb, 4) == 2 && LE32(glb, 8) == glb.size());
+    uint32_t jsonLen = LE32(glb, 12);
+    CHECK(jsonLen % 4 == 0 && LE32(glb, 16) == 0x4E4F534A);
+    std::string json(glb.begin() + 20, glb.begin() + 20 + jsonLen);
+    CHECK(json.find("\"uri\":\"Textures/Leaf.png\"") != std::string::npos);
+    CHECK(json.find("\"alphaMode\":\"BLEND\"") != std::string::npos);
+    CHECK(json.find("\"baseColorFactor\":[0.5,0.25,1,1]") != std::string::npos);
+    CHECK(json.find("\"TEXCOORD_0\"") != std::string::npos);
+    // Right-handed output: z negated, so the position bounds are z = -1.
+    CHECK(json.find("\"min\":[0,0,-1],\"max\":[1,1,-1]") != std::string::npos);
+
+    size_t bin = 20 + jsonLen;
+    CHECK(LE32(glb, bin + 4) == 0x004E4942);
+    // Layout: positions (36 bytes), normals (36), uvs (24), then u16 indices.
+    const uint8_t* idx = glb.data() + bin + 8 + 36 + 36 + 24;
+    CHECK(idx[0] == 0 && idx[2] == 2 && idx[4] == 1);  // winding reversed: 0,2,1
+    float z;
+    std::memcpy(&z, glb.data() + bin + 8 + 8, 4);
+    CHECK(z == -1.0f);
+
+    opt.rightHanded = false;
+    glb = WriteGlb(model, opt, &err);
+    jsonLen = LE32(glb, 12);
+    json.assign(glb.begin() + 20, glb.begin() + 20 + jsonLen);
+    CHECK(json.find("\"min\":[0,0,1],\"max\":[1,1,1]") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
     TestTexturePackRoundTrip();
     TestTexturePackRejectsBadInput();
     TestAtlasHeader();
+    TestXbgParse();
+    TestGlb();
     if (g_failures) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);
         return 1;

@@ -21,4 +21,10 @@ struct OutputFile {
 bool ConvertTexturePack(std::span<const uint8_t> pack, std::string_view headerText,
                         std::string_view stem, std::vector<OutputFile>& out, std::string* error);
 
+// XBG model -> "<stem>.glb" (glTF 2.0; textures referenced as Textures/<name>.png,
+// i.e. next to the model in Models/Textures). transparencyText is the content
+// of Models/Textures/Transparency.txt, or empty.
+bool ConvertModel(std::span<const uint8_t> xbg, std::string_view transparencyText,
+                  std::string_view stem, std::vector<OutputFile>& out, std::string* error);
+
 }  // namespace squabble::importer::graphics
