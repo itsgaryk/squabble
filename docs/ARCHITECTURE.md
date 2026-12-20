@@ -24,3 +24,10 @@ where they are known from the binary, and swaps only the console services undern
 * Platform-specific code only in `src/platform/` and render/audio backends.
 * Data is big-endian in the original files; the importer converts to native formats so the runtime never byte-swaps.
 * Xbox Live services (achievements, leaderboards, avatars, matchmaking) are stubbed behind interfaces; online multiplayer is a later feature.
+
+## Build layout
+
+Each directory under `src/` builds its own static library `squabble_<module>`; `squabble_engine`
+links them all. Importer converters go in `tools/importer/converters/<area>/` with their own
+`CMakeLists.txt` that adds sources to `squabble_import_lib`. Keep changes inside your module
+so parallel branches rarely conflict.
