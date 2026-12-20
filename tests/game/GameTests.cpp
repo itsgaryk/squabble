@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "game/AIData.h"
+#include "game/EngineData.h"
 #include "game/Game.h"
 #include "game/Map.h"
 #include "game/MsvcSort.h"
@@ -440,6 +441,37 @@ TEST(ArtificialWordChoice) {
              std::string("taco"));
 }
 
+TEST(EngineDataBridges) {
+    using engine::data::Dictionary;
+    std::vector<Dictionary::Entry> main = {{"at", "*1 prep", 1.0f, 0},
+                                           {"cat", "*1 n\n*3 animal", 1.0f, 0},
+                                           {"rat", "*0 offensive", 2.0f, Dictionary::kOffensive}};
+    std::vector<Dictionary::Entry> max = {{"abcdefgh", "", 1.0f, 0}};
+    Dictionary d, m;
+    CHECK(d.load(Dictionary::Serialize(main, Dictionary::kHasRatings | Dictionary::kHasInfo)));
+    CHECK(m.load(Dictionary::Serialize(max, Dictionary::kHasRatings)));
+    CWordList w;
+    LoadWordList(w, d, m);
+    CHECK_EQ(w.RetNumWords(), 3);
+    CHECK_EQ(w.RetNumMaxWords(), 1);
+    CHECK_EQ(std::string(w.RetDefinition("cat")), std::string("*1 n*3 animal"));
+    CHECK(w.IsOffensive("rat"));
+    CHECK_EQ(w.RetRatingForWord("rat"), 2.0f);
+
+    engine::data::Level level;
+    engine::data::LevelObject a, b;
+    a.name = "A";
+    a.territory = engine::data::LevelTerritory{0, 3, {{"B", {}, true}}, {}};
+    b.name = "B";
+    b.territory = engine::data::LevelTerritory{1, 2, {{"A", {}, false}}, {}};
+    level.objects = {a, b};
+    SLevelData ld = LevelDataFromLevel(level);
+    CHECK_EQ(ld.iNumPlayers, 2);
+    CHECK_EQ(ld.aTerritories.size(), size_t(2));
+    CHECK_EQ(ld.aTerritories[0].aJoins[0].uFlags, 3u);
+    CHECK_EQ(ld.aTerritories[1].aJoins[0].uFlags, 1u);
+}
+
 namespace {
 bool ReadFile(const std::string& path, std::string& out) {
     std::ifstream f(path, std::ios::binary);
@@ -447,36 +479,52 @@ bool ReadFile(const std::string& path, std::string& out) {
     out.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
     return true;
 }
+std::vector<uint8_t> Bytes(const std::string& s) { return std::vector<uint8_t>(s.begin(), s.end()); }
+
+void CheckRealWordList(CWordList& w) {
+    CHECK(w.RetNumWords() > 100000);
+    CHECK(w.RetNumMaxWords() > 30000);
+    CRandom r(1);
+    std::string rack = CQuarrel::GenerateRack(w, r, SAnagramOptions{});
+    CHECK_EQ(rack.size(), size_t(8));
+    std::printf("real word list: %d words, %d max words, rack %s\n", w.RetNumWords(),
+                w.RetNumMaxWords(), rack.c_str());
+}
 }  // namespace
 
-TEST(RealWordListIfAvailable) {
-    const char* roots[] = {std::getenv("SQUABBLE_ASSETS"), std::getenv("QUARREL_PACKAGE")};
-    for (const char* root : roots) {
-        if (!root) continue;
-        std::string base = std::string(root) + "/media/Text/";
-        std::string wl, wr, ml, mr;
-        if (!ReadFile(base + "WordList.txt", wl) || !ReadFile(base + "WordListRatings.txt", wr) ||
-            !ReadFile(base + "MaxWordList.txt", ml) || !ReadFile(base + "MaxWordListRatings.txt", mr))
-            continue;
-        auto bytes = [](const std::string& s) {
-            return std::vector<uint8_t>(s.begin(), s.end());
-        };
-        // Every letter scoring 1 would make RetRandomAnagram spin forever
-        // (as in the original before gameinit.lua sets the scores).
-        SetEnglishishScores();
-        CWordList w;
-        std::string err;
-        CHECK(w.Load(wl, CWordList::ParseRatings(bytes(wr)), ml, CWordList::ParseRatings(bytes(mr)), &err));
-        CHECK(w.RetNumWords() > 100000);
-        CHECK(w.RetNumMaxWords() > 30000);
-        CRandom r(1);
-        std::string rack = CQuarrel::GenerateRack(w, r, SAnagramOptions{});
-        CHECK_EQ(rack.size(), size_t(8));
-        std::printf("real word list: %d words, %d max words, rack %s\n", w.RetNumWords(),
-                    w.RetNumMaxWords(), rack.c_str());
+// Every letter scoring 1 would make RetRandomAnagram spin forever (as in the
+// original before gameinit.lua sets the scores), so made-up scores are set.
+TEST(RealImportedWordListIfAvailable) {
+    const char* root = std::getenv("SQUABBLE_ASSETS");
+    std::string wl, ml;
+    if (!root || !ReadFile(std::string(root) + "/Text/WordList.dict", wl) ||
+        !ReadFile(std::string(root) + "/Text/MaxWordList.dict", ml)) {
+        std::printf("skipped: no imported word lists in SQUABBLE_ASSETS\n");
         return;
     }
-    std::printf("skipped: SQUABBLE_ASSETS / QUARREL_PACKAGE not set\n");
+    engine::data::Dictionary d, m;
+    CHECK(d.load(Bytes(wl)));
+    CHECK(m.load(Bytes(ml)));
+    SetEnglishishScores();
+    CWordList w;
+    LoadWordList(w, d, m);
+    CheckRealWordList(w);
+}
+
+TEST(RealPackageWordListIfAvailable) {
+    const char* root = std::getenv("QUARREL_PACKAGE");
+    std::string base = root ? std::string(root) + "/media/Text/" : std::string();
+    std::string wl, wr, ml, mr;
+    if (!root || !ReadFile(base + "WordList.txt", wl) || !ReadFile(base + "WordListRatings.txt", wr) ||
+        !ReadFile(base + "MaxWordList.txt", ml) || !ReadFile(base + "MaxWordListRatings.txt", mr)) {
+        std::printf("skipped: QUARREL_PACKAGE not set\n");
+        return;
+    }
+    SetEnglishishScores();
+    CWordList w;
+    std::string err;
+    CHECK(w.Load(wl, CWordList::ParseRatings(Bytes(wr)), ml, CWordList::ParseRatings(Bytes(mr)), &err));
+    CheckRealWordList(w);
 }
 
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }

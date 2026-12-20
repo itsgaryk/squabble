@@ -49,6 +49,16 @@ public:
               std::string_view maxWordListText, std::vector<float> maxWordRatings,
               std::string* pError = nullptr);
 
+    // Same, from already-split entries (e.g. an imported .dict, see
+    // game/EngineData.h). sDefinition holds the '*' lines; any '\n' between
+    // them is dropped so it matches the original's concatenation.
+    struct SWordEntry {
+        std::string sWord;
+        std::string sDefinition;
+        float fRating = 0.0f;
+    };
+    void LoadEntries(const std::vector<SWordEntry>& aWords, const std::vector<SWordEntry>& aMaxWords);
+
     int RetNumWords() const { return static_cast<int>(m_aEntries.size()); }
     int RetNumMaxWords() const { return static_cast<int>(m_asMaxWords.size()); }
     int RetLongestWordLength() const { return m_iLongestWord; }

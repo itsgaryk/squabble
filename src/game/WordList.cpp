@@ -132,6 +132,33 @@ bool CWordList::Load(std::string_view wordListText, std::vector<float> wordRatin
     return true;
 }
 
+void CWordList::LoadEntries(const std::vector<SWordEntry>& aWords,
+                            const std::vector<SWordEntry>& aMaxWords) {
+    m_aEntries.clear();
+    m_sDefinitions.clear();
+    m_asMaxWords.clear();
+    m_afWordRatings.clear();
+    m_afMaxWordRatings.clear();
+    m_aiRecentAnagrams.clear();
+    m_iLongestWord = 0;
+    for (const SWordEntry& w : aWords) {
+        SEntry e;
+        e.sWord = w.sWord;
+        e.uDefinitionOffset = static_cast<uint32_t>(m_sDefinitions.size());
+        for (char c : w.sDefinition)
+            if (c != '\n') m_sDefinitions.push_back(c);
+        e.uDefinitionLength = static_cast<uint32_t>(m_sDefinitions.size()) - e.uDefinitionOffset;
+        m_sDefinitions.push_back('\0');
+        m_iLongestWord = std::max(m_iLongestWord, static_cast<int>(w.sWord.size()));
+        m_aEntries.push_back(std::move(e));
+        m_afWordRatings.push_back(w.fRating);
+    }
+    for (const SWordEntry& w : aMaxWords) {
+        m_asMaxWords.push_back(w.sWord);
+        m_afMaxWordRatings.push_back(w.fRating);
+    }
+}
+
 // 0x821f35f8: the original's bisection (lo, hi) with the final equality test.
 int CWordList::RetWordIndex(std::string_view sWord) const {
     if (m_aEntries.empty()) return -1;
