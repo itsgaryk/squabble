@@ -14,6 +14,10 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "support/Check.h"
+#include "engine/Globals.h"
+#include "render/BitmapText.h"
+#include "render/FontGlyphs.h"
+#include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
 #include "ui/LuaHosts.h"
 #include "ui/Scene.h"
@@ -575,6 +579,63 @@ TEST(ScenesDrawThroughTheRenderManager) {
     }
     // Everything the front end created is gone with it.
     rm.Render(1280, 720);
+}
+
+// CEntityText (EntityManager.CreateText): per-letter layout and the appear /
+// idle / fade states.
+TEST(EntityTextLayoutAndStates) {
+    XBJam::NullRenderDevice device;
+    MemoryAssets assets;
+    FakeDecoder decoder;
+    // A 182-glyph font: every glyph 10 px wide, 20 px high.
+    std::ostringstream atlas;
+    atlas << R"({"format":"squabble-atlas-1","pages":[{"file":"F_0.png","width":256,"height":256}],"entries":[)";
+    for (int id = 0; id < 182; ++id)
+        atlas << (id ? "," : "") << R"({"id":)" << id << R"(,"page":0,"x":0,"y":0,"width":10,"height":20,"uv":[0,0,0.1,0.1]})";
+    atlas << "]}";
+    assets.files["Textures/F.atlas.json"] = atlas.str();
+    assets.files["Textures/F_0.png"] = "png";
+    XBJam::SRenderManagerConfig cfg;
+    cfg.shadowMapSize = 64;
+    XBJam::CRenderManager rm(device, assets, decoder, cfg);
+    const XBJam::Vec2 spacing{2, 4};
+    XBJam::CBitmapFont* font = rm.LoadBitmapFont("Textures/F.xbjampack", &spacing);
+    CHECK(font != nullptr);
+
+    // Style 0: laid out and left alone (state 6).
+    {
+        CEntityText t(&rm, font, XBJam::CVector2{640, 360}, "ab\nc", 1.0f, 0, false, nullptr);
+        const auto& l = t.RetLetters();
+        CHECK_EQ(l.size(), size_t(4));
+        // Line 1 is 2 * (10 + 2) = 24 wide: centres at -12 + 5 and -12 + 17.
+        CHECK(Near(l[0].home.x, -7.0f) && Near(l[1].home.x, 5.0f));
+        CHECK(l[2].text == nullptr);                      // the newline has no letter
+        CHECK(Near(l[3].home.x, -1.0f) && Near(l[3].home.y, 24.0f));  // line step 20 + 4
+        CHECK_EQ(t.RetState(), int(CEntityText::State_Static));
+        CHECK(l[0].text->RetVisible());
+    }
+    // Style 3: one letter every 2.5 frames, popping from scale 4 to 1.
+    {
+        CEntityText t(&rm, font, XBJam::CVector2{0, 0}, "abc", 1.0f, 3, false, nullptr);
+        CHECK_EQ(t.RetState(), int(CEntityText::State_Appear));
+        CHECK(!t.RetLetters()[0].text->RetVisible());
+        CHECK(Near(t.RetLetters()[0].scale, 4.0f));
+        const float dt = 1.0f / 60.0f;
+        for (int i = 0; i < 3; ++i) t.Update(dt);
+        CHECK(t.RetLetters()[0].text->RetVisible() && !t.RetLetters()[1].text->RetVisible());
+        for (int i = 0; i < 60 && t.RetState() == CEntityText::State_Appear; ++i) t.Update(dt);
+        CHECK_EQ(t.RetState(), int(CEntityText::State_Idle));
+        CHECK(Near(t.RetLetters()[2].scale, 1.0f));
+        // Fade out and die after 20 frames.
+        t.SetState(CEntityText::State_FadeDie);
+        bool alive = true;
+        int frames = 0;
+        while (alive && frames < 100) {
+            alive = t.Update(dt);
+            ++frames;
+        }
+        CHECK(!alive && frames == 20);
+    }
 }
 
 // ---- imported data ----------------------------------------------------------------

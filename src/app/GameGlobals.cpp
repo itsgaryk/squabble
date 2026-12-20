@@ -23,6 +23,7 @@
 #include "render/FontGlyphs.h"
 #include "render/RenderManager.h"
 #include "script/EngineLuaManager.h"
+#include "ui/EntityText.h"
 
 namespace app {
 
@@ -114,7 +115,7 @@ struct SState {
     std::unique_ptr<script::CGameCameraDataHost> gameCameraHost;
     std::unique_ptr<script::CAvatarCameraDataHost> avatarCameraHost;
     std::unique_ptr<script::CGameTextHost> gameTextHost;
-    std::unique_ptr<script::CEntityManagerHost> entityManagerHost;
+    std::unique_ptr<ui::CEntityTextHost> entityManagerHost;  // EntityManager text (DECOMP-35)
     std::unique_ptr<script::CGameHost> gameHost;
     std::unique_ptr<script::CQuarrelHost> quarrelHost;
     script::EngineHosts hosts;
@@ -131,7 +132,14 @@ struct SState {
         gameCameraHost = std::make_unique<script::CGameCameraDataHost>(gameCameraData);
         avatarCameraHost = std::make_unique<script::CAvatarCameraDataHost>(avatarCameraData);
         gameTextHost = std::make_unique<script::CGameTextHost>(&gameText, random);
-        entityManagerHost = std::make_unique<script::CEntityManagerHost>(StubSink());
+        ui::CEntityTextHost::SServices textServices;
+        textServices.renderManager = [this] { return renderManager; };
+        textServices.text = [this](std::string_view key) { return gameTextHost->RetText(key); };
+        textServices.menuFont = [this] { return menuFont; };
+        textServices.blackFont = [this] { return blackFont; };
+        textServices.boldFont = [this] { return blackFontBold; };
+        textServices.random = &random;
+        entityManagerHost = std::make_unique<ui::CEntityTextHost>(std::move(textServices));
         script::CGameHost::SServices services;
         services.game = [this] { return game.get(); };
         services.random = &random;
