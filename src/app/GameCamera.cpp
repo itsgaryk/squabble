@@ -136,15 +136,71 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             mfTrackTime = 0.0f;
             mbMoving = mpTrack && !mpTrack->frames.empty();
             break;
-        case kReview:
-            MoveTo(mvStrategic, mvLevelLook);
+        case kReview: {
+            // State 23 (game review): a slow 10 s pull-back from above the
+            // level (0x82197c38 case 0x17 puts the eye 1000 above the
+            // look-at; squabble keeps the strategic direction).
+            const XBJam::Vec3 d{mvStrategic.x - mvLevelLook.x, mvStrategic.y - mvLevelLook.y,
+                                mvStrategic.z - mvLevelLook.z};
+            MoveTo({mvLevelLook.x + d.x * 2.0f, mvLevelLook.y + d.y * 2.0f, mvLevelLook.z + d.z * 2.0f}, mvLevelLook);
             break;
+        }
         case kVictory:
             MoveTo(mvVictoryPos, mvVictoryLook);
             break;
+        case kQuarrelOverview:
+        case kQuarrelCut: {
+            // 0x82197c38 case 10 / 13. The look-at is the first territory
+            // pushed back by (B - A) / 2.4 at the strategic height; the eye
+            // is 50 above and 70 in front of it. State 13 first saves the
+            // current shot, then cuts there (0x821966c8).
+            if (state == kQuarrelCut) {
+                mvSavedEye = mvEye;
+                mvSavedLook = mvLook;
+            }
+            const XBJam::Vec3 look{focus.x - (focus2.x - focus.x) / 2.4f, focus.y, focus.z - (focus2.z - focus.z) / 2.4f};
+            MoveTo({look.x, look.y + 50.0f, look.z - 70.0f}, look, state == kQuarrelCut ? 0.0f : -1.0f);
+            break;
+        }
+        case kQuarrelStrategic:
+            MoveTo(mvStrategic, mvLevelLook);  // case 11 (+0x249 set): the strategic shot
+            break;
+        case kQuarrelSide:
+        case kQuarrelSideFar: {
+            // Case 12 / 14 (0x82197220): a low shot from one territory
+            // across to the other; 14 looks from the nearer side. The exact
+            // orbit arguments were not recovered (radius 12, +8 height).
+            const bool swap = state == kQuarrelSideFar && std::fabs(focus.x - focus2.x) < std::fabs(focus.z - focus2.z);
+            const XBJam::Vec3 from = swap ? focus2 : focus, to = swap ? focus : focus2;
+            const float len = std::max(0.001f, std::hypot(to.x - from.x, to.z - from.z));
+            const XBJam::Vec3 back{(from.x - to.x) / len * 12.0f, 0.0f, (from.z - to.z) / len * 12.0f};
+            MoveTo({from.x + back.x, from.y + 8.0f, from.z + back.z}, {to.x, to.y, to.z}, 0.0f);
+            mvSavedEye = mvEye;
+            mvSavedLook = mvLook;
+            break;
+        }
+        case kQuarrelHold:
+            // Case 16: remember the shot (+0x104 / +0xf8) for the kick.
+            mvSavedEye = mvEye;
+            mvSavedLook = mvLook;
+            mbMoving = false;
+            break;
+        case kQuarrelKick:
+        case kQuarrelNudge: {
+            // Case 15 (kick, 50) and 18 (nudge, 30): the saved or current
+            // shot shifted sideways by (-12, 20) or (-10, 10) in the frame
+            // of the quarrel axis, and 5 / -2 in height.
+            const bool kick = state == kQuarrelKick;
+            const XBJam::Vec3 eye = kick ? mvSavedEye : mvEye, look = kick ? mvSavedLook : mvLook;
+            const float angle = std::atan2(focus.z - focus2.z, focus.x - focus2.x);
+            const float sx = kick ? -12.0f : -10.0f, sz = kick ? 20.0f : 10.0f;
+            const float c = std::cos(angle), sn = std::sin(angle);
+            MoveTo({eye.x + sx * c - sz * sn, eye.y + (kick ? 5.0f : -2.0f), eye.z + sx * sn + sz * c}, look);
+            break;
+        }
         default:
-            // Quarrel (10..18) and front-end (19..21) shots belong to other
-            // views; the level camera holds still.
+            // Front-end shots (19..21) belong to other views; the level
+            // camera holds still.
             mbMoving = false;
             break;
     }

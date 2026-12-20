@@ -43,7 +43,12 @@ class CGameCamera {
 public:
     enum EState {
         kEstablishing = 0, kOrbit = 1, kStrategic = 2, kStrategicFar = 3, kEndTurn = 4, kAssemble = 5,
-        kTerritory = 6, kStrategicReturn = 7, kTransfer = 8, kTrack = 22, kReview = 23, kVictory = 24,
+        kTerritory = 6, kStrategicReturn = 7, kTransfer = 8,
+        // CQuarrel shots (0x821dda78); `focus` and `focus2` are the two quarrel territories
+        // (the camera's +0x60 and +0x6c points).
+        kQuarrelOverview = 10, kQuarrelStrategic = 11, kQuarrelSide = 12, kQuarrelCut = 13, kQuarrelSideFar = 14,
+        kQuarrelKick = 15, kQuarrelHold = 16, kQuarrelNudge = 18,
+        kTrack = 22, kReview = 23, kVictory = 24,
     };
 
     explicit CGameCamera(XBJam::CCamera& camera) : mCamera(camera) {}
@@ -53,6 +58,10 @@ public:
     void Setup(const script::CGameCameraData& data, int levelIndex);
     // The level's <Camera> fly-through (state 22), if any.
     void SetTrack(const engine::data::LevelCamera* track) { mpTrack = track; }
+    // 0x82195e80: the level has a fly-through. CGame::EnterState (0x8218e87c)
+    // starts the game with the track (0x82199448) when it does, and with the
+    // orbit (state 1) when it does not.
+    bool HasTrack() const { return mpTrack && !mpTrack->frames.empty(); }
 
     // 0x82199410 + 0x82197c38. `focus` and `focus2` are world points used by
     // the territory states (6: the territory, 8: source and target).
@@ -78,6 +87,7 @@ private:
     int miLevel = 0;
     XBJam::Vec3 mvLevelLook, mvEstablishing, mvStrategic, mvVictoryLook, mvVictoryPos;
     XBJam::Vec3 mvEye, mvLook;
+    XBJam::Vec3 mvSavedEye, mvSavedLook;  // +0x104 / +0xf8: shot saved by states 13 and 16
     // Move (0x82196c58).
     bool mbMoving = false;
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;

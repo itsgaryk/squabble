@@ -310,11 +310,14 @@ void UpdateLevelView(float dt) {
         const game::EGameState state = s.game->RetState();
         if (state != s.lastGameState) {
             s.lastGameState = state;
-            const int camera = RetCameraStateFor(state);
+            int camera = RetCameraStateFor(state);
+            // CGame::EnterState 0x8218e87c: the level's fly-through, if any.
+            if (camera == CGameCamera::kOrbit && s.levelCamera->HasTrack()) camera = CGameCamera::kTrack;
             if (camera >= 0) s.levelCamera->SetState(camera);
         }
     }
     if (s.levelCamera) s.levelCamera->Update(dt);
+    if (s.levelView) s.levelView->Update(dt);
     if (s.littlePeople && s.game) {
         // During the level assemble ceremony people arrive by AddLittlePerson
         // and drop in (action 75).

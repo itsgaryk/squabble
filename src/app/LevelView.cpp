@@ -50,6 +50,8 @@ void CLevelView::Clear() {
         mManager.DestroyModel3D(model);
     }
     mModels.clear();
+    for (SEmitter& e : mEmitters) mManager.DestroyParticles3D(e.particles);
+    mEmitters.clear();
     mTerritories.clear();
     miMissing = 0;
 }
@@ -84,7 +86,10 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
         territory = static_cast<int>(mTerritories.size());
         mTerritories.emplace_back();
     }
-    if (!object.model.empty()) {
+    for (int type : object.particles) AddEmitter(object, type);
+    // "Particle" and "Particle01" are editor placeholder cubes.
+    const bool placeholder = !object.particles.empty() && object.model.rfind("Particle", 0) == 0;
+    if (!object.model.empty() && !placeholder) {
         XBJam::CModelData* data = mManager.ModelDataManager().LoadModelData("Models/" + object.model);
         if (data) {
             XBJam::CModel3D* model = mManager.CreateModel3D(nullptr, data);
@@ -103,6 +108,55 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
     }
     // Children carry world coordinates (docs/formats/levels.md).
     for (const engine::data::LevelObject& child : object.children) AddObject(child, territory);
+}
+
+void CLevelView::AddEmitter(const engine::data::LevelObject& object, int type) {
+    // Level particle types seen in the shipped levels: 0 and 1 are the lava
+    // embers and the vent smoke (FireFlame, Smoke), 2 the jungle sparkles.
+    static const char* const kTextures[] = {"Particles/FireFlame.png", "Particles/Smoke.png",
+                                            "Particles/EffectSparkle.png"};
+    if (type < 0 || type > 2) return;
+    XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(kTextures[type]);
+    if (!texture) return;
+    SEmitter e;
+    e.particles = mManager.CreateParticles3D(mpTree, texture);
+    e.particles->SetBlendMode(type == 1 ? XBJam::EBlendMode::Alpha : XBJam::EBlendMode::Additive);
+    e.position = {object.position.x, object.position.z, object.position.y};
+    e.scale = object.scale.x;
+    e.type = type;
+    mEmitters.push_back(e);
+}
+
+void CLevelView::Update(float dt) {
+    auto rnd = [this]() {
+        mSeed = mSeed * 1664525u + 1013904223u;
+        return static_cast<float>(mSeed >> 8) / 16777216.0f;
+    };
+    for (SEmitter& e : mEmitters) {
+        e.particles->Update(dt);
+        // Particles per second, life, size and rise speed per type.
+        static const float kRate[] = {2.0f, 6.0f, 3.0f};
+        e.carry += kRate[e.type] * dt;
+        for (; e.carry >= 1.0f; e.carry -= 1.0f) {
+            XBJam::SParticle p;
+            const float spread = (e.type == 1 ? 6.0f : 40.0f) * e.scale;
+            p.position = {e.position.x + (rnd() - 0.5f) * spread, e.position.y,
+                          e.position.z + (rnd() - 0.5f) * spread};
+            p.velocity = {(rnd() - 0.5f) * 4.0f, (e.type == 1 ? 14.0f : 22.0f) + rnd() * 10.0f, (rnd() - 0.5f) * 4.0f};
+            p.life = e.type == 1 ? 3.0f : 4.0f;
+            p.size = (e.type == 1 ? 8.0f : 14.0f + rnd() * 10.0f) * e.scale;
+            p.sizeEnd = p.size * (e.type == 1 ? 3.0f : 0.4f);
+            p.spin = (rnd() - 0.5f) * 1.0f;
+            if (e.type == 1) {
+                p.colour = {0.5f, 0.4f, 0.35f, 0.5f};
+                p.colourEnd = {0.2f, 0.2f, 0.2f, 0.0f};
+            } else {
+                p.colour = {1.0f, 0.55f, 0.15f, 1.0f};
+                p.colourEnd = {1.0f, 0.1f, 0.0f, 0.0f};
+            }
+            e.particles->Emit(p);
+        }
+    }
 }
 
 void CLevelView::SetTerritoryVisible(int territory, bool visible) {
