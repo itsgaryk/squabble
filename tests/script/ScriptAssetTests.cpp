@@ -41,8 +41,8 @@ std::string ReadAll(const fs::path& path) {
 }
 
 // Calls the shipped scripts make that the retail executable never bound
-// either (dead code: gametest.lua is never loaded, and the ceremonies that
-// call these are never started).
+// either: gametest.lua is never loaded, and the Quarrel.Ret*Name calls sit in
+// leftover debug ceremonies (see quarrel-game docs/lua-bindings.md).
 const std::set<std::string> kUnboundInRetail = {
     "Console.Bind", "Game.TestFunction", "Quarrel.RetAnagramSolverNames", "Quarrel.RetCeremonyName",
     "Quarrel.RetWinnerName"};

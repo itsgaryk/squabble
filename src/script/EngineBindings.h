@@ -45,7 +45,7 @@ struct EngineHosts {
 };
 
 // Registers every engine table the original registered at start-up (CGlobals::Init,
-// 0x821a37c4..0x821a37f0, and 0x8213cc70 for Scene).
+// 0x821a37c4..0x821a37f0).
 void RegisterEngineBindings(XBJam::CLuaManager& manager, const EngineHosts& hosts);
 
 // The Lua names bound for a table, for tests and tools.
