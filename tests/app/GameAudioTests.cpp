@@ -114,3 +114,18 @@ TEST(GameAudioAttachesToTheGame) {
     CHECK(f.bank->RetIsPlaying("Play_Ambience_01"));
     CHECK(f.bank->RetIsPlaying("Play_Ambience_Natural_01"));
 }
+
+TEST(GameAudioStopsFrontEndMusicWhenAMatchLoads) {
+    SBankFixture f;
+    CGameSounds::CrossfadeMusic(0.5f, "Product_Ambience");
+    f.Run(1.0f);
+    CHECK(f.bank->RetIsPlaying("Product_Ambience"));
+    game::CGame game;
+    app::CGameAudio::Attach(game, "Q0_Paradise_4Player");
+    f.Run(1.2f);
+    CHECK(!f.bank->RetIsPlaying("Product_Ambience"));
+    // Returning to a menu scene starts it again.
+    CGameSounds::CrossfadeMusic(1.0f, "Product_Ambience");
+    f.Run(0.1f);
+    CHECK(f.bank->RetIsPlaying("Product_Ambience"));
+}
