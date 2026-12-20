@@ -1,6 +1,8 @@
-# Graphics converters: XBJam texture packs (and, later, XBG models).
+# Graphics converters: XBJam texture packs and XBG models.
 target_sources(squabble_import_lib PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/TexturePack.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/XbgModel.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/GltfWriter.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsConverter.cpp)
 target_include_directories(squabble_import_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 

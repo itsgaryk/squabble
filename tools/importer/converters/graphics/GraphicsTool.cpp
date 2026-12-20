@@ -1,8 +1,10 @@
 // squabble-graphics: standalone front end for the graphics converters, for
 // inspecting the original formats without running the whole importer.
-//   squabble-graphics <file.xbjampack> <output-dir>
-// The companion header (<file>.h) is used for entry names when present.
+//   squabble-graphics <file.xbjampack | model> <output-dir>
+// For packs the companion header (<file>.h) supplies entry names; for models
+// Textures/Transparency.txt next to the model supplies alpha-blended textures.
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -38,7 +40,7 @@ bool WriteOutputs(const fs::path& dir, const std::vector<OutputFile>& files) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: squabble-graphics <file.xbjampack> <output-dir>\n");
+        std::fprintf(stderr, "usage: squabble-graphics <file.xbjampack|model> <output-dir>\n");
         return 2;
     }
     fs::path in = argv[1];
@@ -56,6 +58,12 @@ int main(int argc, char** argv) {
         ReadFile(h.replace_extension(".h"), header);
         ok = ConvertTexturePack(data, std::string_view(reinterpret_cast<const char*>(header.data()), header.size()),
                                 in.stem().string(), out, &err);
+    } else if (data.size() >= 4 && std::memcmp(data.data(), "XBG\x07", 4) == 0) {
+        std::vector<uint8_t> transparency;
+        ReadFile(in.parent_path() / "Textures" / "Transparency.txt", transparency);
+        ok = ConvertModel(data,
+                          std::string_view(reinterpret_cast<const char*>(transparency.data()), transparency.size()),
+                          in.filename().string(), out, &err);
     } else {
         err = "unknown file type";
     }
