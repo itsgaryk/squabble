@@ -81,6 +81,12 @@ public:
         m_iTroopNeed = m_iTroops + i > kMaxTroops ? kMaxTroops - m_iTroops : i;
     }
 
+    // +0x64: the squad has transferred this turn and cannot be used again
+    // (set by CMap::TransferTroop via 0x821ef6b0, read via 0x821ef6b8,
+    // cleared at the start of every turn by 0x821baf78).
+    bool RetIsUsed() const { return m_bUsed; }
+    void SetUsed(bool b) { m_bUsed = b; }
+
     // 0x821f1c90: joined to sName by an attackable link. In challenge mode a
     // territory can never target one of its owner's own territories.
     bool CanAttack(std::string_view sName, bool bChallengeMode, int iTargetOwner) const;
@@ -98,9 +104,7 @@ private:
     bool m_bExhausted = false;
     int m_iTransferLevel = -1;  // +0x5c
     int m_iTroopNeed = 0;       // +0x60
-    // +0x64 is a flag that excludes the territory from transfers
-    // (0x821ef6b8); nothing in the binary sets it (0x821ef6b0 has no
-    // callers), so it is always clear and not kept here.
+    bool m_bUsed = false;       // +0x64
 };
 
 // Outcome of CMap::RetThreats (0x821bc028).
