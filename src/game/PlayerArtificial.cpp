@@ -113,8 +113,13 @@ void CPlayerArtificial::StartTurn(CMap& map) {
     m_bAttacking = true;
     m_bIdle = true;
     map.ClearExhausted();
+    m_bPowerupAttack = false;  // +0x154
     m_iAttacksLeft = m_data.iAttackLimiter > 0 ? m_data.iAttackLimiter : -1;
     m_iTransfersLeft = m_data.iTransferLimiter > 0 ? m_data.iTransferLimiter : -1;
+    m_aTransfers.clear();
+    m_iNextTransfer = 0;
+    m_iTransferSource = -1;
+    m_iTransferRounds = 0;
 }
 
 // Update 0x821cd058: a turn without an attack makes the AI more daring.
@@ -137,18 +142,32 @@ void CPlayerArtificial::UpdateRiskValue(const CMap& map) {
 
 // 0x821ca5e8
 int CPlayerArtificial::RetRiskValue() const {
-    return m_data.iInitialRisk + m_iWinRV + m_iIdleRV + m_iOutnumberedRV;
+    return m_data.iInitialRisk + m_iPowerupRV + m_iWinRV + m_iIdleRV + m_iOutnumberedRV;
+}
+
+CPlayerArtificial::SAttackChoice CPlayerArtificial::ChooseAttack(CMap& map, CRandom& rng) {
+    SAttackChoice choice = NextAttack(map, rng);
+    if (choice.iSource < 0) EndTurn();
+    return choice;
 }
 
 // Update 0x821ccb0c
-CPlayerArtificial::SAttackChoice CPlayerArtificial::ChooseAttack(CMap& map, CRandom& rng) {
+CPlayerArtificial::SAttackChoice CPlayerArtificial::NextAttack(CMap& map, CRandom& rng) {
     while (m_bAttacking) {
         UpdateRiskValue(map);
         map.CalculateSkillStrengths(m_iMemoryRounds);
         std::vector<int> aiSources = map.RetAttackSources(m_iOwner, RetRiskValue());
         if (aiSources.empty() || m_iAttacksLeft == 0) {
-            // 0x821ccd00: powerups are not modelled; transfers come next and
-            // are not reconstructed, so the turn ends.
+            // 0x821ccd00 "Attacks done - no lets see if we can continue
+            // attacking with a powerup!": once per turn, an AI holding a
+            // powerup tries again with its skill added to the risk value.
+            const CPlayerData& playerData = map.RetPlayerData();
+            if (!m_bPowerupAttack && playerData.RetHasPowerup(m_iOwner)) {
+                map.ClearExhausted();
+                m_bPowerupAttack = true;
+                m_iPowerupRV = playerData.RetSkill(m_iOwner, m_iMemoryRounds);  // 0x821ba360
+                continue;
+            }
             m_bAttacking = false;
             break;
         }
@@ -164,8 +183,300 @@ CPlayerArtificial::SAttackChoice CPlayerArtificial::ChooseAttack(CMap& map, CRan
         m_bIdle = false;  // 0x821cc498
         return {iSource, iTarget};
     }
-    EndTurn();
     return {};
+}
+
+// 0x821cbe18 CPlayerArtificial::Update(SelectingTerritory)
+CPlayerArtificial::SMoveChoice CPlayerArtificial::ChooseMove(CMap& map, CRandom& rng) {
+    SMoveChoice move;
+    if (m_bAttacking) {
+        SAttackChoice attack = NextAttack(map, rng);
+        if (attack.iSource >= 0) {
+            move.eType = EMove::Attack;
+            move.iFrom = attack.iSource;
+            move.iTo = attack.iTarget;
+            return move;
+        }
+    }
+    move = NextTransfer(map);
+    if (move.eType == EMove::None) EndTurn();  // 0x821cd058
+    return move;
+}
+
+namespace {
+// Not original. The original bounds transfer rounds only by the transfer
+// limiter (0 = unlimited) and the needs running out. Skill strengths are not
+// recalculated between rounds (only the attack branch calls 0x821be848), so
+// two neighbours can pass the same troops back and forth for ever; seeded
+// AI matches show it. squabble stops the transfer phase after this many
+// rounds in a turn.
+constexpr int kMaxTransferRounds = 16;
+}  // namespace
+
+// Update 0x821cce60 (attacking clear) and states 0xe / 0xf
+CPlayerArtificial::SMoveChoice CPlayerArtificial::NextTransfer(CMap& map) {
+    for (;;) {
+        // States 0xe / 0xf: each allocation is a transfer between the
+        // source and the allocation's territory. 0xf moves one troop at a
+        // time while the territory's troops + banked + 1 stay below 8.
+        while (m_iNextTransfer < m_aTransfers.size()) {
+            const STransfer transfer = m_aTransfers[m_iNextTransfer++];
+            const CTerritory& t = map.RetTerritory(transfer.iTerritory);
+            const int iStep = transfer.iTroops > 0 ? 1 : -1;
+            int iTroops = t.RetNumTroops();
+            int iMoved = 0;
+            while (iMoved != transfer.iTroops &&
+                   iTroops + t.RetReinforcements() + 1 < kMaxTroops) {
+                iMoved += iStep;
+                iTroops += iStep;
+            }
+            if (iMoved == 0) continue;
+            SMoveChoice move;
+            move.eType = EMove::Transfer;
+            if (iMoved > 0) {
+                move.iFrom = m_iTransferSource;
+                move.iTo = transfer.iTerritory;
+                move.iTroops = iMoved;
+            } else {
+                move.iFrom = transfer.iTerritory;
+                move.iTo = m_iTransferSource;
+                move.iTroops = -iMoved;
+            }
+            return move;
+        }
+        m_aTransfers.clear();
+        m_iNextTransfer = 0;
+        if (m_iTransferRounds >= kMaxTransferRounds) return {};
+        // 0x821cce60: the troop needs for the transfer type.
+        const int iType = m_data.iTransferType;
+        if (iType == 4) return {};  // None
+        if (iType == 1 || iType == 3) map.CalculateTroopNeeds(m_iOwner, m_iMemoryRounds, false);
+        else if (iType == 2) map.CalculateTroopNeeds(m_iOwner, m_iMemoryRounds, true);
+        bool bFound = false;
+        std::vector<int> aiNeighbours;
+        for (int iSource : map.RetTransferSources(m_iOwner)) {
+            if (!map.RetTransferNeighbours(iSource, iType == 2, aiNeighbours)) continue;
+            m_aTransfers.clear();
+            if (AllocateTransfers(map, iSource) != 0) {
+                bFound = true;
+                m_iTransferSource = iSource;
+                break;
+            }
+        }
+        if (!bFound || m_iTransfersLeft == 0) {
+            m_aTransfers.clear();
+            return {};
+        }
+        // 0x821cc7a8: the transfer limiter counts each source served.
+        if (m_iTransfersLeft > 0) m_iTransfersLeft -= 1;
+        m_iTransferRounds += 1;
+    }
+}
+
+// 0x821ca980
+int CPlayerArtificial::AllocateTransfers(CMap& map, int iSource) {
+    m_aTransfers.clear();
+    m_iNextTransfer = 0;
+    if (m_bFreeTrial && m_iTurnsPlayed == 0) return 0;
+    std::vector<int> aiNeighbours;
+    map.RetTransferNeighbours(iSource, true, aiNeighbours);
+    if (aiNeighbours.empty()) return 0;
+    CTerritory& source = map.RetTerritory(iSource);
+    auto level = [&](int i) { return map.RetTerritory(i).RetTransferLevel(); };
+    auto need = [&](int i) { return map.RetTerritory(i).RetTroopNeed(); };
+    auto troops = [&](int i) { return map.RetTerritory(i).RetNumTroops(); };
+    const int iLevel = source.RetTransferLevel();
+    // The needs of the neighbours closer to the front ("priority need").
+    int iPriorityNeed = 0;
+    for (int n : aiNeighbours)
+        if (level(n) < iLevel) iPriorityNeed += need(n);
+    const int iSpare = source.RetNumTroops() - 1;
+    const bool bGood = m_data.iTransferType == 1;
+    bool bEmergency = false;
+    if (bGood) {
+        // "#### TROY (The Good) Emergency Transfer Override! ####"
+        int iFront = 0, iRear = 0, iFrontTroops = 0, iFrontNeeds = 0;
+        std::vector<int> aiOthers;
+        for (int t : map.RetOwnedTerritories(map.RetTerritory(iSource).RetOwnership())) {
+            if (level(t) == 0) ++iFront;
+            else ++iRear;
+            if (level(t) == 0 || level(t) == 1) {
+                iFrontTroops += troops(t) - 1;
+                if (map.RetTransferNeighbours(t, true, aiOthers))
+                    for (int o : aiOthers) iFrontNeeds += need(o);
+            }
+        }
+        bEmergency = iRear * 2 < iFront && iFrontTroops < iFrontNeeds * 2;
+    }
+    auto push = [&](int iTerritory, int iTroops) { m_aTransfers.push_back({iTerritory, iTroops}); };
+    if (iPriorityNeed < 1) {
+        int iMostNeeded = 0;
+        size_t iDest = 0;
+        for (size_t k = 0; k < aiNeighbours.size(); ++k) {
+            if (level(aiNeighbours[k]) == iLevel && need(aiNeighbours[k]) > iMostNeeded) {
+                iMostNeeded = need(aiNeighbours[k]);
+                iDest = k;
+            }
+        }
+        if (source.RetTroopNeed() < iMostNeeded) {
+            // "#### Secondary Transfer! Troops send [ %i ] ####"
+            const int iDestination = aiNeighbours[iDest];
+            int iTroops = iSpare;
+            if (!bGood || bEmergency) {
+                if (need(iDestination) < iSpare) iTroops = need(iDestination);
+                iTroops = std::max(iTroops, 0);
+            } else {
+                const int iHalf = std::max(
+                    static_cast<int>(static_cast<float>(need(iDestination) - source.RetTroopNeed()) * 0.5f), 0);
+                if (iHalf < iSpare) iTroops = iHalf;
+            }
+            iPriorityNeed -= iTroops;
+            if (iTroops > 0) push(iDestination, iTroops);
+        } else {
+            // "#### Secondary Transfer! Troops taken (%i < %i) [ %i ] ####"
+            int iMostSpare = -kMaxTroops;
+            size_t iFrom = 0;
+            for (size_t k = 0; k < aiNeighbours.size(); ++k) {
+                const int n = aiNeighbours[k];
+                if (level(n) == iLevel && iMostSpare < troops(n) - need(n)) {
+                    iMostSpare = troops(n) - need(n);
+                    iFrom = k;
+                }
+            }
+            const int iGiver = aiNeighbours[iFrom];
+            int iTroops;
+            if (!bGood || bEmergency) {
+                const int iHeld = source.RetNumTroops() + source.RetReinforcements();
+                if (troops(iGiver) - 1 < kMaxTroops - 1 - iHeld) iTroops = -(troops(iGiver) - 1);
+                else iTroops = iHeld - (kMaxTroops - 1);
+            } else {
+                iTroops = static_cast<int>(static_cast<float>(need(iGiver) - source.RetTroopNeed()) * 0.5f);
+            }
+            if (iTroops < 0) push(iGiver, iTroops);
+        }
+    } else {
+        // "#### Priority Transfer! Troops send [ %i ] ####"
+        int iMostNeeded = 0;
+        size_t iDest = 0;
+        for (size_t k = 0; k < aiNeighbours.size(); ++k) {
+            if (level(aiNeighbours[k]) < iLevel && iMostNeeded < need(aiNeighbours[k])) {
+                iMostNeeded = need(aiNeighbours[k]);
+                iDest = k;
+            }
+        }
+        const int iDestination = aiNeighbours[iDest];
+        int iTroops = need(iDestination) < iSpare ? need(iDestination) : iSpare;
+        iTroops = std::max(iTroops, 0);
+        iPriorityNeed -= iTroops;
+        if (iTroops > 0) push(iDestination, iTroops);
+    }
+    if (iPriorityNeed > 0) {
+        // "#### Could not serve Priority Need, pass down need! ####"
+        const int iNeed = source.RetTroopNeed() + source.RetNumTroops() + iPriorityNeed < kMaxTroops + 1
+                              ? source.RetTroopNeed() + iPriorityNeed
+                              : kMaxTroops;
+        source.SetTroopNeed(iNeed);
+    }
+    return static_cast<int>(m_aTransfers.size());  // "NUM TRANSFERS ALLOCATED"
+}
+
+// vtable +0x2c
+void CPlayerArtificial::StartQuarrel(int iOwnTerritory, int iOpponentTerritory) {
+    m_iQuarrelTerritory = iOwnTerritory;
+    m_iQuarrelOpponentTerritory = iOpponentTerritory;
+    m_bWantPowerup = false;
+    m_bInitiativeDecided = false;
+    m_bResponseDecided = false;
+    m_bHopelessChecked = false;
+    m_fPowerupTimer = 0.0f;
+}
+
+// 0x821c9508
+bool CPlayerArtificial::UpdatePowerup(CMap& map, CRandom& rng, const SPowerupContext& ctx,
+                                      float fDeltaTime) {
+    CPlayerData& playerData = map.RetPlayerData();
+    const CTerritory& own = map.RetTerritory(m_iQuarrelTerritory);
+    const CTerritory& opponent = map.RetTerritory(m_iQuarrelOpponentTerritory);
+    bool bForce = false;
+    if (!m_bInitiativeDecided) {
+        // Initiative: play one before the opponent does.
+        if (playerData.RetHasPowerup(m_iOwner) && !playerData.RetPowerupUsed(m_iOwner)) {
+            if (ctx.bTutorial && ctx.bBackupRequired) m_bWantPowerup = true;
+            if (m_data.iPowerupUsage == 1) {  // considerate
+                if (own.RetSkillStrength() < opponent.RetSkillStrength()) m_bWantPowerup = true;
+                if (ctx.iOpponentPersona == kPersonaGood || ctx.iOpponentPersona == kPersonaBad) {
+                    if (own.RetNumTroops() < opponent.RetNumTroops()) m_bWantPowerup = true;
+                }
+            } else if (m_data.iPowerupUsage == 2) {  // impulsive
+                if (own.RetNumTroops() < opponent.RetNumTroops()) m_bWantPowerup = true;
+            }
+            if (playerData.RetPowerups(m_iOwner) > 4) m_bWantPowerup = true;
+            bForce = map.RetNumTerritories(m_iOwner) == 1;
+            if (bForce) m_bWantPowerup = true;
+            if (m_bPowerupAttack) {
+                // The attack was chosen on the powerup RV.
+                m_bPowerupAttack = false;
+                m_iPowerupRV = 0;
+                m_bWantPowerup = true;
+            }
+            if (m_iPersona == kPersonaBookworm && opponent.RetNumTroops() <= own.RetNumTroops())
+                m_bWantPowerup = false;
+        }
+        m_bInitiativeDecided = true;
+        m_fPowerupTimer = rng.RetRandFloat(2.0f);
+    }
+    if (!m_bResponseDecided && ctx.iOpponent >= 0 && playerData.RetHasPowerup(ctx.iOpponent) &&
+        playerData.RetPowerupUsed(ctx.iOpponent)) {
+        // Response: the opponent called its backup troop.
+        switch (m_iPersona) {
+        case kPersonaGood:
+        case kPersonaBad:
+        case kPersonaPrince:
+            if (own.RetSkillStrength() <
+                opponent.RetSkillStrength() +
+                    playerData.RetSkill(opponent.RetOwnership(), m_iMemoryRounds))
+                m_bWantPowerup = true;
+            break;
+        case kPersonaBookworm:  // "(outnumbered check - response)"
+            if (own.RetNumTroops() < opponent.RetNumTroops()) m_bWantPowerup = true;
+            break;
+        case kPersonaUgly:
+            if (rng.RetRandInt(100) < 80) m_bWantPowerup = true;
+            break;
+        case kPersonaImpulsive:
+            if (rng.RetRandInt(100) < 60) m_bWantPowerup = true;
+            break;
+        default:
+            break;
+        }
+        m_bResponseDecided = true;
+        m_fPowerupTimer = rng.RetRandFloat(1.0f);
+    }
+    if (!m_bHopelessChecked && m_bWantPowerup) {
+        // Keep it when even a backup troop would not save the quarrel.
+        const int p = m_iPersona;
+        if (m_data.iOutnumberedThreshold < map.RetNumTerritories(m_iOwner) &&
+            (p == kPersonaGood || p == kPersonaBad || p == kPersonaPrince || p == kPersonaBookworm)) {
+            const double dFactor = p == kPersonaBookworm ? 2.0 : 1.75;
+            const double dOpponent = static_cast<double>(opponent.RetSkillStrength());
+            const int iOwn = own.RetSkillStrength() + playerData.RetSkill(m_iOwner, m_iMemoryRounds);
+            if (static_cast<float>(static_cast<double>(iOwn) * dFactor) <= dOpponent)
+                m_bWantPowerup = false;
+            m_bHopelessChecked = true;
+        }
+    }
+    if (bForce) m_bWantPowerup = true;
+    if (m_bWantPowerup && own.RetNumTroops() == kMaxTroops) m_bWantPowerup = false;
+    if (ctx.bTutorial && !ctx.bBackupRequired) return false;
+    if (m_fPowerupTimer > 0.0f && m_bWantPowerup) {
+        m_fPowerupTimer -= fDeltaTime;
+        if (m_fPowerupTimer <= 0.0f && playerData.RetHasPowerup(m_iOwner) &&
+            !playerData.RetPowerupUsed(m_iOwner)) {
+            playerData.SetPowerupUsed(m_iOwner, true);  // then message 0x1b (owner, 1)
+            return true;
+        }
+    }
+    return false;
 }
 
 // 0x821cb398 CPlayerArtificial::Attack
@@ -218,9 +529,11 @@ int CPlayerArtificial::Attack(CMap& map, CRandom& rng, int iSource) {
                         iTarget = aiValid[0];
                     }
                 } else {
-                    // 0x821c3600 (optimal path to join the groups) is not
-                    // reconstructed yet; the weakest target stands in.
-                    iTarget = aiValid[0];
+                    // 0x821c3600: the target on the cheapest path towards
+                    // another of our groups (group ids from 0x821c0de0).
+                    iTarget = map.RetOptimalPathTarget(m_iOwner, aiValid,
+                                                       map.RetGroupIds(m_iOwner)[iSource],
+                                                       m_iMemoryRounds);
                 }
                 iTarget = ApplyBehaviour(map, rng, aiValid, iTarget);
             } else {

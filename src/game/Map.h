@@ -68,6 +68,18 @@ public:
     // +0x54: an artificial player found no attack from here this turn.
     bool RetIsExhausted() const { return m_bExhausted; }
     void SetExhausted(bool b) { m_bExhausted = b; }
+    // +0x5c: an artificial player's transfer level: 0 on the front line
+    // (next to an enemy), n for n steps behind it, -1 for none
+    // (0x82738c60 / 0x821ef680). CMap::CalculateTroopNeeds and
+    // RetTransferSources write it.
+    int RetTransferLevel() const { return m_iTransferLevel; }
+    void SetTransferLevel(int i) { m_iTransferLevel = i; }
+    // +0x60: troops the territory wants moved in (0x824d32a0). The setter
+    // (0x821ef688) caps it at the room left below kMaxTroops.
+    int RetTroopNeed() const { return m_iTroopNeed; }
+    void SetTroopNeed(int i) {
+        m_iTroopNeed = m_iTroops + i > kMaxTroops ? kMaxTroops - m_iTroops : i;
+    }
 
     // 0x821f1c90: joined to sName by an attackable link. In challenge mode a
     // territory can never target one of its owner's own territories.
@@ -84,6 +96,11 @@ private:
     int m_iDamage = 0;
     int m_iSkillStrength = 0;
     bool m_bExhausted = false;
+    int m_iTransferLevel = -1;  // +0x5c
+    int m_iTroopNeed = 0;       // +0x60
+    // +0x64 is a flag that excludes the territory from transfers
+    // (0x821ef6b8); nothing in the binary sets it (0x821ef6b0 has no
+    // callers), so it is always clear and not kept here.
 };
 
 // Outcome of CMap::RetThreats (0x821bc028).
@@ -145,6 +162,43 @@ public:
     SThreats RetThreats(int iOwner, int iSource, int iTarget) const;
     // 0x821c0de0: number of connected groups of iOwner's territories.
     int RetNumGroups(int iOwner) const;
+    // 0x821c0de0 also numbers the groups: the group id (CTerritory +0x58)
+    // of each territory, -1 for territories iOwner does not hold. Groups are
+    // numbered in map order of their first territory.
+    std::vector<int> RetGroupIds(int iOwner) const;
+    // 0x821c3600: the attack option that best joins the source's group to
+    // another group of iOwner. From each option a breadth-first search over
+    // enemy territories records every path; paths that reach another of
+    // iOwner's groups (and not the source's own group, iSourceGroup) are
+    // kept and weighed by the sum of troops * the owner's skill along the
+    // path. Each option's lightest path is a candidate and the lightest
+    // candidate wins. Options without a complete path add no candidate,
+    // which shifts the later candidates' indices against aiOptions (as in
+    // the original). No candidate at all returns aiOptions[0].
+    int RetOptimalPathTarget(int iOwner, const std::vector<int>& aiOptions, int iSourceGroup,
+                             int iMemory) const;
+
+    // ---- artificial player troop transfers ----
+    // 0x821bc228: troop levels and needs of iOwner's territories. Every
+    // territory gets level -1 and need 0; iOwner's front-line territories
+    // get level 0 and need (strongest enemy neighbour - own strength) /
+    // own skill + 0.5 when outnumbered (8 when bConcentrate), capped so
+    // troops + banked + need stay below 8. The others ("support") need
+    // average troops (8 when bConcentrate) - troops - banked + 1 when
+    // below it. bConcentrate is transfer type 2 (Impulsive).
+    void CalculateTroopNeeds(int iOwner, int iMemory, bool bConcentrate);
+    // 0x821c02c0: iOwner's territories that can give troops (2+), front
+    // line first: level 0 by troops descending, then a breadth-first walk
+    // inwards labels each next level (level + 1) and lists it the same way.
+    std::vector<int> RetTransferSources(int iOwner);
+    // 0x821c07d0: own territories joined to iTerritory that may receive
+    // troops from it: closer to the front with a need, or on the same level
+    // (bConcentrate: only with at least iTerritory's need). Sorted by need,
+    // largest first. Returns false when there is none.
+    bool RetTransferNeighbours(int iTerritory, bool bConcentrate, std::vector<int>& aiOut) const;
+    // 0x821bbe68: a backup troop (powerup) joins the territory (below 8).
+    bool AddBackupTroop(int iTerritory);
+
     // 0x821bf770: iOwner's territories down to 1 troop with nothing banked.
     int RetNumBrokenTerritories(int iOwner) const;
     // 0x821be6d0: wins of the squad holding iTerritory.

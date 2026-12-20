@@ -38,11 +38,13 @@ SPlayerMove CArtificialController::ChooseMove(CGame& game, int iOwner) {
         move.iTo = game.RetNextAIMoveTo();
         return move;
     }
-    CPlayerArtificial::SAttackChoice choice = p->ChooseAttack(game.RetMap(), m_rng);
-    if (choice.iSource < 0) return move;
-    move.eType = EPlayerMove::Attack;
-    move.iFrom = choice.iSource;
-    move.iTo = choice.iTarget;
+    CPlayerArtificial::SMoveChoice choice = p->ChooseMove(game.RetMap(), m_rng);
+    if (choice.eType == CPlayerArtificial::EMove::None) return move;
+    move.eType = choice.eType == CPlayerArtificial::EMove::Attack ? EPlayerMove::Attack
+                                                                  : EPlayerMove::Transfer;
+    move.iFrom = choice.iFrom;
+    move.iTo = choice.iTo;
+    move.iTroops = choice.iTroops;
     return move;
 }
 
@@ -55,6 +57,7 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     CMap& map = game.RetMap();
     const int iAttacker = map.RetTerritory(iFrom).RetOwnership();
     const int iDefender = map.RetTerritory(iTo).RetOwnership();
+    PlayPowerups(game, iFrom, iTo);
     std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, RetAnagramOptions(game));
     const bool bTutorial = game.RetOptions().bTutorial;
     auto side = [&](int iOwner, int iTerritory) {
@@ -90,7 +93,47 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
                                CQuarrel::RetQuarrelPoints(defender.sWord, attacker.iTroops),
                                m_iBonusMultiplier);
     }
+    // 0x821de114 / 0x821de124: both sides may call a backup troop again.
+    map.RetPlayerData().SetPowerupUsed(iAttacker, false);
+    map.RetPlayerData().SetPowerupUsed(iDefender, false);
     return result;
+}
+
+// CQuarrel 0x821da7f0: the powerup window at the start of a quarrel. It
+// opens when either side holds a powerup and has room for one more troop;
+// each frame both players decide (CPlayer vtable +0x28, attacker first) and
+// a played backup troop joins its territory (message 0x1c -> 0x821bbe68).
+void CArtificialController::PlayPowerups(CGame& game, int iFrom, int iTo) {
+    CMap& map = game.RetMap();
+    const CPlayerData& playerData = map.RetPlayerData();
+    const int aiTerritory[2] = {iFrom, iTo};
+    int aiOwner[2];
+    CPlayerArtificial* apPlayer[2];
+    bool bOpen = false;
+    for (int i = 0; i < 2; ++i) {
+        aiOwner[i] = map.RetTerritory(aiTerritory[i]).RetOwnership();
+        apPlayer[i] = RetPlayer(aiOwner[i]);
+        if (playerData.RetHasPowerup(aiOwner[i]) &&
+            map.RetTerritory(aiTerritory[i]).RetNumTroops() < kMaxTroops)
+            bOpen = true;
+    }
+    // In the tutorial the window opens only when a backup is required.
+    if (!bOpen || game.RetOptions().bTutorial) return;
+    // Skill strengths are those of the attacker's last decision (as in the
+    // original, nothing recalculates them for the quarrel).
+    for (int i = 0; i < 2; ++i)
+        if (apPlayer[i]) apPlayer[i]->StartQuarrel(aiTerritory[i], aiTerritory[1 - i]);
+    for (float fTime = 0.0f; fTime < kPowerupWindow; fTime += kFrameTime) {
+        for (int i = 0; i < 2; ++i) {
+            if (!apPlayer[i]) continue;
+            CPlayerArtificial::SPowerupContext ctx;
+            ctx.iOpponent = aiOwner[1 - i];
+            const CPlayerArtificial* pOpponent = apPlayer[1 - i];
+            ctx.iOpponentPersona = pOpponent ? pOpponent->RetPersona() : kPersonaHuman;
+            if (apPlayer[i]->UpdatePowerup(map, m_rng, ctx, kFrameTime))
+                map.AddBackupTroop(aiTerritory[i]);
+        }
+    }
 }
 
 SAnagramOptions CArtificialController::RetAnagramOptions(const CGame& game) const {
