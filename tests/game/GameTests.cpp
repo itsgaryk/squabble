@@ -552,4 +552,18 @@ TEST(RealPackageWordListIfAvailable) {
     CheckRealWordList(w);
 }
 
+TEST(WordPointsFillTheSpoilsMeterAndEarnAPowerup) {
+    // 0x821d6af0: a word's score goes in full; the preview on submit is a fifth.
+    CPlayerData data;
+    CHECK_EQ(data.AwardWordSpoils(1, 27, true), 5);
+    CHECK_EQ(data.AwardWordSpoils(1, 27, false), 27);
+    CHECK_EQ(data.RetSpoilsOfWar(1), 32);
+    CHECK_EQ(data.RetPowerups(1), 0);
+    data.AwardWordSpoils(1, 20, false);  // 52: one powerup, 2 left over
+    CHECK_EQ(data.RetPowerups(1), 1);
+    CHECK_EQ(data.RetSpoilsOfWar(1), 2);
+    CHECK_EQ(data.AwardWordSpoils(1, 0, false), 0);  // no word, no points
+    CHECK_EQ(data.RetSpoilsOfWar(0), 0);
+}
+
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }

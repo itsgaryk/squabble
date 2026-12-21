@@ -56,6 +56,14 @@ struct SQuarrelSide {
     bool bFlag08 = false;   // CPlayer +0x08 (decides exact time ties)
 };
 
+// A player who is not in the quarrel but builds a word from the same rack
+// (CQuarrel non-quarrel words, 0x821d5858 GetNonQuarrelWordPoints).
+struct SOnlookerWord {
+    int iOwner = -1;
+    std::string sWord;
+    int iScore = 0;  // letter score of a valid word, else 0
+};
+
 struct SQuarrelResult {
     EQuarrelWinner eWinner = EQuarrelWinner::None;
     bool bNoWords = false;              // neither side made a word (Ceremony_NoWords)
@@ -80,6 +88,7 @@ struct SQuarrelResult {
     // Score of the rack's whole (8-letter) word. When set, CGame adds a Word
     // IQ sample for both sides (CPlayerData::AddWordIQSample); 0 skips it.
     int iAnagramScore = 0;
+    std::vector<SOnlookerWord> aOnlookers;  // words of the players watching
 };
 
 // One player's entry in a multi-player quarrel (who-goes-first and sudden

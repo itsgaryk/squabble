@@ -186,6 +186,7 @@ int main(int argc, char** argv) {
                 setup.numPlayers = p != std::string::npos && p > 0 ? matchLevel[p - 1] - '0' : 2;
             }
             setup.seed = static_cast<std::uint32_t>(seed);
+            setup.skipWhoGoesFirst = setup.shuffleOrder = true;
             if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd()) fe->NavigateFirst("GamePlayScene.xur");
             app::CMatchHost::Start(setup);
         });

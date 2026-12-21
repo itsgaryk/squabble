@@ -124,6 +124,12 @@ public:
 
     // 0x821cdd08 (via CAvatar::AddSpoilsOfWar): every 50 spoils is a powerup.
     void AddSpoilsOfWar(int iOwner, int iSpoils);
+    // 0x821d6af0 CQuarrel::AwardWordPoints (-> 0x821c8aa8 -> AddSpoilsOfWar): a word's
+    // letter score goes to the owner's spoils meter in full; the preview award when a
+    // fighter's word goes in (0x821d9210) is a fifth of it. Every 50 spoils is a powerup.
+    int AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit);
+    int RetSpoilsOfWar(int iOwner) const { return m_aOwners[iOwner].iSpoilsOfWar; }
+    static constexpr int kSpoilsPerPowerup = 50;
     int RetPowerups(int iOwner) const { return m_aOwners[iOwner].iPowerups; }  // 0x821cde90
     bool RetHasPowerup(int iOwner) const { return m_aOwners[iOwner].iPowerups > 0; }  // 0x821cddd8
     bool RetPowerupUsed(int iOwner) const { return m_aOwners[iOwner].bPowerupUsed; }  // 0x821ba3a8

@@ -82,6 +82,7 @@ constexpr float kCeremonyTimeout = 20.0f;    // squabble: never hang on a script
 constexpr float kAIThinkDelay = 0.8f;
 constexpr float kRevealWordTime = 1.5f;
 constexpr float kShowWinnerTime = 2.0f;
+constexpr float kOnlookerWindow = 15.0f;  // seconds a player not in the quarrel gets without a timer
 constexpr int kMaxStrikes = 3;               // Quarrel_MakingWords_InvalidWord_Strike1..3
 
 struct SInput {
@@ -133,6 +134,10 @@ struct SQuarrelUi {
     game::ESuddenDeathOutcome outcome = game::ESuddenDeathOutcome::Ranked;
     std::string anagram;       // the word the rack was jumbled from
     bool resultShown = false;  // the multi-player result banner is up
+    // The local human is watching someone else's quarrel and builds a word of their own (DECOMP-141).
+    int onlookerOwner = -1;
+    bool onlookerDone = false;
+    std::string onlookerWord;
 };
 
 enum class ESelect { Source, Target, Transfer };
@@ -515,6 +520,7 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
 // ---- the quarrel screen (CQuarrel) -------------------------------------------
 
 bool LocalInQuarrel();
+bool LocalCanWatch();
 
 // The shots CQuarrel::EnterState (0x821dda78) asks the game for with the two
 // quarrel territories (CGame::SetCameraState 0x821bd7e8): 12/14 at the start
@@ -626,13 +632,19 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
         }
     }
     if (q.localSide >= 0) q.entry.Reset(q.rack, q.sides[q.localSide].troops);
+    else if (!multi && h.setup.localOwner >= 0 && !g->RetIsEliminated(h.setup.localOwner) &&
+             map.HasTerritories(h.setup.localOwner)) {
+        q.onlookerOwner = h.setup.localOwner;  // 0x821d5858: players not quarrelling still make a word
+        q.entry.Reset(q.rack, game::kMaxTroops);
+    }
     q.limit = h.setup.timer ? kQuarrelTimeLimit : 0.0f;
-    if (h.autoplay && q.localSide >= 0) {
+    if (h.autoplay && (q.localSide >= 0 || q.onlookerOwner >= 0)) {
         game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
         if (p)
             q.autoWord = game::CPlayerArtificial::ChooseWord(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
                                                              p->RetData(), p->RetPersona(), q.rack,
-                                                             q.sides[q.localSide].troops);
+                                                             q.localSide >= 0 ? q.sides[q.localSide].troops
+                                                                              : game::kMaxTroops);
         q.autoTime = 2.0f + CGameGlobals::RetRandom().RetRandFloat(4.0f);
     }
     EnterQuarrelState(EQuarrelState::WaitingToStart);
@@ -641,6 +653,11 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
 void SubmitLocal(const std::string& word) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
+    if (q.localSide < 0) {  // an onlooker's word: the quarrel carries on
+        q.onlookerWord = word;
+        q.onlookerDone = true;
+        return;
+    }
     SQuarrelSideUi& s = q.sides[q.localSide];
     s.word = word;
     s.time = std::min(q.elapsed, q.limit > 0.0f ? q.limit : q.elapsed);
@@ -690,6 +707,22 @@ void Resolve() {
     d.bFlag08 = q.sides[1].flag08;
     q.result = game::CQuarrel::Resolve(a, d);
     q.result.iAnagramScore = game::CWordList::RetScoreForWord(q.rack);
+    // The players watching: the local one typed a word, the computer players choose theirs.
+    {
+        game::CGame* g = Game();
+        for (int owner = 0; owner < h.setup.numPlayers; ++owner) {
+            if (owner == q.sides[0].owner || owner == q.sides[1].owner) continue;
+            if (g->RetIsEliminated(owner) || !g->RetMap().HasTerritories(owner)) continue;
+            game::SOnlookerWord w;
+            w.iOwner = owner;
+            if (owner == q.onlookerOwner) w.sWord = q.onlookerWord;
+            else if (h.ai->RetPlayer(owner)) w.sWord = AIWord(owner, q.rack, game::kMaxTroops);
+            else continue;
+            if (!CGameGlobals::RetWordList().IsValidWord(w.sWord)) w.sWord.clear();
+            w.iScore = game::CWordList::RetScoreForWord(w.sWord);
+            q.result.aOnlookers.push_back(w);
+        }
+    }
     if (q.result.eWinner != game::EQuarrelWinner::None) {
         // As CArtificialController::PlayQuarrel (0x821e0cac / 0x821e0d34).
         const bool attackerWon = q.result.eWinner == game::EQuarrelWinner::Attacker;
@@ -860,7 +893,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         q.elapsed += dt;
         if (q.state == EQuarrelState::BadWordEntered && q.stateTime > 1.0f)
             EnterQuarrelState(EQuarrelState::Selecting);
-        if (q.localSide < 0) {
+        if (q.localSide < 0 && (q.onlookerOwner < 0 || q.onlookerDone)) {
             // Computer players only: they answer at their times.
             float last = 0.0f;
             for (const SQuarrelSideUi& s : q.sides) last = std::max(last, s.time);
@@ -888,7 +921,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         if (in.lb) e.Clear();
         if (in.rb) e.Jumble(CGameGlobals::RetRandom());
         if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede
-            q.surrendered = true;
+            q.surrendered = q.localSide >= 0;
             SubmitLocal(std::string());
             break;
         }
@@ -909,6 +942,12 @@ void UpdateQuarrel(SInput& in, float dt) {
                 SubmitLocal(std::string());
                 break;
             }
+        }
+        if (q.localSide < 0 && !q.onlookerDone && q.elapsed >= (q.limit > 0.0f ? q.limit : kOnlookerWindow)) {
+            // An onlooker has only as long as the quarrel lasts.
+            const std::string& word = e.RetWord();
+            SubmitLocal(!word.empty() && CGameGlobals::RetWordList().IsValidWord(word) ? word : std::string());
+            break;
         }
         if (q.limit > 0.0f && q.elapsed >= q.limit) {
             // Time up: a valid word on the rack still counts.
@@ -1065,6 +1104,9 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         av.x = a.x;
         av.y = a.y;
         av.visible = a.action >= 0;
+        const game::CPlayerData& pd = g->RetMap().RetPlayerData();
+        av.meter = static_cast<float>(pd.RetSpoilsOfWar(owner)) / game::CPlayerData::kSpoilsPerPowerup;
+        av.powerups = pd.RetPowerups(owner);
         av.scale = a.action == 1 ? 1.0f + 0.25f * std::sin(std::min(a.t, 0.5f) * 6.2831853f) : 1.0f;
         m.avatars.push_back(av);
     }
@@ -1218,7 +1260,8 @@ void OnStateEntered(EGameState prev, EGameState next) {
         break;
     case EGameState::LevelAssemble:
     case EGameState::StartTurn:
-        if (prev == EGameState::WhoGoesFirst) {
+        if (next == EGameState::StartTurn || next == EGameState::LevelAssemble) h.fx->ClearResult();  // no banner/info bar into a turn
+        if (prev == EGameState::WhoGoesFirst || (prev == EGameState::StartGame && h.setup.skipWhoGoesFirst)) {
             // The avatars of the original move to their corners in turn
             // order; squabble spells the order out in the centre.
             h.orderText.clear();
@@ -1265,11 +1308,20 @@ void OnStateEntered(EGameState prev, EGameState next) {
     }
 }
 
+// A local player outside the quarrel who is still in the game builds a word of their own.
+bool LocalCanWatch() {
+    SHost& h = H();
+    game::CGame* g = Game();
+    return h.setup.localOwner >= 0 && !g->RetIsEliminated(h.setup.localOwner) &&
+           g->RetMap().HasTerritories(h.setup.localOwner);
+}
+
 bool LocalInQuarrel() {
     SHost& h = H();
     game::CGame* g = Game();
     if (h.setup.localOwner < 0) return false;
     (void)g;
+
     // The attacking and defending sides of the move that started it.
     return IsLocal(h.moveAttacker) || IsLocal(h.moveDefender);
 }
@@ -1296,7 +1348,7 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
         }
         break;
     case EGameState::Quarrel:
-        if (LocalInQuarrel() && !h.quarrel.done) {
+        if ((LocalInQuarrel() || LocalCanWatch()) && !h.quarrel.done) {
             if (!h.quarrel.active) BeginQuarrel(false, false);
             UpdateQuarrel(in, dt);
             if (!h.quarrel.done) return;
@@ -1331,6 +1383,11 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     game::CGame* g = Game();
     std::vector<int> order;
     for (int i = 0; i < setup.numPlayers; ++i) order.push_back(i);
+    // 0x8218ea44 (state WhoGoesFirst): without the word quarrel the order is decided
+    // automatically; the Results ceremony then shuffles the avatars into it.
+    if (setup.shuffleOrder)
+        for (int i = static_cast<int>(order.size()) - 1; i > 0; --i)
+            std::swap(order[i], order[CGameGlobals::RetRandom().RetRandInt(i)]);
     g->SetPlayerOrder(order);
     g->SetRandom(&CGameGlobals::RetRandom());
     game::SGameOptions options;

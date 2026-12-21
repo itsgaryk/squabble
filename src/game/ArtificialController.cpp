@@ -93,6 +93,17 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
                                CQuarrel::RetQuarrelPoints(defender.sWord, attacker.iTroops),
                                m_iBonusMultiplier);
     }
+    // The computer players who are watching build a word from the same rack too.
+    for (int iOwner = 0; iOwner < kMaxOwners; ++iOwner) {
+        const CPlayerArtificial* p = RetPlayer(iOwner);
+        if (!p || iOwner == iAttacker || iOwner == iDefender || !map.HasTerritories(iOwner)) continue;
+        SOnlookerWord w;
+        w.iOwner = iOwner;
+        w.sWord = CPlayerArtificial::ChooseWord(m_wordList, m_rng, p->RetData(), p->RetPersona(), sRack,
+                                                kMaxTroops);
+        w.iScore = CWordList::RetScoreForWord(w.sWord);
+        result.aOnlookers.push_back(w);
+    }
     // 0x821de114 / 0x821de124: both sides may call a backup troop again.
     map.RetPlayerData().SetPowerupUsed(iAttacker, false);
     map.RetPlayerData().SetPowerupUsed(iDefender, false);
