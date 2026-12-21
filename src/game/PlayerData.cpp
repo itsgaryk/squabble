@@ -177,6 +177,13 @@ int CPlayerData::RetWordIQ(int iOwner) const {
     return iIQ < 0 ? 0 : iIQ;
 }
 
+int CPlayerData::AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit) {
+    if (iOwner < 0 || iOwner >= kMaxOwners || iWordScore <= 0) return 0;
+    const int iSpoils = bOnSubmit ? static_cast<int>(static_cast<float>(iWordScore) * 0.2f) : iWordScore;
+    AddSpoilsOfWar(iOwner, iSpoils);
+    return iSpoils;
+}
+
 void CPlayerData::AddSpoilsOfWar(int iOwner, int iSpoils) {
     SOwnerTurnData& o = m_aOwners[iOwner];
     int iTotal = o.iSpoilsOfWar + iSpoils;

@@ -94,6 +94,8 @@ struct SHudAvatar {
     float x = 0, y = 0;
     float scale = 1.0f;
     bool visible = false;
+    float meter = 0.0f;  // word points towards the next powerup, 0..1 (DECOMP-142)
+    int powerups = 0;    // extra backup troops earned and unused
 };
 
 struct SHudModel {

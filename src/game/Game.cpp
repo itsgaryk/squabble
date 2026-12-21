@@ -358,6 +358,18 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
             data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iAnagramScore,
                                  m_lastQuarrel.iDefenderScore);
         }
+        {
+            // Word points (DECOMP-142): both fighters and every onlooker earn spoils
+            // for their words; 50 spoils make a powerup (an extra backup troop).
+            CPlayerData& data = m_map.RetPlayerData();
+            for (const auto& side : {std::pair<int, int>{iAttacker, m_lastQuarrel.iAttackerScore},
+                                     std::pair<int, int>{m_iDefenderOwner, m_lastQuarrel.iDefenderScore}}) {
+                data.AwardWordSpoils(side.first, side.second, true);
+                data.AwardWordSpoils(side.first, side.second, false);
+            }
+            for (const SOnlookerWord& w : m_lastQuarrel.aOnlookers)
+                data.AwardWordSpoils(w.iOwner, w.iScore, false);
+        }
         m_historyFlags = SQuarrelHistoryFlags{};
         if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker && iAttacker == m_options.iLocalOwner)
             m_historyFlags = m_map.RetPlayerData().UpdateQuarrelHistory(

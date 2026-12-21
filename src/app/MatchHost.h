@@ -46,6 +46,7 @@ struct SMatchSetup {
     bool assemble = true;       // start with Ceremony_LevelAssemble
     bool ceremonies = true;     // run the Ceremony_* scripts between states
     bool skipWhoGoesFirst = false;
+    bool shuffleOrder = false;  // decide the order of play automatically (Quick Play: no word quarrel)
     std::uint32_t seed = 0;     // 0: keep the shared generator's state
 };
 
