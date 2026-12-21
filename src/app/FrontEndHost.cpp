@@ -15,6 +15,9 @@
 #include "render/RenderManager.h"
 #include "ui/FrontEnd.h"
 #include "ui/LuaHosts.h"
+#include "input/PointerInput.h"
+#include "platform/Platform.h"
+#include "ui/PointerHit.h"
 #include "ui/Scene.h"
 #include "ui/Scenes.h"
 
@@ -55,6 +58,8 @@ struct SHost {
     std::unique_ptr<ui::CFrontEnd> frontEnd;
     std::unique_ptr<ui::CSceneHost> sceneHost;
     std::unique_ptr<ui::CButtonHost> buttonHost;
+    float lastHoverX = -1.0f, lastHoverY = -1.0f;  // mouse (squabble)
+    bool cursorShown = true;
     XBJam::CFrontEndPadRepeat padRepeat;  // AppClass +0x6ba0 / +0x6bb0
     std::function<void()> quit;
     // Actions that change the scene chain wait for the end of the frame:
@@ -167,6 +172,64 @@ bool CFrontEndHost::Start(const std::string& sceneFile) {
     return false;
 }
 
+// Squabble addition: the mouse. Hover and left clicks go to the match while
+// its scene is on top, else to the front-end scene; the cursor is shown while
+// the mouse is in use and hidden when a pad or key takes over. Right click is
+// B through the pad layer (SdlInputDevices).
+static void DeliverPointer(SHost& h, float x, float y, bool moved, bool click) {
+    const std::vector<std::string> chain = h.frontEnd->RetChainFiles();
+    const bool inMatch = CMatchHost::RetActive() && !chain.empty() && chain.back() == "GamePlayScene.xur";
+    if (inMatch) CMatchHost::PushPointer(x, y, moved, click);
+    else h.frontEnd->OnPointer(x, y, click);
+}
+
+void CFrontEndHost::InjectPointer(float x, float y, bool click) {
+    SHost& h = H();
+    if (!h.frontEnd) return;
+    DeliverPointer(h, x, y, true, click);
+    if (h.startGamePending) {
+        h.startGamePending = false;
+        StartLocalGame();
+    }
+}
+
+static void RoutePointer(SHost& h) {
+    XBJam::CPointerInput& pointer = XBJam::CPointerInput::Get();
+    float hx = 0.0f, hy = 0.0f;
+    const bool hasHover = pointer.RetHover(hx, hy);
+    const std::vector<XBJam::SPointerEvent> events = pointer.TakeEvents();
+    int w = 0, hgt = 0;
+    platform::DrawableSize(&w, &hgt);
+    if (w <= 0 || hgt <= 0) {
+        w = 1280;
+        hgt = 720;
+    }
+    auto send = [&](float nx, float ny, bool moved, bool click) {
+        float x, y;
+        if (!ui::pointer::WindowToLogical(nx, ny, w, hgt, x, y)) return;
+        DeliverPointer(h, x, y, moved, click);
+    };
+    bool used = false;
+    if (hasHover && (hx != h.lastHoverX || hy != h.lastHoverY)) {
+        h.lastHoverX = hx;
+        h.lastHoverY = hy;
+        send(hx, hy, true, false);
+        used = true;
+    }
+    for (const XBJam::SPointerEvent& e : events) {
+        if (e.source != XBJam::EPointerSource::Mouse || e.type != XBJam::EPointerEventType::Down) continue;
+        send(e.x, e.y, true, true);
+        used = true;
+    }
+    if (used) {
+        if (!h.cursorShown) platform::SetCursorVisible(h.cursorShown = true);
+    } else if (h.cursorShown && h.padRepeat.RetLastKey(0) != 0) {
+        // A key from the pad or keyboard (a right click counts: it is the B
+        // pad button; moving the mouse shows the cursor again).
+        platform::SetCursorVisible(h.cursorShown = false);
+    }
+}
+
 // 0x82133470 AppClass::UpdateFrontEndInput (pad half) and the XUI update.
 void CFrontEndHost::Update(float dt) {
     SHost& h = H();
@@ -176,6 +239,7 @@ void CFrontEndHost::Update(float dt) {
             h.frontEnd->OnKeyDown(vk, pad);
         });
     }
+    RoutePointer(h);
     h.frontEnd->Update(dt);
     if (h.startGamePending) {
         h.startGamePending = false;

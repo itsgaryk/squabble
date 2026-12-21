@@ -9,6 +9,7 @@ add_library(squabble_ui STATIC
   LuaHosts.cpp
   MatchHud.cpp
   MatchSetupScenes.cpp
+  PointerHit.cpp
   Scene.cpp
   Scenes.cpp
   SelectionList.cpp

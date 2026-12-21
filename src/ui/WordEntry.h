@@ -51,6 +51,8 @@ public:
     // Typed letter: the first unused card showing it (case-insensitive).
     EAdd AddLetter(char c);
     bool Backspace();
+    // Mouse: a click on a placed letter takes that letter (and its card) out.
+    bool RemoveAt(int iPosition);
     void Clear();
     // RB: one shuffle pass over the rack order, as the rack was jumbled
     // (CQuarrel::ShuffleLetters). The word keeps its cards.

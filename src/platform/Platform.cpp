@@ -197,6 +197,11 @@ void GLSwapWindow() {
     if (g_window) SDL_GL_SwapWindow(g_window);
 }
 
+void SetCursorVisible(bool visible) {
+    if (visible) SDL_ShowCursor();
+    else SDL_HideCursor();
+}
+
 void DrawableSize(int* width, int* height) {
     int w = 0, h = 0;
     if (g_window) SDL_GetWindowSizeInPixels(g_window, &w, &h);

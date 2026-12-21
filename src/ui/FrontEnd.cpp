@@ -165,6 +165,16 @@ bool CFrontEnd::OnKeyDown(std::uint16_t vk, int user) {
     return handled;
 }
 
+bool CFrontEnd::OnPointer(float x, float y, bool click) {
+    CXuiScene* scene = RetCurrentScene();
+    if (!scene) return false;
+    mbUpdating = true;
+    const bool handled = scene->OnPointer(x, y, click);
+    mbUpdating = false;
+    Flush();
+    return handled;
+}
+
 void CFrontEnd::Update(float dt) {
     mbUpdating = true;
     // Shared button pulse phase (0x8284b6cc); its rate on the console is

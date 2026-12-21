@@ -54,6 +54,14 @@ bool CWordEntry::Backspace() {
     return true;
 }
 
+bool CWordEntry::RemoveAt(int iPosition) {
+    if (iPosition < 0 || iPosition >= static_cast<int>(msWord.size())) return false;
+    mabUsed[maiWordCards[iPosition]] = false;
+    maiWordCards.erase(maiWordCards.begin() + iPosition);
+    msWord.erase(msWord.begin() + iPosition);
+    return true;
+}
+
 void CWordEntry::Clear() {
     while (Backspace()) {
     }

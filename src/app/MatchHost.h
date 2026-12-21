@@ -78,6 +78,8 @@ public:
     // pressed it this frame, and letters as typed on a keyboard.
     static void InjectButton(XBJam::EInputButton button);
     static void InjectText(std::string_view letters);
+    // Mouse (squabble addition), logical 1280x720 coordinates; click = left button.
+    static void PushPointer(float x, float y, bool moved, bool click);
     // Let the computer play the local player's turns and words through the
     // same input path (end-to-end tests, attract mode).
     static void SetAutoplay(bool autoplay);

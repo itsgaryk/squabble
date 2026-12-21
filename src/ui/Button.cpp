@@ -218,6 +218,7 @@ void CButton::Update(float dt) {
 CMenuButton::CMenuButton(IFrontEndServices& services, XBJam::CRenderTree* frontEndTree, const SButtonDef& def)
     : CButton(services), mpcFrontEndTree(frontEndTree) {
     mfWidth = def.width;
+    mfHeight = def.height;
     mbBar = def.bar;
     miIcon = def.icon;
     XBJam::CRenderManager* rm = services.RetRenderManager();

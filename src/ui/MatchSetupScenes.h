@@ -54,6 +54,7 @@ public:
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x82149b30
 
     CSelectionList* RetList() const { return mpcList.get(); }
+    CSelectionList* RetPointerList() const override { return mpcList.get(); }
     int RetSlot() const { return miSlot; }
     bool RetIsDone() const { return mbDone; }
 
@@ -81,6 +82,7 @@ public:
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x82155f50
 
     CSelectionList* RetList() const { return mpcList.get(); }
+    CSelectionList* RetPointerList() const override { return mpcList.get(); }
 
 private:
     std::unique_ptr<CSelectionList> mpcList;  // +0xd4
@@ -126,6 +128,7 @@ public:
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214b280
 
     CSelectionList* RetList() const { return mpcList.get(); }
+    CSelectionList* RetPointerList() const override { return mpcList.get(); }
 
 private:
     void Confirm();  // 0x821580c0 / 0x82157568

@@ -1,0 +1,85 @@
+// Mouse hit testing (DECOMP-145): pure geometry, no game data.
+#include "support/Check.h"
+#include "ui/PointerHit.h"
+#include "ui/WordEntry.h"
+
+using namespace ui;
+
+TEST(PointerWindowToLogical) {
+    float x = 0, y = 0;
+    CHECK(pointer::WindowToLogical(0.5f, 0.5f, 1920, 1080, x, y));
+    CHECK(x > 639.9f && x < 640.1f && y > 359.9f && y < 360.1f);
+    CHECK(pointer::WindowToLogical(1.0f, 1.0f, 1920, 1080, x, y));
+    CHECK(x > 1279.9f && y > 719.9f);
+    // A square window: bars above and below; the middle is still the middle.
+    CHECK(pointer::WindowToLogical(0.5f, 0.5f, 800, 800, x, y));
+    CHECK(x > 639.9f && x < 640.1f && y > 359.9f && y < 360.1f);
+    CHECK(!pointer::WindowToLogical(0.5f, 0.01f, 800, 800, x, y));
+}
+
+TEST(PointerHitTerritory) {
+    std::vector<SHudTerritory> t(3);
+    t[0].x = 100, t[0].y = 100;
+    t[1].x = 130, t[1].y = 100;
+    t[2].x = 600, t[2].y = 300;
+    CHECK_EQ(pointer::HitTerritory(t, 105, 100), 0);
+    CHECK_EQ(pointer::HitTerritory(t, 125, 100), 1);  // nearest wins
+    CHECK_EQ(pointer::HitTerritory(t, 600, 340), 2);
+    CHECK_EQ(pointer::HitTerritory(t, 400, 400), -1);
+    t[2].visible = false;
+    CHECK_EQ(pointer::HitTerritory(t, 600, 300), -1);
+}
+
+TEST(PointerHitCards) {
+    std::vector<SHudCardRow> rows(2);
+    rows[0].letters = "ABCDEFGH";
+    rows[0].y = 590;
+    rows[1].letters = "CAB";
+    rows[1].y = 400;
+    // 8 cards centred at 640, 104 apart: first at 640 - 3.5 * 104 = 276.
+    pointer::SCardHit h = pointer::HitCard(rows, 276, 590);
+    CHECK_EQ(h.row, 0);
+    CHECK_EQ(h.card, 0);
+    h = pointer::HitCard(rows, 276 + 104 * 7, 600);
+    CHECK_EQ(h.card, 7);
+    h = pointer::HitCard(rows, 640, 400);  // middle of three
+    CHECK_EQ(h.row, 1);
+    CHECK_EQ(h.card, 1);
+    CHECK_EQ(pointer::HitCard(rows, 276 + 104 * 0.5f, 590).card, -1);  // the gap between cards
+    CHECK_EQ(pointer::HitCard(rows, 640, 100).row, -1);
+}
+
+TEST(PointerHitPrompts) {
+    SHudModel m;
+    CHECK(pointer::HitPrompt(m, 50, 385) == pointer::EPrompt::None);  // hidden HUD
+    m.visible = true;
+    m.promptSelect = m.promptEndTurn = true;
+    CHECK(pointer::HitPrompt(m, 60, 315) == pointer::EPrompt::Select);
+    CHECK(pointer::HitPrompt(m, 60, 385) == pointer::EPrompt::EndTurn);
+    CHECK(pointer::HitPrompt(m, 600, 385) == pointer::EPrompt::None);
+    m.promptEndTurnCentre = true;
+    CHECK(pointer::HitPrompt(m, 640, 360) == pointer::EPrompt::EndTurn);
+    m.promptTransfer = true;
+    CHECK(pointer::HitPrompt(m, 60, 350) == pointer::EPrompt::TransferConfirm);
+    CHECK(pointer::HitPrompt(m, 60, 385) == pointer::EPrompt::TransferCancel);
+    SHudModel q;
+    q.visible = q.quarrel = q.quarrelPrompts = true;
+    CHECK(pointer::HitPrompt(q, 60, 280) == pointer::EPrompt::SelectLetter);
+    CHECK(pointer::HitPrompt(q, 60, 340) == pointer::EPrompt::ClearWord);
+    CHECK(pointer::HitPrompt(q, 60, 400) == pointer::EPrompt::SubmitWord);
+}
+
+TEST(WordEntryRemoveAt) {
+    CWordEntry e;
+    e.Reset("CATSDOGS", 8);
+    e.AddCard(0);
+    e.AddCard(1);
+    e.AddCard(2);  // CAT
+    CHECK(e.RemoveAt(1));
+    CHECK_EQ(e.RetWord(), std::string("CT"));
+    CHECK(!e.RetUsed(1));
+    CHECK(e.RetUsed(0) && e.RetUsed(2));
+    CHECK(!e.RemoveAt(5));
+    CHECK(e.RemoveAt(0));
+    CHECK_EQ(e.RetWord(), std::string("T"));
+}

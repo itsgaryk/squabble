@@ -24,6 +24,7 @@
 #include "script/EngineLuaManager.h"
 #include "ui/CeremonyHud.h"
 #include "ui/FrontEnd.h"
+#include "ui/PointerHit.h"
 #include "ui/Scene.h"
 
 namespace app {
@@ -91,8 +92,12 @@ struct SInput {
     int dx = 0, dy = 0;
     bool backspace = false, enter = false;
     std::string typed;
+    // Mouse (squabble addition): logical 1280x720 position, set when the
+    // pointer moved (hover) or a left click landed this frame.
+    bool hover = false, click = false;
+    float px = 0.0f, py = 0.0f;
     bool Any() const {
-        return a || b || x || y || lb || rb || start || dx || dy || backspace || enter || !typed.empty();
+        return hover || click || a || b || x || y || lb || rb || start || dx || dy || backspace || enter || !typed.empty();
     }
 };
 
@@ -189,6 +194,9 @@ struct SHost {
     SQuarrelUi quarrel;
     std::vector<XBJam::EInputButton> injected;
     std::string injectedText;
+    // Mouse state from CFrontEndHost (PushPointer).
+    bool pointerMoved = false, pointerClicked = false;
+    float pointerX = 0.0f, pointerY = 0.0f;
 };
 
 SHost& H() {
@@ -348,6 +356,11 @@ SInput ReadInput() {
         in.dy = 1;
     in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE) || pressed(XBJam::INPUT_KEY_DELETE);
     in.enter = pressed(XBJam::INPUT_KEY_ENTER);
+    in.hover = h.pointerMoved;
+    in.click = h.pointerClicked;
+    in.px = h.pointerX;
+    in.py = h.pointerY;
+    h.pointerMoved = h.pointerClicked = false;
     char16_t c = 0;
     while (gate.PopTypedChar(c))
         if (c < 128 && std::isalpha(static_cast<int>(c))) in.typed.push_back(static_cast<char>(c));
@@ -457,6 +470,26 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
     game::CMap& map = g->RetMap();
     if (h.cursor < 0 || h.cursor >= map.RetNumTerritories()) h.cursor = FirstSelectable(map, owner);
     if (h.autoplay) Autoplay(in, dt);
+    // Mouse: hover moves the cursor, a click on a territory is A, a click on a
+    // prompt is its button (Y end turn / confirm, B deselect / cancel).
+    if (in.hover || in.click) {
+        const int hit = ui::pointer::HitTerritory(screen, in.px, in.py);
+        if (h.select != ESelect::Transfer && hit >= 0 && hit < map.RetNumTerritories()) h.cursor = hit;
+        if (in.click) {
+            if (hit >= 0 && h.select != ESelect::Transfer) {
+                in.a = true;
+            } else {
+                switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
+                case ui::pointer::EPrompt::EndTurn:
+                case ui::pointer::EPrompt::TransferConfirm: in.y = true; break;
+                case ui::pointer::EPrompt::Deselect:
+                case ui::pointer::EPrompt::TransferCancel: in.b = true; break;
+                case ui::pointer::EPrompt::Select: if (h.cursor >= 0) in.a = true; break;
+                default: break;
+                }
+            }
+        }
+    }
     if (h.select == ESelect::Transfer) {
         const int max = match::MaxTransfer(map.RetTerritory(h.source).RetNumTroops(),
                                            map.RetTerritory(h.target).RetNumTroops());
@@ -914,6 +947,29 @@ void UpdateQuarrel(SInput& in, float dt) {
         for (char c : in.typed)
             if (e.AddLetter(c) == ui::CWordEntry::EAdd::NotEnoughTroops)
                 ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
+        // Mouse: hover a rack card to move the cursor; click a rack card to add
+        // it, a placed letter to take it out, a prompt for its button.
+        if (in.hover || in.click) {
+            const ui::pointer::SCardHit hit = ui::pointer::HitCard(h.model.rows, in.px, in.py);
+            if (hit.row == 0) e.SetCursor(hit.card);
+            if (in.click) {
+                if (hit.row == 0) {
+                    in.a = true;
+                } else if (hit.row == 1) {
+                    e.RemoveAt(hit.card);
+                } else {
+                    switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
+                    case ui::pointer::EPrompt::SelectLetter: in.a = true; break;
+                    case ui::pointer::EPrompt::Backspace: in.backspace = true; break;
+                    case ui::pointer::EPrompt::ClearWord: in.lb = true; break;
+                    case ui::pointer::EPrompt::Jumble: in.rb = true; break;
+                    case ui::pointer::EPrompt::SubmitWord: in.enter = true; break;
+                    case ui::pointer::EPrompt::Concede: in.ltHeld = in.rtHeld = true; break;
+                    default: break;
+                    }
+                }
+            }
+        }
         if (in.dx) e.MoveCursor(in.dx);
         if (in.a && e.AddAtCursor() == ui::CWordEntry::EAdd::NotEnoughTroops)
             ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
@@ -1589,6 +1645,13 @@ std::string CMatchHost::RetPlayerName(int owner) {
 
 
 void CMatchHost::InjectButton(XBJam::EInputButton button) { H().injected.push_back(button); }
+void CMatchHost::PushPointer(float x, float y, bool moved, bool click) {
+    SHost& h = H();
+    h.pointerX = x;
+    h.pointerY = y;
+    h.pointerMoved = h.pointerMoved || moved;
+    h.pointerClicked = h.pointerClicked || click;
+}
 void CMatchHost::InjectText(std::string_view letters) { H().injectedText += std::string(letters); }
 void CMatchHost::SetAutoplay(bool autoplay) { H().autoplay = autoplay; }
 void CMatchHost::SetPacing(float scale) { H().pacing = scale; }
