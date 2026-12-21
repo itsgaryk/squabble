@@ -1,4 +1,5 @@
 #include "app/MatchHost.h"
+#include "audio/GameSounds.h"
 
 #include <algorithm>
 #include <cctype>
@@ -643,6 +644,9 @@ void EnterQuarrelState(EQuarrelState state) {
     SHost& h = H();
     h.quarrel.state = state;
     h.quarrel.stateTime = 0.0f;
+    // The onlooker's Not_Quarrelling loop has no stop of its own; end it when the
+    // result is shown so it doesn't play on under the level music.
+    if (state == EQuarrelState::ShowWinner) audio::CGameSounds::Stop(audio::ESound::NotQuarrelling, false);
     FollowQuarrel(state);
     // The tutorial latch (Quarrel.SuspendAt): hold in this state.
     if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state)))
