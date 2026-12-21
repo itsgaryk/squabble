@@ -57,6 +57,7 @@ public:
     void StartDeaths(const std::vector<SDeathFx>& deaths);   // Quarrel.StartDeaths
     void StartGiantKiller();                                 // Quarrel.StartGiantKillerCeremony
     void ShowPlayers(const std::vector<SPlayerFx>& players); // Quarrel.ShowSuddenDeathPlayers
+    void ShowPopup(const std::string& text, float x, float y, float life = 2.5f, float scale = 0.45f) { AddPopup(text, x, y, life, scale); }
     void ShowCashBonus(const std::string& text);             // Quarrel.AwardCashBonus
     void SetInfoBar(const std::string& text);                // collapsed bar: one scrolling line
     // The winner animation: the bar grows to two lines - the anagram sentence and one

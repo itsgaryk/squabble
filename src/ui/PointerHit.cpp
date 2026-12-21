@@ -10,8 +10,8 @@ namespace ui::pointer {
 namespace {
 
 constexpr float kPromptLeft = 0.0f;
-constexpr float kPromptRight = 330.0f;   // left-aligned prompt text, 0.35 scale
-constexpr float kPromptHalfHeight = 16.0f;
+constexpr float kPromptRight = hud::kPromptRight;  // left-aligned prompt text
+constexpr float kPromptHalfHeight = hud::kPromptHalfHeight;
 
 bool InPromptRow(float x, float y, float rowY) {
     return x >= kPromptLeft && x <= kPromptRight && std::fabs(y - rowY) <= kPromptHalfHeight;
@@ -67,11 +67,12 @@ EPrompt HitPrompt(const SHudModel& m, float x, float y) {
         if (!m.quarrelPrompts) return EPrompt::None;
         static const EPrompt kOrder[] = {EPrompt::SelectLetter, EPrompt::Backspace, EPrompt::ClearWord,
                                          EPrompt::Jumble, EPrompt::SubmitWord, EPrompt::Concede};
-        float rowY = 280.0f;  // CMatchHud: first prompt y, 30 apart
+        float rowY = hud::kQuarrelPromptY;  // CMatchHud: first prompt y, 30 apart
         for (EPrompt p : kOrder) {
             if (InPromptRow(x, y, rowY)) return p;
-            rowY += 30.0f;
+            rowY += hud::kQuarrelPromptStep;
         }
+        if (m.promptBackup && InPromptRow(x, y, hud::kBackupPromptY)) return EPrompt::Backup;
         return EPrompt::None;
     }
     if (m.promptTransfer) {

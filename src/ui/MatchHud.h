@@ -67,6 +67,17 @@ int DotForOwner(int owner);       // small filled dot (11 cyan, 12 green, 13 red
 int RingForOwner(int owner);      // 104 px ring (58 blue, 59 green, 60 red, 61 yellow)
 int BigRingForOwner(int owner);   // 206 px glow ring (2 cyan, 3 green, 4 red, 5 yellow)
 constexpr int kArrowUp = 15;
+// Prompt layout shared with the pointer hit tests (DECOMP-142).
+constexpr float kQuarrelPromptY = 280.0f;     // first quarrel prompt
+constexpr float kQuarrelPromptStep = 30.0f;
+constexpr float kBackupPromptY = 460.0f;      // the Call Backup prompt below the six
+constexpr float kPromptRight = 330.0f;
+constexpr float kPromptHalfHeight = 16.0f;
+constexpr float kMeterDots = 32.0f;
+// Card layout shared with the pointer hit tests.
+constexpr float kCardSpacing = 104.0f;  // card face 98 px + gap
+constexpr float kCardHalfWidth = 49.0f;
+constexpr float kCardHalfHeight = 56.0f;
 }  // namespace hud
 
 struct SHudTerritory {
@@ -121,6 +132,7 @@ struct SHudModel {
     bool quarrel = false;
     std::vector<SHudCardRow> rows;     // rack, word, opponent word ...
     bool quarrelPrompts = false;
+    bool promptBackup = false;         // GameOption_PlayPowerups: <X> Call Backup (DECOMP-142)
     float timer = -1.0f;               // seconds left, < 0 = no timer
     std::string message;               // "Not Enough Troops!", "Invalid!" ...
     std::string status;                // opponent / result line
@@ -200,6 +212,9 @@ private:
     // Unit portrait inside each ring: the skin's blank head with its normal face.
     std::vector<XBJam::CSprite*> mAvatarHeads, mAvatarFaces;
     std::vector<int> mAvatarPortraitSkin;
+    // Spoils meter: dots round the ring's outer edge, lit up to the meter.
+    std::vector<std::vector<XBJam::CSprite*>> mAvatarMeter;
+    XBJam::CBitmapText* mpBackup = nullptr;
     XBJam::CBitmapText* mpTimer = nullptr;
     XBJam::CBitmapText* mpMessage = nullptr;
     XBJam::CBitmapText* mpStatus = nullptr;

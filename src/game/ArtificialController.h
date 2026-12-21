@@ -56,9 +56,10 @@ public:
     static constexpr float kFrameTime = 1.0f / 30.0f;
     static constexpr float kPowerupWindow = 3.5f;
 
-private:
     // Lets computer opponents call their backup troop before the quarrel.
     void PlayPowerups(CGame& game, int iFrom, int iTo);
+
+private:
     float AnswerTime(const CPlayerArtificial* pPlayer);
     // The controller's options, with the game's challenge rack rules and
     // tutorial rack applied (CGame::RetAnagramOptions).

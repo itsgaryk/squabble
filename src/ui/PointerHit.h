@@ -16,10 +16,10 @@ bool WindowToLogical(float nx, float ny, int windowWidth, int windowHeight, floa
 // The visible territory marker nearest to the point within radius, or -1.
 int HitTerritory(const std::vector<SHudTerritory>& territories, float x, float y, float radius = 45.0f);
 
-// Cards are laid out as MatchHud draws them (centred row, kCardSpacing apart).
-constexpr float kCardSpacing = 104.0f;
-constexpr float kCardHalfWidth = 49.0f;
-constexpr float kCardHalfHeight = 56.0f;
+// Cards are laid out as MatchHud draws them (centred row, hud::kCardSpacing apart).
+using hud::kCardSpacing;
+using hud::kCardHalfWidth;
+using hud::kCardHalfHeight;
 
 struct SCardHit {
     int row = -1;   // index into SHudModel::rows
@@ -33,7 +33,7 @@ enum class EPrompt {
     // map
     Select, Deselect, EndTurn, TransferConfirm, TransferCancel,
     // quarrel (GameOption_Quarrel_*)
-    SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede,
+    SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede, Backup,
 };
 // The on-screen prompt under the point, for the prompts the model shows.
 EPrompt HitPrompt(const SHudModel& model, float x, float y);
