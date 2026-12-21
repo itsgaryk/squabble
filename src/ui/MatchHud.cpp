@@ -123,8 +123,11 @@ CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderM
     mpTarget = MakeSprite(mpHud, hud::kArrowUp, 44);
     mpCardCursor = MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
     for (int i = 0; i < 4; ++i) {
-        mAvatarRings.push_back(MakeSprite(mpHud, hud::RingForOwner(i), 47));
+        mAvatarRings.push_back(MakeSprite(mpHud, hud::RingForOwner(i), 46));
         mAvatarNames.push_back(MakeText("", 0.0f, 0.0f, 0.3f, 5, 48));
+        mAvatarHeads.push_back(MakeSprite(mpHud, 0, 47));
+        mAvatarFaces.push_back(MakeSprite(mpHud, 0, 47));
+        mAvatarPortraitSkin.push_back(-1);
     }
     Hide();
 }
@@ -160,10 +163,23 @@ XBJam::CSprite* CMatchHud::MakeSprite(XBJam::CTexture* tex, int frame, int depth
     return s;
 }
 
+namespace {
+// The unit types' texture packs (CPlayer skin type, 0x821c8940) and the
+// names of their portrait parts.
+constexpr const char* kPortraitSkins[] = {"Alien", "Caveman", "GI", "Highlander", "Ninja", "Pirate", "Robot", "Valkyrie"};
+std::string Upper(const std::string& s) {
+    std::string r = s;
+    for (char& c : r) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return r;
+}
+}  // namespace
+
 void CMatchHud::SyncAvatars() {
     for (size_t i = 0; i < mAvatarRings.size(); ++i) {
         const bool on = mModel.visible && i < mModel.avatars.size() && mModel.avatars[i].visible;
         if (mAvatarRings[i]) mAvatarRings[i]->SetVisible(on);
+        if (mAvatarHeads[i]) mAvatarHeads[i]->SetVisible(on);
+        if (mAvatarFaces[i]) mAvatarFaces[i]->SetVisible(on);
         if (!on) {
             SetText(mAvatarNames[i], std::string());
             continue;
@@ -173,6 +189,30 @@ void CMatchHud::SyncAvatars() {
             mAvatarRings[i]->SetFrame(hud::RingForOwner(a.owner));
             mAvatarRings[i]->SetPosition(XBJam::Vec2{a.x, a.y});
             mAvatarRings[i]->SetScale(XBJam::Vec2{a.scale, a.scale});
+        }
+        // Portrait: the Idle animation draws the head 65 units wide with the
+        // face 43.6 wide centred on it (LittlePeople/<Skin>Idle frame 0).
+        const int skin = std::clamp(a.skin, 0, 7);
+        if (mAvatarPortraitSkin[i] != skin && mAvatarHeads[i] && mAvatarFaces[i]) {
+            const std::string name = kPortraitSkins[skin];
+            XBJam::CTexture* tex = mpRM->TextureManager().LoadTexture("Textures/" + name + ".xbjampack");
+            const std::string up = Upper(name);
+            const int head = tex ? tex->FindImage(up + "_" + up + "HEADBLANK") : -1;
+            const int face = tex ? tex->FindImage(up + "_" + up + "FACE01NORMAL") : -1;
+            mAvatarHeads[i]->SetTexture(tex);
+            mAvatarHeads[i]->SetFrame(std::max(head, 0));
+            mAvatarFaces[i]->SetTexture(tex);
+            mAvatarFaces[i]->SetFrame(std::max(face, 0));
+            mAvatarFaces[i]->SetDepth(48);
+            mAvatarPortraitSkin[i] = skin;
+        }
+        if (mAvatarHeads[i] && mAvatarFaces[i]) {
+            const float head = 0.31f * a.scale;  // 256 px head fills the 104 px ring's opening
+            mAvatarHeads[i]->SetPosition(XBJam::Vec2{a.x, a.y});
+            mAvatarHeads[i]->SetScale(XBJam::Vec2{head, head});
+            const float face = head * 1.363f;  // (43.6 / 65) * (256 / 126)
+            mAvatarFaces[i]->SetPosition(XBJam::Vec2{a.x, a.y});
+            mAvatarFaces[i]->SetScale(XBJam::Vec2{face, face});
         }
         if (mAvatarNames[i]) {
             mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + 70.0f * a.scale});

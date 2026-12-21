@@ -96,6 +96,7 @@ struct SHudAvatar {
     bool visible = false;
     float meter = 0.0f;  // word points towards the next powerup, 0..1 (DECOMP-142)
     int powerups = 0;    // extra backup troops earned and unused
+    int skin = 5;  // ELittleSkin index of the player's unit type (Alien .. Valkyrie)
 };
 
 struct SHudModel {
@@ -193,6 +194,9 @@ private:
     XBJam::CSprite* mpCardCursor = nullptr;
     std::vector<XBJam::CSprite*> mAvatarRings;
     std::vector<XBJam::CBitmapText*> mAvatarNames;
+    // Unit portrait inside each ring: the skin's blank head with its normal face.
+    std::vector<XBJam::CSprite*> mAvatarHeads, mAvatarFaces;
+    std::vector<int> mAvatarPortraitSkin;
     XBJam::CBitmapText* mpTimer = nullptr;
     XBJam::CBitmapText* mpMessage = nullptr;
     XBJam::CBitmapText* mpStatus = nullptr;

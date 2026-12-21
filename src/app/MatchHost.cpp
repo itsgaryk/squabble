@@ -1156,6 +1156,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         const SAvatarUi& a = gAvatars[owner];
         ui::SHudAvatar av;
         av.owner = owner;
+        if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) av.skin = static_cast<int>(people->RetSkin(owner));
         av.name = CMatchHost::RetPlayerName(owner);
         av.x = a.x;
         av.y = a.y;
