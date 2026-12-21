@@ -50,7 +50,7 @@ CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* body) 
         mpFlash->SetPosition(XBJam::Vec2{640.0f, 360.0f});
         mpFlash->SetScale(XBJam::Vec2{1280.0f, 720.0f});
     }
-    mpInfoBack = MakeSprite(mpGeneral, 177, kDepth + 1);
+    mpInfoBack = MakeSprite(mpGeneral, 81, kDepth + 1);  // General frame 81: a white pixel (tinted)
     if (mpInfoBack) {
         mpInfoBack->SetPosition(XBJam::Vec2{640.0f, 692.0f});
         mpInfoBack->SetScale(XBJam::Vec2{1280.0f, 44.0f});
@@ -58,6 +58,12 @@ CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* body) 
     }
     mpInfo = MakeText(mpBody, 0.28f, kDepth);
     if (mpInfo) mpInfo->SetPosition(XBJam::Vec2{640.0f, 692.0f});
+    mScrollA.text = mpInfo;
+    mScrollB.text = MakeText(mpBody, 0.28f, kDepth);
+    mpInfoHintL = MakeText(mpBody, 0.25f, kDepth);
+    mpInfoHintR = MakeText(mpBody, 0.25f, kDepth);
+    if (mpInfoHintL) mpInfoHintL->SetPosition(XBJam::Vec2{95.0f, 700.0f});
+    if (mpInfoHintR) mpInfoHintR->SetPosition(XBJam::Vec2{1185.0f, 700.0f});
     mBanner.title = MakeText(mpBody, 0.9f, kDepth);
     mBanner.name = MakeText(mpBody, 0.55f, kDepth);
     mBanner.ring = MakeSprite(mpHud, RingFrame(0), kDepth + 1);
@@ -175,6 +181,63 @@ void CCeremonyHud::ClearResult() {
     mPlayersAge = -1.0f;
     mPlayerCount = 0;
     mInfoBar.clear();
+    mInfoExpanded = false;
+    mInfoAnagram.clear();
+    mInfoPages.clear();
+    mInfoPage = 0;
+}
+
+void CCeremonyHud::SetInfoBar(const std::string& text) {
+    mInfoBar = text;
+    mInfoExpanded = false;
+}
+
+void CCeremonyHud::ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages) {
+    if (mInfoExpanded && pages == mInfoPages && anagramLine == mInfoAnagram) return;
+    if (!mInfoExpanded || pages != mInfoPages) mInfoPage = 0;
+    mInfoExpanded = true;
+    mInfoAnagram = anagramLine;
+    mInfoPages = pages;
+}
+
+void CCeremonyHud::PageInfo(int delta) {
+    if (!mInfoExpanded || mInfoPages.empty()) return;
+    const int n = static_cast<int>(mInfoPages.size());
+    mInfoPage = ((mInfoPage + delta) % n + n) % n;
+    mScrollB.time = 0.0f;
+}
+
+// One line of the info bar. Text wider than the bar scrolls right to left through a window
+// of whole characters (the bitmap text has no clipping); shorter text is centred.
+void CCeremonyHud::UpdateScroll(SScrollLine& line, const std::string& s, float y, float dt, bool show) {
+    XBJam::CBitmapText* t = line.text;
+    if (!t) return;
+    if (!show || s.empty()) {
+        t->SetVisible(false);
+        return;
+    }
+    constexpr float kBudget = 1000.0f;   // visible width in pixels (between the LB / RB hints)
+    constexpr float kCharsPerSecond = 9.0f;
+    if (line.source != s) {
+        line.source = s;
+        line.time = 0.0f;
+        t->SetText(s);
+        line.fullWidth = t->RetTextSize().x * t->RetScale().x;
+    }
+    line.time += dt;
+    t->SetAnchor(XBJam::Vec2{0.0f, 0.5f});
+    if (line.fullWidth <= kBudget || s.size() < 8) {
+        SetText(t, s);
+        t->SetPosition(XBJam::Vec2{640.0f - line.fullWidth * 0.5f, y});
+        return;
+    }
+    const size_t n = std::max<size_t>(4, static_cast<size_t>(static_cast<float>(s.size()) * kBudget / line.fullWidth));
+    const std::string loop = s + "      ";
+    const size_t start = static_cast<size_t>(line.time * kCharsPerSecond) % loop.size();
+    std::string window;
+    for (size_t i = 0; i < n; ++i) window.push_back(loop[(start + i) % loop.size()]);
+    SetText(t, window);
+    t->SetPosition(XBJam::Vec2{640.0f - kBudget * 0.5f, y});
 }
 
 void CCeremonyHud::Clear() {
@@ -291,11 +354,31 @@ void CCeremonyHud::Update(float dt) {
             ++it;
         }
     }
-    // Info bar.
-    SetText(mpInfo, mInfoBar);
+    // Info bar: one line, growing to two lines with the winner animation.
+    const bool wanted = mInfoExpanded || !mInfoBar.empty();
+    const float target = mInfoExpanded ? 1.0f : 0.0f;
+    mInfoGrow += std::clamp(target - mInfoGrow, -dt * 4.0f, dt * 4.0f);
     if (mpInfoBack) {
-        mpInfoBack->SetVisible(!mInfoBar.empty());
+        const float height = 44.0f + 52.0f * mInfoGrow;
+        mpInfoBack->SetVisible(wanted);
+        mpInfoBack->SetPosition(XBJam::Vec2{640.0f, 720.0f - height * 0.5f});
+        mpInfoBack->SetScale(XBJam::Vec2{1280.0f, height});
+        mpInfoBack->SetColour(XBJam::Colour{0.78f, 0.1f, 0.12f, 0.92f});  // the original's red bar
     }
+    const bool expanded = mInfoExpanded && mInfoGrow > 0.9f;
+    if (mInfoExpanded) {
+        const std::string page = mInfoPages.empty() ? std::string() : mInfoPages[static_cast<size_t>(mInfoPage)];
+        UpdateScroll(mScrollA, mInfoAnagram, 650.0f, dt, expanded);
+        UpdateScroll(mScrollB, page, 694.0f, dt, expanded);
+    } else {
+        UpdateScroll(mScrollA, mInfoBar, 698.0f, dt, !mInfoBar.empty());
+        UpdateScroll(mScrollB, std::string(), 0.0f, dt, false);
+    }
+    const bool hints = expanded && mInfoPages.size() > 1;
+    SetText(mpInfoHintL, hints ? "LB Previous" : "");
+    SetText(mpInfoHintR, hints ? "RB Next" : "");
+    if (mpInfoHintR) mpInfoHintR->SetAnchor(XBJam::Vec2{1.0f, 0.5f});
+    if (mpInfoHintL) mpInfoHintL->SetAnchor(XBJam::Vec2{0.0f, 0.5f});
 }
 
 }  // namespace ui

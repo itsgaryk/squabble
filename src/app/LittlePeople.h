@@ -149,6 +149,10 @@ public:
     void PlayAllAction(int action);
     int RetNumPeople(int territory) const;
     int RetNumTerritories() const { return static_cast<int>(mTerritories.size()); }
+    // Lifts a territory's people with the territory (CLevelView::SetTerritoryRaise).
+    void SetTerritoryRaise(int territory, float height) {
+        if (territory >= 0 && territory < RetNumTerritories()) mTerritories[territory].raise = height;
+    }
     // World position of a territory's gathering point.
     XBJam::Vec3 RetHome(int territory) const;
     // Current action of a territory's first person, or kNone.
@@ -171,6 +175,7 @@ private:
         XBJam::Vec3 home;
         std::vector<std::unique_ptr<SGuy>> guys;
         int owner = -2;
+        float raise = 0.0f;  // the territory is lifted out of the board on its owner's turn
     };
 
     SAnimation* RetAnimation(ELittleSkin skin, int animation);

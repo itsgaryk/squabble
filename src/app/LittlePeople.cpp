@@ -678,7 +678,11 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn) {
 
 void CLittlePeopleView::Update(float dt) {
     for (STerritory& t : mTerritories)
-        for (auto& guy : t.guys) UpdateGuy(*guy, dt);
+        for (auto& guy : t.guys) {
+            UpdateGuy(*guy, dt);
+            if (guy->group && t.raise != 0.0f)
+                guy->group->SetWorldMatrix(XBJam::Mat4::Translation(guy->position + XBJam::Vec3{0.0f, t.raise, 0.0f}));
+        }
 }
 
 void CLittlePeopleView::SetTerritoryHoldingCards(int territory, bool holding) {

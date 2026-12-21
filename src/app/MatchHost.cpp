@@ -370,6 +370,14 @@ SInput ReadInput() {
 
 // ---- territories on screen -------------------------------------------------
 
+// The territory flag (troop count) stands on the tile; world units, estimated from the
+// original's screenshots (Models/*Territory* are 50 x 40 wide).
+constexpr float kFlagPoleHeight = 22.0f;
+// Territory raise on the owner's turn (estimated; the original lifts the tiles by about a
+// fifth of their width over a quarter of a second).
+constexpr float kRaiseHeight = 14.0f;
+constexpr float kRaiseSpeed = 40.0f;
+
 std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     std::vector<ui::SHudTerritory> out;
     game::CGame* g = Game();
@@ -384,7 +392,10 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     for (int i = 0; i < n; ++i) {
         const engine::data::LevelObject& o = *objects[i];
         const engine::data::Vec3 p = o.territory && o.territory->home ? *o.territory->home : o.position;
-        world.push_back(XBJam::Vec3{p.x, p.z, p.y});  // level files are Z up (0x821c232c)
+        float raise = 0.0f;
+        if (CLevelView* view = CGameGlobals::RetLevelView())
+            if (i < view->RetNumTerritories()) raise = view->RetTerritoryRaise(i);
+        world.push_back(XBJam::Vec3{p.x, p.z + raise, p.y});  // level files are Z up (0x821c232c)
         minX = std::min(minX, p.x);
         maxX = std::max(maxX, p.x);
         minZ = std::min(minZ, p.y);
@@ -396,6 +407,9 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
         if (camera && camera->WorldToScreen(world[i], &screen)) {
             t.x = screen.x;
             t.y = screen.y;
+            XBJam::Vec2 top{0, 0};  // the flag pole's tip
+            if (camera->WorldToScreen(XBJam::Vec3{world[i].x, world[i].y + kFlagPoleHeight, world[i].z}, &top))
+                t.poleTopY = top.y;
         } else {
             // Headless: a top-down layout of the map.
             const float sx = maxX > minX ? (world[i].x - minX) / (maxX - minX) : 0.5f;
@@ -432,6 +446,39 @@ int FirstSelectable(const game::CMap& map, int owner) {
         if (any < 0 && map.RetTerritory(i).RetOwnership() == owner) any = i;
     }
     return any;
+}
+
+XBJam::Vec3 TerritoryWorld(int index);
+
+// The current player's territories rise out of the board while they play, the selector arrow
+// hovers over the selected one (0x821ea0a8, Models/SelectorArrow).
+void UpdateMapPresentation(float dt) {
+    SHost& h = H();
+    CLevelView* view = CGameGlobals::RetLevelView();
+    game::CGame* g = Game();
+    if (!view || !g) return;
+    const EGameState state = g->RetState();
+    const bool turn = h.phase == EMatchPhase::Playing &&
+                      (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
+                       state == EGameState::SelectingTargetTerritory);
+    const int current = g->RetCurrentPlayer();
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    const game::CMap& map = g->RetMap();
+    for (int i = 0; i < view->RetNumTerritories() && i < map.RetNumTerritories(); ++i) {
+        const float target = turn && current >= 0 && map.RetTerritory(i).RetOwnership() == current ? kRaiseHeight : 0.0f;
+        const float now = view->RetTerritoryRaise(i);
+        const float step = std::clamp(target - now, -kRaiseSpeed * dt, kRaiseSpeed * dt);
+        if (step == 0.0f) continue;
+        view->SetTerritoryRaise(i, now + step);
+        if (people) people->SetTerritoryRaise(i, now + step);
+    }
+    int arrow = h.model.visible && !h.model.quarrel ? h.model.cursor : -1;
+    XBJam::Vec3 where{};
+    if (arrow >= 0) {
+        where = TerritoryWorld(arrow);
+        where.y += view->RetTerritoryRaise(arrow) + 6.0f;
+    }
+    view->SetSelectorArrow(arrow, where, h.model.cursorOwner, dt);
 }
 
 XBJam::Vec3 TerritoryWorld(int index) {
@@ -791,7 +838,7 @@ std::string UpperWord(std::string w) {
 }
 
 // " > DUEL (n) a fight between two" from the word list's "*5 base*1 pos*3 meaning" lines.
-std::string DefinitionLine(const std::string& word) {
+std::string DefinitionLine(const std::string& word, size_t maxLength = 70) {
     const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
     std::string base, pos, meaning;
     for (size_t i = 0; i + 1 < def.size(); ++i) {
@@ -811,16 +858,16 @@ std::string DefinitionLine(const std::string& word) {
     if (!base.empty()) out += " > " + UpperWord(base);
     if (!pos.empty()) out += " (" + pos + ")";
     if (!meaning.empty()) out += " " + meaning;
-    if (out.size() > 70) out = out.substr(0, 67) + "...";
+    if (out.size() > maxLength) out = out.substr(0, maxLength - 3) + "...";
     return out;
 }
 
 // "Gary made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
-std::string MadeLine(const SQuarrelSideUi& side) {
+std::string MadeLine(const SQuarrelSideUi& side, size_t maxLength = 70) {
     if (side.word.empty()) return std::string();
     std::string made = FormatText(CGameGlobals::RetGameText().get("DICTIONARY_ONE"), CMatchHost::RetPlayerName(side.owner));
     if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
-    return made + UpperWord(side.word) + DefinitionLine(side.word);
+    return made + UpperWord(side.word) + DefinitionLine(side.word, maxLength);
 }
 
 std::string PointsText(int points) {
@@ -889,14 +936,41 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
                                   CMatchHost::RetPlayerName(top.iOwner), top.iOwner});
         }
     }
-    // The bottom info bar.
+    // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
+    // definitions scroll; the winner animation grows the bar into two lines with pages
+    // (LB previous / RB next); it goes away when the quarrel is over.
+    const std::string anagramLine =
+        q.anagram.empty() ? std::string()
+                          : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
+    constexpr size_t kFull = 400;
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
-        if (q.state == EQuarrelState::ShowAttackerWord) h.fx->SetInfoBar(MadeLine(q.sides[0]));
-        else if (q.state == EQuarrelState::ShowDefenderWord) h.fx->SetInfoBar(MadeLine(q.sides[1]));
-        else if (q.state == EQuarrelState::ShowWinner && !q.anagram.empty())
-            h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+        const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
+        if (attacker || q.state == EQuarrelState::ShowDefenderWord) {
+            const std::string made = MadeLine(q.sides[attacker ? 0 : 1], kFull);
+            h.fx->SetInfoBar(anagramLine.empty() ? made : anagramLine + "   " + made);
+        } else if (q.state == EQuarrelState::ShowWinner) {
+            std::vector<std::string> pages;
+            for (const SQuarrelSideUi& side : q.sides)
+                if (!side.word.empty()) pages.push_back(MadeLine(side, kFull));
+            h.fx->ShowInfoPages(anagramLine, pages);
+        }
     } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
-        h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+        std::vector<std::string> pages;
+        for (const game::SSuddenDeathEntry& e : q.ranked)
+            if (!e.sWord.empty()) {
+                SQuarrelSideUi side;
+                side.owner = e.iOwner;
+                side.word = e.sWord;
+                pages.push_back(MadeLine(side, kFull));
+            }
+        h.fx->ShowInfoPages(anagramLine, pages);
+    } else if (!q.active || q.done) {
+        h.fx->SetInfoBar(std::string());
+    }
+    if (q.active && q.state == EQuarrelState::ShowWinner && h.fx->RetInfoExpanded()) {
+        const XBJam::CGameInput& gate = XBJam::CGameInput::Get();
+        if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER)) h.fx->PageInfo(-1);
+        if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER)) h.fx->PageInfo(1);
     }
     // The quarrel is over: the result presentation goes with it (the ceremonies that follow
     // keep their own effects).
@@ -1151,6 +1225,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     }
     m.visible = true;
     m.territories = screen;
+    m.cursorRing = CGameGlobals::RetLevelView() == nullptr;  // else the 3D selector arrow marks it
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     for (int owner = 0; owner < g->RetNumPlayers() && owner < 4; ++owner) {
         const SAvatarUi& a = gAvatars[owner];
@@ -1543,6 +1618,7 @@ void CMatchHost::Update(float dt) {
     XBJam::CGameInput::Get().allowed = !paused;  // 0x8218e41c
     CGameGlobals::RetGameHost().Update(dt);
     UpdateAvatars(dt);
+    UpdateMapPresentation(dt);
     const std::vector<ui::SHudTerritory> screen = TerritoriesOnScreen();
     if (paused) {
         h.pausedLastFrame = true;

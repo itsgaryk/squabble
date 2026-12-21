@@ -272,32 +272,45 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
 void CMatchHud::SyncMap(float dt) {
     const SHudModel& m = mModel;
     const bool map = m.visible && !m.quarrel;
-    // Territory markers: owner dot and troop count.
+    // Territory flags: a pole with a small white flag showing the troop count
+    // (the original stands it on the tile; the tile colour shows the owner).
     while (mMarkers.size() < m.territories.size()) {
         SMarker mk;
-        mk.dot = MakeSprite(mpHud, hud::DotForOwner(0), 48);
-        mk.count = MakeText("", 0, 0, 0.3f, 5, 47);
+        mk.pole = MakeSprite(mpGeneral, 82, 50);   // 1 px dark grey
+        mk.flag = MakeSprite(mpGeneral, 81, 49);   // 1 px white
+        mk.count = MakeText("", 0, 0, 0.2f, 5, 47);
+        if (mk.count) mk.count->SetColour(XBJam::Colour{0.05f, 0.05f, 0.05f, 1});
         mMarkers.push_back(mk);
     }
     const bool blink = std::fmod(mfTime, 0.5f) < 0.25f;
     for (size_t i = 0; i < mMarkers.size(); ++i) {
         SMarker& mk = mMarkers[i];
-        const bool on = map && i < m.territories.size() && m.territories[i].visible;
+        const bool on = map && i < m.territories.size() && m.territories[i].visible && m.territories[i].owner >= 0;
         if (!on) {
-            Show(mk.dot, false);
+            Show(mk.pole, false);
+            Show(mk.flag, false);
             Show(mk.count, false);
             continue;
         }
         const SHudTerritory& t = m.territories[i];
-        if (mk.dot) {
-            mk.dot->SetFrame(hud::DotForOwner(t.owner));
-            mk.dot->SetPosition(XBJam::Vec2{t.x, t.y});
-            const float s = t.flashing && blink ? 0.7f : 0.45f;
-            mk.dot->SetScale(XBJam::Vec2{s, s});
-            mk.dot->SetVisible(t.owner >= 0);
+        const float baseY = t.y;
+        const float topY = t.poleTopY > 0.0f ? t.poleTopY : t.y - 40.0f;
+        const float scale = std::clamp((baseY - topY) / 40.0f, 0.5f, 1.5f);
+        const float w = 26.0f * scale, hgt = 20.0f * scale;
+        const float shown = t.flashing && blink ? 1.25f : 1.0f;
+        if (mk.pole) {
+            mk.pole->SetVisible(true);
+            mk.pole->SetPosition(XBJam::Vec2{t.x, (baseY + topY) * 0.5f});
+            mk.pole->SetScale(XBJam::Vec2{2.5f * scale, baseY - topY});
+        }
+        if (mk.flag) {
+            mk.flag->SetVisible(true);
+            mk.flag->SetPosition(XBJam::Vec2{t.x + w * 0.5f * shown, topY + hgt * 0.5f * shown});
+            mk.flag->SetScale(XBJam::Vec2{w * shown, hgt * shown});
         }
         if (mk.count) {
-            mk.count->SetPosition(XBJam::Vec2{t.x, t.y});
+            mk.count->SetPosition(XBJam::Vec2{t.x + w * 0.5f * shown, topY + hgt * 0.5f * shown});
+            mk.count->SetScale(XBJam::Vec2{0.2f * scale * shown, 0.2f * scale * shown});
             SetText(mk.count, std::to_string(t.troops));
         }
     }
@@ -332,7 +345,7 @@ void CMatchHud::SyncMap(float dt) {
         s->SetScale(XBJam::Vec2{scale, scale});
     };
     const float pulse = 0.45f + 0.05f * std::sin(mfTime * 6.0f);
-    place(mpCursor, m.cursor, hud::BigRingForOwner(m.cursorOwner), pulse);
+    place(mpCursor, m.cursorRing ? m.cursor : -1, hud::BigRingForOwner(m.cursorOwner), pulse);
     if (mpCursor && map && m.cursor >= 0 && m.cursor < static_cast<int>(m.territories.size())) mpCursor->SetPosition(XBJam::Vec2{cursorPos.x, cursorPos.y - cursorHop});
     place(mpSource, m.source, hud::RingForOwner(m.cursorOwner), 0.9f);
     place(mpTarget, m.target, hud::kArrowUp, 0.8f);
