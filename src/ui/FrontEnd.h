@@ -86,6 +86,8 @@ public:
 
     // XuiProcessInput with a VK_PAD_* keystroke from pad `user`.
     bool OnKeyDown(std::uint16_t vk, int user);
+    // Squabble addition (mouse): see CXuiScene::OnPointer.
+    bool OnPointer(float x, float y, bool click);
     void Update(float dt);
 
     CXuiScene* RetCurrentScene() const;   // top of the chain

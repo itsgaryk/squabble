@@ -61,6 +61,12 @@ public:
     // scene's sign-in requirements are met; derived scenes call the base
     // first and act only when it stays false.
     virtual void OnButtonPressed(CButton* button, int user, bool* handled);
+    // Squabble addition (mouse). Hover (click = false) moves the focus to the
+    // button under the pointer; a left click also presses it (A). Option wheels
+    // (RetPointerList): the arrows scroll, the picture presses. Right click is
+    // B and comes from the pad layer. Coordinates are 1280x720. True = handled.
+    bool OnPointer(float x, float y, bool click);
+    virtual class CSelectionList* RetPointerList() const { return nullptr; }
     virtual bool MeetsSceneSigninRequirements(int user) { (void)user; return true; }  // slot 27
     virtual const char* RetClassName() const = 0;
 

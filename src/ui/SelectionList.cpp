@@ -1,5 +1,7 @@
 #include "ui/SelectionList.h"
 
+#include <cmath>
+
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -65,6 +67,21 @@ CSelectionList::~CSelectionList() {
     for (XBJam::CSprite* s : mpcArrow)
         if (s) rm->DestroySprite(s);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
+}
+
+int CSelectionList::HitTest(float x, float y) const {
+    // Same offsets as the constructor: arrows at +-ax, ay from the list origin.
+    float ax = 115.0f, ay = 150.0f;
+    if (miType == Type_Opponents) ax = 90.0f, ay = 120.0f;
+    else if (miType == Type_Maps) ax = 110.0f, ay = 120.0f;
+    const float px = x - mfX, py = y - mfY;
+    if (miType == Type_Opponents || miType == Type_Maps) {
+        constexpr float kArrowRadius = 40.0f;
+        if (std::fabs(px + ax) <= kArrowRadius && std::fabs(py - ay) <= kArrowRadius) return Hit_Left;
+        if (std::fabs(px - ax) <= kArrowRadius && std::fabs(py - ay) <= kArrowRadius) return Hit_Right;
+    }
+    if (std::fabs(px) <= 100.0f && std::fabs(py - 120.0f) <= 90.0f) return Hit_Centre;
+    return Hit_None;
 }
 
 void CSelectionList::Refresh() {

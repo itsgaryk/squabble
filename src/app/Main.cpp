@@ -17,6 +17,7 @@
 //                       frames (default 45) from frame 60: scripted menu runs
 //               In a match (GamePlayScene up) they go to the game instead;
 //               there also start, back, lt, rt and type:WORD (letters).
+//   --click X,Y@FRAME   left click at a 1280x720 point on that frame (repeatable)
 //   --match NAME        start a local match on Levels/NAME.json straight away
 //                       (player 1 local, the rest computer players)
 //   --players N         players in the --match (default from the level name)
@@ -33,6 +34,8 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <array>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -123,6 +126,7 @@ int main(int argc, char** argv) {
     std::string scene;
     std::string language;
     std::string press;
+    std::vector<std::array<long, 3>> clicks;  // x, y, frame
     long pressInterval = 45;
     bool frontEnd = true;
     std::string matchLevel;
@@ -141,6 +145,10 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--language") == 0 && i + 1 < argc) language = argv[++i];  // e.g. German
         else if (std::strcmp(argv[i], "--no-frontend") == 0) frontEnd = false;
         else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) press = argv[++i];
+        else if (std::strcmp(argv[i], "--click") == 0 && i + 1 < argc) {
+            long x = 0, y = 0, f = 60;
+            if (std::sscanf(argv[++i], "%ld,%ld@%ld", &x, &y, &f) >= 2) clicks.push_back({x, y, f});
+        }
         else if (std::strcmp(argv[i], "--match") == 0 && i + 1 < argc) matchLevel = argv[++i];
         else if (std::strcmp(argv[i], "--players") == 0 && i + 1 < argc) matchPlayers = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--autoplay") == 0) autoplay = true;
@@ -197,6 +205,16 @@ int main(int argc, char** argv) {
             if (n < 60 || (n - 60) % pressInterval != 0) return;
             const size_t index = static_cast<size_t>((n - 60) / pressInterval);
             if (index < keys.size()) PressKey(keys[index]);
+        });
+    }
+    if (!clicks.empty()) {
+        app::CGameGlobals::AddUpdateStep([clicks, n = 0L](float) mutable {
+            ++n;
+            for (const auto& c : clicks)
+                if (c[2] == n) {
+                    app::CFrontEndHost::InjectPointer(static_cast<float>(c[0]), static_cast<float>(c[1]), false);
+                    app::CFrontEndHost::InjectPointer(static_cast<float>(c[0]), static_cast<float>(c[1]), true);
+                }
         });
     }
     long frame = 0;

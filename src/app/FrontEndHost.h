@@ -41,6 +41,8 @@ public:
 
     // Sends one keystroke to the front end, as if pad `user` pressed it.
     static bool InjectKey(std::uint16_t vk, int user = 0);
+    // Mouse at a logical (1280x720) point; click = left button (--click).
+    static void InjectPointer(float x, float y, bool click);
     static ui::CFrontEnd* RetFrontEnd();
 
     // Called for "Return to Arcade" -> Yes (the console launched the

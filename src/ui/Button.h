@@ -157,6 +157,9 @@ public:
     const std::string& RetText() const { return msText; }
     XBJam::CRenderTree* RetTree() const { return mpcTree; }
     bool RetHasBar() const { return mbBar; }
+    // Squabble addition (mouse): the clickable box, centred on the button.
+    float RetWidth() const { return mfWidth; }
+    float RetHeight() const { return mfHeight; }
     int RetBarFrame(int piece) const { return miBarFrame[piece]; }
 
 private:
@@ -170,6 +173,7 @@ private:
     XBJam::CBitmapText* mpcText = nullptr;     // +0xac
     bool mbBar = false;                        // +0xb0
     float mfWidth = 0;                         // +0xb4
+    float mfHeight = 0;
     int miIcon = 0;                            // +0xb8
     std::string msPlayPal;                     // +0xc0
     std::string msText;

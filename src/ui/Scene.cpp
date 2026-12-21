@@ -1,11 +1,14 @@
 #include "ui/Scene.h"
 
+#include <cmath>
+
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
+#include "ui/SelectionList.h"
 
 namespace ui {
 
@@ -232,6 +235,31 @@ void CXuiScene::OnTransitionEnd(int type) {
 }
 
 // 0x8213f1e8
+bool CXuiScene::OnPointer(float x, float y, bool click) {
+    if (mbBackPending || mbPressPending) return false;
+    if (mbAssembling)
+        for (auto& b : mButtons)
+            if (!b->RetMoveToEnded()) return false;
+    if (CSelectionList* list = RetPointerList()) {
+        const int hit = list->HitTest(x, y);
+        if (click && hit != CSelectionList::Hit_None) {
+            const std::uint16_t vk = hit == CSelectionList::Hit_Left    ? VK_PAD_DPAD_LEFT
+                                     : hit == CSelectionList::Hit_Right ? VK_PAD_DPAD_RIGHT
+                                                                        : VK_PAD_A;
+            return ProcessMessage(XM_KEYDOWN, vk, 0);
+        }
+        if (hit != CSelectionList::Hit_None) return true;
+    }
+    for (auto& b : mButtons) {
+        if (!b->RetVisible() || !b->RetIsActive() || b->RetWidth() <= 0.0f) continue;
+        if (std::fabs(x - b->RetX()) > 0.5f * b->RetWidth() || std::fabs(y - b->RetY()) > 0.5f * b->RetHeight()) continue;
+        if (b.get() != mpcFocused) SetFocusedButtonAnimated(b.get());
+        if (click) return ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
+        return true;
+    }
+    return false;
+}
+
 void CXuiScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
     if (mbBackPending) return;
     // 0x8213ef50 (the game's own key hook) runs first on the console; it

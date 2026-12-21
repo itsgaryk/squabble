@@ -40,6 +40,8 @@ void* GLGetProcAddress(const char* name);
 void GLSwapWindow();
 // Size of the window's drawable in pixels (may differ from window size on HiDPI).
 void DrawableSize(int* width, int* height);
+// Shows or hides the OS mouse cursor (desktop; the pad hides it).
+void SetCursorVisible(bool visible);
 
 } // namespace platform
 

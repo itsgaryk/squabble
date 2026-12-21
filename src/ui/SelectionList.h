@@ -80,6 +80,10 @@ public:
     void Unselect() { miState = State_Browsing; }
     void SetIndex(int index);
 
+    // Squabble addition (mouse): what a screen point (1280x720) touches.
+    enum EHit { Hit_None = 0, Hit_Left, Hit_Right, Hit_Centre };
+    int HitTest(float x, float y) const;
+
 private:
     void Refresh();
 
