@@ -55,6 +55,14 @@ public:
     void SetTerritoryOwner(int territory, int owner);
     // Applies every territory's current owner from the game map.
     void SyncOwners(const game::CMap& map);
+    // Lifts a territory (its model and decorations) `height` world units out of
+    // the board; used on the owner's turn.
+    void SetTerritoryRaise(int territory, float height);
+    float RetTerritoryRaise(int territory) const { return mTerritories[territory].raise; }
+
+    // The selector arrow (Models/SelectorArrow, created at 0x821ea0a8) hovering over
+    // a territory, tinted with the current player's colour. territory < 0 hides it.
+    void SetSelectorArrow(int territory, XBJam::Vec3 position, int owner, float dt);
 
     // Steps the level's particle emitters (<Particle Type/> objects:
     // CAmbientEffectManager::AddParticleEmitter 0x82172f7c).
@@ -67,6 +75,8 @@ private:
     struct STerritory {
         XBJam::CModelData* data = nullptr;       // the territory model (unique per territory)
         std::vector<XBJam::CModel3D*> models;    // territory model and its decorations
+        std::vector<XBJam::Mat4> baseMatrices;   // parallel to models
+        float raise = 0.0f;
         int owner = -2;                          // last owner applied
         bool visible = true;
     };
@@ -87,6 +97,9 @@ private:
     std::vector<XBJam::CModel3D*> mModels;
     std::vector<STerritory> mTerritories;
     std::vector<SEmitter> mEmitters;
+    XBJam::CModel3D* mpArrow = nullptr;
+    float mfArrowTime = 0.0f;
+    int mArrowOwner = -2;
     unsigned mSeed = 12345;
     int miMissing = 0;
 };

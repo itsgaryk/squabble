@@ -70,7 +70,8 @@ constexpr int kArrowUp = 15;
 }  // namespace hud
 
 struct SHudTerritory {
-    float x = 0, y = 0;  // screen position (1280x720)
+    float x = 0, y = 0;  // screen position (1280x720) of the tile centre
+    float poleTopY = 0;  // the flag pole's tip; 0 = not projected
     int owner = -1;
     int troops = 0;
     bool visible = true;
@@ -104,6 +105,7 @@ struct SHudModel {
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
+    bool cursorRing = true;    // false: the 3D selector arrow marks the territory
     int cursor = -1;           // territory under the selector
     int cursorOwner = -1;      // colour of the selector (the current player)
     int source = -1;           // selected squad
@@ -149,7 +151,8 @@ private:
         XBJam::CSprite* score = nullptr;
     };
     struct SMarker {
-        XBJam::CSprite* dot = nullptr;
+        XBJam::CSprite* pole = nullptr;
+        XBJam::CSprite* flag = nullptr;
         XBJam::CBitmapText* count = nullptr;
     };
     XBJam::CBitmapText* MakeText(const std::string& key, float x, float y, float scale, int align, int depth);

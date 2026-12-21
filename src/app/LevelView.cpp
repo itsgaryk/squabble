@@ -1,4 +1,5 @@
 #include "app/LevelView.h"
+#include <cmath>
 
 #include <algorithm>
 #include <array>
@@ -42,6 +43,11 @@ bool TerritoryTextureSuffix(const std::string& path, std::string* suffix) {
 CLevelView::CLevelView(XBJam::CRenderManager& manager, XBJam::CRenderTree3D& tree)
     : mManager(manager), mpTree(&tree) {}
 
+namespace {
+constexpr float kArrowScale = 8.0f;   // Models/SelectorArrow is about 3 units wide
+constexpr float kArrowHover = 2.0f;   // tip height above the territory's top
+}  // namespace
+
 CLevelView::~CLevelView() { Clear(); }
 
 void CLevelView::Clear() {
@@ -50,6 +56,11 @@ void CLevelView::Clear() {
         mManager.DestroyModel3D(model);
     }
     mModels.clear();
+    if (mpArrow) {
+        mpTree->RemoveRenderObject(mpArrow);
+        mManager.DestroyModel3D(mpArrow);
+        mpArrow = nullptr;
+    }
     for (SEmitter& e : mEmitters) mManager.DestroyParticles3D(e.particles);
     mEmitters.clear();
     mTerritories.clear();
@@ -100,6 +111,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             mModels.push_back(model);
             if (territory >= 0) {
                 mTerritories[territory].models.push_back(model);
+                mTerritories[territory].baseMatrices.push_back(model->RetWorldMatrix());
                 if (object.territory) mTerritories[territory].data = data;
             }
         } else {
@@ -187,6 +199,43 @@ void CLevelView::SetTerritoryOwner(int territory, int owner) {
 void CLevelView::SyncOwners(const game::CMap& map) {
     const int count = std::min(RetNumTerritories(), map.RetNumTerritories());
     for (int i = 0; i < count; ++i) SetTerritoryOwner(i, map.RetTerritory(i).RetOwnership());
+}
+
+}  // namespace app
+
+namespace app {
+
+void CLevelView::SetTerritoryRaise(int territory, float height) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    STerritory& t = mTerritories[territory];
+    if (t.raise == height) return;
+    t.raise = height;
+    const XBJam::Mat4 lift = XBJam::Mat4::Translation(XBJam::Vec3{0.0f, height, 0.0f});
+    for (size_t i = 0; i < t.models.size() && i < t.baseMatrices.size(); ++i) t.models[i]->SetWorldMatrix(t.baseMatrices[i] * lift);
+}
+
+void CLevelView::SetSelectorArrow(int territory, XBJam::Vec3 position, int owner, float dt) {
+    if (!mpArrow) {
+        XBJam::CModelData* data = mManager.ModelDataManager().LoadModelData("Models/SelectorArrow.glb");
+        if (!data) return;
+        mpArrow = mManager.CreateModel3D(nullptr, data);
+        mpArrow->SetTechnique(XBJam::ETechnique::DefaultTextured);
+        mpTree->AddRenderObject(mpArrow, false);
+    }
+    mfArrowTime += dt;
+    mpArrow->SetVisible(territory >= 0);
+    if (territory < 0) return;
+    if (owner != mArrowOwner) {
+        mArrowOwner = owner;
+        const char* colour = owner >= 0 && owner < 4 ? kColourNames[owner] : kColourNames[0];
+        if (XBJam::CTexture* texture = mManager.TextureManager().LoadTexture("Models/Textures/SelectorTexture" + std::string(colour) + ".png"))
+            for (XBJam::SModelMesh& mesh : mpArrow->RetModelData()->mMeshes) mesh.texture = texture;
+    }
+    // The tip hovers above the territory and bobs.
+    const float bob = 2.0f * std::sin(mfArrowTime * 5.0f);
+    constexpr float kScale = kArrowScale;
+    mpArrow->SetWorldMatrix(XBJam::Mat4::Translation(position + XBJam::Vec3{0.0f, kArrowHover + bob, 0.0f}) *
+                            XBJam::Mat4::Scale(XBJam::Vec3{kScale, kScale, kScale}));
 }
 
 }  // namespace app

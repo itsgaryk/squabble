@@ -370,6 +370,14 @@ SInput ReadInput() {
 
 // ---- territories on screen -------------------------------------------------
 
+// The territory flag (troop count) stands on the tile; world units, estimated from the
+// original's screenshots (Models/*Territory* are 50 x 40 wide).
+constexpr float kFlagPoleHeight = 22.0f;
+// Territory raise on the owner's turn (estimated; the original lifts the tiles by about a
+// fifth of their width over a quarter of a second).
+constexpr float kRaiseHeight = 14.0f;
+constexpr float kRaiseSpeed = 40.0f;
+
 std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     std::vector<ui::SHudTerritory> out;
     game::CGame* g = Game();
@@ -384,7 +392,10 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     for (int i = 0; i < n; ++i) {
         const engine::data::LevelObject& o = *objects[i];
         const engine::data::Vec3 p = o.territory && o.territory->home ? *o.territory->home : o.position;
-        world.push_back(XBJam::Vec3{p.x, p.z, p.y});  // level files are Z up (0x821c232c)
+        float raise = 0.0f;
+        if (CLevelView* view = CGameGlobals::RetLevelView())
+            if (i < view->RetNumTerritories()) raise = view->RetTerritoryRaise(i);
+        world.push_back(XBJam::Vec3{p.x, p.z + raise, p.y});  // level files are Z up (0x821c232c)
         minX = std::min(minX, p.x);
         maxX = std::max(maxX, p.x);
         minZ = std::min(minZ, p.y);
@@ -396,6 +407,9 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
         if (camera && camera->WorldToScreen(world[i], &screen)) {
             t.x = screen.x;
             t.y = screen.y;
+            XBJam::Vec2 top{0, 0};  // the flag pole's tip
+            if (camera->WorldToScreen(XBJam::Vec3{world[i].x, world[i].y + kFlagPoleHeight, world[i].z}, &top))
+                t.poleTopY = top.y;
         } else {
             // Headless: a top-down layout of the map.
             const float sx = maxX > minX ? (world[i].x - minX) / (maxX - minX) : 0.5f;
@@ -432,6 +446,39 @@ int FirstSelectable(const game::CMap& map, int owner) {
         if (any < 0 && map.RetTerritory(i).RetOwnership() == owner) any = i;
     }
     return any;
+}
+
+XBJam::Vec3 TerritoryWorld(int index);
+
+// The current player's territories rise out of the board while they play, the selector arrow
+// hovers over the selected one (0x821ea0a8, Models/SelectorArrow).
+void UpdateMapPresentation(float dt) {
+    SHost& h = H();
+    CLevelView* view = CGameGlobals::RetLevelView();
+    game::CGame* g = Game();
+    if (!view || !g) return;
+    const EGameState state = g->RetState();
+    const bool turn = h.phase == EMatchPhase::Playing &&
+                      (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
+                       state == EGameState::SelectingTargetTerritory);
+    const int current = g->RetCurrentPlayer();
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    const game::CMap& map = g->RetMap();
+    for (int i = 0; i < view->RetNumTerritories() && i < map.RetNumTerritories(); ++i) {
+        const float target = turn && current >= 0 && map.RetTerritory(i).RetOwnership() == current ? kRaiseHeight : 0.0f;
+        const float now = view->RetTerritoryRaise(i);
+        const float step = std::clamp(target - now, -kRaiseSpeed * dt, kRaiseSpeed * dt);
+        if (step == 0.0f) continue;
+        view->SetTerritoryRaise(i, now + step);
+        if (people) people->SetTerritoryRaise(i, now + step);
+    }
+    int arrow = h.model.visible && !h.model.quarrel ? h.model.cursor : -1;
+    XBJam::Vec3 where{};
+    if (arrow >= 0) {
+        where = TerritoryWorld(arrow);
+        where.y += view->RetTerritoryRaise(arrow) + 6.0f;
+    }
+    view->SetSelectorArrow(arrow, where, h.model.cursorOwner, dt);
 }
 
 XBJam::Vec3 TerritoryWorld(int index) {
@@ -1178,6 +1225,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     }
     m.visible = true;
     m.territories = screen;
+    m.cursorRing = CGameGlobals::RetLevelView() == nullptr;  // else the 3D selector arrow marks it
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     for (int owner = 0; owner < g->RetNumPlayers() && owner < 4; ++owner) {
         const SAvatarUi& a = gAvatars[owner];
@@ -1570,6 +1618,7 @@ void CMatchHost::Update(float dt) {
     XBJam::CGameInput::Get().allowed = !paused;  // 0x8218e41c
     CGameGlobals::RetGameHost().Update(dt);
     UpdateAvatars(dt);
+    UpdateMapPresentation(dt);
     const std::vector<ui::SHudTerritory> screen = TerritoriesOnScreen();
     if (paused) {
         h.pausedLastFrame = true;
