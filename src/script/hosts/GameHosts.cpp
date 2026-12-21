@@ -44,7 +44,18 @@ void CChallengeLevelDataHost::SetChallengeLevelData(double key, const ScriptValu
 
 std::string CGameTextHost::RetText(std::string_view textKey) {
     if (!mpTable) return "[#no text#]";
-    return mpTable->get(textKey);
+    std::string text = mpTable->get(textKey);
+    // Dynamic text (0x8219fc60): each "%s" takes the next dynamic token, starting at token 1
+    // (Game/Quarrel.SetCeremonyName fills token 1: "%s LOST!").
+    size_t token = 1;
+    size_t at = 0;
+    while ((at = text.find("%s", at)) != std::string::npos && token < mDynamicText.size() &&
+           !mDynamicText[token].empty()) {
+        text.replace(at, 2, mDynamicText[token]);
+        at += mDynamicText[token].size();
+        ++token;
+    }
+    return text;
 }
 
 int CGameTextHost::RetRandInt(int max) { return mRandom.RetRandInt(max); }

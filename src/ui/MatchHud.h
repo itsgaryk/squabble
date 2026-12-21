@@ -74,6 +74,10 @@ constexpr float kBackupPromptY = 460.0f;      // the Call Backup prompt below th
 constexpr float kPromptRight = 330.0f;
 constexpr float kPromptHalfHeight = 16.0f;
 constexpr float kMeterDots = 32.0f;
+// Card layout shared with the pointer hit tests.
+constexpr float kCardSpacing = 104.0f;  // card face 98 px + gap
+constexpr float kCardHalfWidth = 49.0f;
+constexpr float kCardHalfHeight = 56.0f;
 }  // namespace hud
 
 struct SHudTerritory {

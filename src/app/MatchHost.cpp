@@ -732,6 +732,7 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
                                                                               : game::kMaxTroops);
         q.autoTime = 2.0f + CGameGlobals::RetRandom().RetRandFloat(4.0f);
     }
+    if (q.onlookerOwner >= 0) CGameGlobals::PlaySound("Not_Quarrelling_Preview");  // 0x821d5858 preview sting
     EnterQuarrelState(EQuarrelState::WaitingToStart);
 }
 
@@ -844,20 +845,29 @@ std::string UpperWord(std::string w) {
 
 // " > DUEL (n) a fight between two" from the word list's "*5 base*1 pos*3 meaning" lines.
 std::string DefinitionLine(const std::string& word, size_t maxLength = 70) {
-    const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
     std::string base, pos, meaning;
-    for (size_t i = 0; i + 1 < def.size(); ++i) {
-        if (def[i] != '*') continue;
-        const char kind = def[i + 1];
-        size_t end = def.find('*', i + 2);
-        if (end == std::string_view::npos) end = def.size();
-        std::string text(def.substr(i + 2, end - i - 2));
-        while (!text.empty() && text.front() == ' ') text.erase(text.begin());
-        while (!text.empty() && text.back() == ' ') text.pop_back();
-        if (kind == '5' && base.empty()) base = text;
-        else if (kind == '1' && pos.empty()) pos = text;
-        else if (kind == '3' && meaning.empty()) meaning = text;
-        i = end - 1;
+    // An inflection ("*5 duel") carries only its root; the root's own entry has the meaning
+    // (DUELS > DUEL (n) formal fight ...).
+    std::string lookup = word;
+    for (int hop = 0; hop < 3; ++hop) {
+        const std::string_view def = CGameGlobals::RetWordList().RetDefinition(lookup);
+        std::string root;
+        for (size_t i = 0; i + 1 < def.size(); ++i) {
+            if (def[i] != '*') continue;
+            const char kind = def[i + 1];
+            size_t end = def.find('*', i + 2);
+            if (end == std::string_view::npos) end = def.size();
+            std::string text(def.substr(i + 2, end - i - 2));
+            while (!text.empty() && text.front() == ' ') text.erase(text.begin());
+            while (!text.empty() && text.back() == ' ') text.pop_back();
+            if (kind == '5' && root.empty()) root = text;
+            else if (kind == '1' && pos.empty()) pos = text;
+            else if (kind == '3' && meaning.empty()) meaning = text;
+            i = end - 1;
+        }
+        if (base.empty()) base = root;
+        if (!meaning.empty() || root.empty() || root == lookup) break;
+        lookup = root;
     }
     std::string out;
     if (!base.empty()) out += " > " + UpperWord(base);
@@ -879,6 +889,24 @@ std::string PointsText(int points) {
     return FormatText(CGameGlobals::RetGameText().get(points == 1 ? "Script_NotQuarreling_Points_01"
                                                                   : "Script_NotQuarreling_Points_02"),
                       std::to_string(points));
+}
+
+// Ceremony_NonQuarrelingPoints (ceremonies.lua): the local onlooker's word points and a
+// comment picked by the points band, three to choose from.
+void PopNonQuarrelingPoints() {
+    SHost& h = H();
+    const SQuarrelUi& q = h.quarrel;
+    if (!h.fx || q.onlookerOwner < 0) return;
+    for (const game::SOnlookerWord& w : q.result.aOnlookers) {
+        if (w.iOwner != q.onlookerOwner) continue;
+        const int points = w.iScore;
+        const int band = points >= 20 ? 3 : points >= 15 ? 2 : points >= 10 ? 1 : 0;
+        const int pick = static_cast<int>(CGameGlobals::RetRandom().RetRandFloat(3.0f)) % 3;
+        char key[48];
+        std::snprintf(key, sizeof key, "Script_NotQuarreling_WordComment_%02d", band * 3 + pick + 1);
+        h.fx->ShowPopup(PointsText(points), 640.0f, 310.0f);
+        if (!w.sWord.empty()) h.fx->ShowPopup(CGameGlobals::RetGameText().get(key), 640.0f, 410.0f);
+    }
 }
 
 constexpr float kBubbleX = 1110.0f;
@@ -1008,7 +1036,10 @@ void UpdateQuarrel(SInput& in, float dt) {
         EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
         break;
     case EQuarrelState::ShowingStartCeremony:
-        if (q.stateTime >= 0.5f * h.pacing) EnterQuarrelState(EQuarrelState::Selecting);
+        if (q.stateTime >= 0.5f * h.pacing) {
+            EnterQuarrelState(EQuarrelState::Selecting);
+            if (q.onlookerOwner >= 0) CGameGlobals::PlaySound("Not_Quarrelling");  // the onlooker's music
+        }
         break;
     case EQuarrelState::Selecting:
     case EQuarrelState::BadWordEntered: {
@@ -1128,6 +1159,7 @@ void UpdateQuarrel(SInput& in, float dt) {
     case EQuarrelState::ShowDefenderWord:
         if (q.stateTime >= kRevealWordTime * h.pacing) {
             Resolve();
+            PopNonQuarrelingPoints();
             EnterQuarrelState(EQuarrelState::ShowWinner);
             // CQuarrel pops the result bubbles when the winner is shown.
             CGameGlobals::RetQuarrelHost().PopWinnerBubble();
@@ -1272,6 +1304,12 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     const int current = g->RetCurrentPlayer();
     m.cursorOwner = current;
     const EGameState state = g->RetState();
+    // The troop-count flags belong to the map view: they go away for the quarrel and the
+    // winner view / ceremonies that follow it (DECOMP-143).
+    if (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
+        state == EGameState::Quarrel || state == EGameState::RampageEnded || state == EGameState::PlayerWipedOut ||
+        state == EGameState::GameOver || h.quarrel.active)
+        for (ui::SHudTerritory& t : m.territories) t.visible = false;
     const bool localTurn = IsLocal(current) &&
                            (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected);
     if (current >= 0 && state != EGameState::Finished)
@@ -1307,9 +1345,12 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         m.quarrel = true;
         const int localOwner = q.localSide >= 0 ? q.sides[q.localSide].owner : -1;
         const bool entering = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::BadWordEntered;
-        if (q.localSide >= 0 && !q.submitted) {
-            m.rows.push_back(ui::CMatchHud::RackRow(q.entry, localOwner, 590.0f, entering));
-            m.rows.push_back(ui::CMatchHud::WordRow(q.entry.RetWord(), localOwner, 400.0f));
+        const bool onlooking = q.localSide < 0 && q.onlookerOwner >= 0 && !q.onlookerDone;
+        if ((q.localSide >= 0 && !q.submitted) || onlooking) {
+            const int typist = onlooking ? q.onlookerOwner : localOwner;
+            m.rows.push_back(ui::CMatchHud::RackRow(q.entry, typist, 590.0f, entering));
+            m.rows.push_back(ui::CMatchHud::WordRow(q.entry.RetWord(), typist, 400.0f));
+            if (onlooking && entering) m.status = CGameGlobals::RetGameText().get("Script_QuarrelPreview_NotQuarrelling");
             m.quarrelPrompts = entering;
             m.promptBackup = BackupAvailable();
             m.timer = q.limit > 0.0f ? std::max(0.0f, q.limit - q.elapsed) : -1.0f;
