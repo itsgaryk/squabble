@@ -791,7 +791,7 @@ std::string UpperWord(std::string w) {
 }
 
 // " > DUEL (n) a fight between two" from the word list's "*5 base*1 pos*3 meaning" lines.
-std::string DefinitionLine(const std::string& word) {
+std::string DefinitionLine(const std::string& word, size_t maxLength = 70) {
     const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
     std::string base, pos, meaning;
     for (size_t i = 0; i + 1 < def.size(); ++i) {
@@ -811,16 +811,16 @@ std::string DefinitionLine(const std::string& word) {
     if (!base.empty()) out += " > " + UpperWord(base);
     if (!pos.empty()) out += " (" + pos + ")";
     if (!meaning.empty()) out += " " + meaning;
-    if (out.size() > 70) out = out.substr(0, 67) + "...";
+    if (out.size() > maxLength) out = out.substr(0, maxLength - 3) + "...";
     return out;
 }
 
 // "Gary made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
-std::string MadeLine(const SQuarrelSideUi& side) {
+std::string MadeLine(const SQuarrelSideUi& side, size_t maxLength = 70) {
     if (side.word.empty()) return std::string();
     std::string made = FormatText(CGameGlobals::RetGameText().get("DICTIONARY_ONE"), CMatchHost::RetPlayerName(side.owner));
     if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
-    return made + UpperWord(side.word) + DefinitionLine(side.word);
+    return made + UpperWord(side.word) + DefinitionLine(side.word, maxLength);
 }
 
 std::string PointsText(int points) {
@@ -889,14 +889,41 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
                                   CMatchHost::RetPlayerName(top.iOwner), top.iOwner});
         }
     }
-    // The bottom info bar.
+    // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
+    // definitions scroll; the winner animation grows the bar into two lines with pages
+    // (LB previous / RB next); it goes away when the quarrel is over.
+    const std::string anagramLine =
+        q.anagram.empty() ? std::string()
+                          : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
+    constexpr size_t kFull = 400;
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
-        if (q.state == EQuarrelState::ShowAttackerWord) h.fx->SetInfoBar(MadeLine(q.sides[0]));
-        else if (q.state == EQuarrelState::ShowDefenderWord) h.fx->SetInfoBar(MadeLine(q.sides[1]));
-        else if (q.state == EQuarrelState::ShowWinner && !q.anagram.empty())
-            h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+        const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
+        if (attacker || q.state == EQuarrelState::ShowDefenderWord) {
+            const std::string made = MadeLine(q.sides[attacker ? 0 : 1], kFull);
+            h.fx->SetInfoBar(anagramLine.empty() ? made : anagramLine + "   " + made);
+        } else if (q.state == EQuarrelState::ShowWinner) {
+            std::vector<std::string> pages;
+            for (const SQuarrelSideUi& side : q.sides)
+                if (!side.word.empty()) pages.push_back(MadeLine(side, kFull));
+            h.fx->ShowInfoPages(anagramLine, pages);
+        }
     } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
-        h.fx->SetInfoBar(FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram)));
+        std::vector<std::string> pages;
+        for (const game::SSuddenDeathEntry& e : q.ranked)
+            if (!e.sWord.empty()) {
+                SQuarrelSideUi side;
+                side.owner = e.iOwner;
+                side.word = e.sWord;
+                pages.push_back(MadeLine(side, kFull));
+            }
+        h.fx->ShowInfoPages(anagramLine, pages);
+    } else if (!q.active || q.done) {
+        h.fx->SetInfoBar(std::string());
+    }
+    if (q.active && q.state == EQuarrelState::ShowWinner && h.fx->RetInfoExpanded()) {
+        const XBJam::CGameInput& gate = XBJam::CGameInput::Get();
+        if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER)) h.fx->PageInfo(-1);
+        if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER)) h.fx->PageInfo(1);
     }
     // The quarrel is over: the result presentation goes with it (the ceremonies that follow
     // keep their own effects).

@@ -58,7 +58,13 @@ public:
     void StartGiantKiller();                                 // Quarrel.StartGiantKillerCeremony
     void ShowPlayers(const std::vector<SPlayerFx>& players); // Quarrel.ShowSuddenDeathPlayers
     void ShowCashBonus(const std::string& text);             // Quarrel.AwardCashBonus
-    void SetInfoBar(const std::string& text) { mInfoBar = text; }
+    void SetInfoBar(const std::string& text);                // collapsed bar: one scrolling line
+    // The winner animation: the bar grows to two lines - the anagram sentence and one
+    // page of definitions at a time (LB previous / RB next).
+    void ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages);
+    void PageInfo(int delta);
+    bool RetInfoExpanded() const { return mInfoExpanded; }
+    int RetInfoPage() const { return mInfoPage; }
     void Clear();                                            // all effects
     void ClearResult();                                      // bubbles, banner, players, info bar (quarrel over)
 
@@ -124,6 +130,22 @@ private:
     XBJam::CBitmapText* mpInfo = nullptr;
     XBJam::CSprite* mpInfoBack = nullptr;
     std::string mInfoBar;
+    // Scrolling info bar (DECOMP-143).
+    struct SScrollLine {
+        XBJam::CBitmapText* text = nullptr;
+        std::string source;
+        float time = 0.0f;
+        float fullWidth = 0.0f;  // unscrolled width in screen pixels
+    };
+    void UpdateScroll(SScrollLine& line, const std::string& s, float y, float dt, bool show);
+    SScrollLine mScrollA, mScrollB;
+    XBJam::CBitmapText* mpInfoHintL = nullptr;
+    XBJam::CBitmapText* mpInfoHintR = nullptr;
+    bool mInfoExpanded = false;
+    std::string mInfoAnagram;
+    std::vector<std::string> mInfoPages;
+    int mInfoPage = 0;
+    float mInfoGrow = 0.0f;  // 0 collapsed .. 1 expanded (animated)
 };
 
 }  // namespace ui
