@@ -107,7 +107,7 @@ CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderM
     static const char* const kQuarrelKeys[] = {
         "GameOption_Quarrel_SelectLetter", "GameOption_Quarrel_Backspace", "GameOption_Quarrel_ClearWord",
         "GameOption_Quarrel_JumbleLetters", "GameOption_Quarrel_SubmitWord", "GameOption_Quarrel_Concede"};
-    float y = 280.0f;
+    float y = hud::kQuarrelPromptY;
     for (const char* key : kQuarrelKeys) {
         mQuarrelPrompts.push_back(MakeText(key, kPromptX, y, 0.3f, 4, kPromptDepth));
         y += 30.0f;
@@ -118,6 +118,7 @@ CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderM
     mpStatus = MakeText("", 640.0f, 200.0f, 0.4f, 5, kPromptDepth);
     mpPlayPal = MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth);
     mpCentre = MakeText("", 640.0f, 360.0f, 0.6f, 5, kPromptDepth);
+    mpBackup = MakeText("GameOption_PlayPowerups", kPromptX, hud::kBackupPromptY, 0.3f, 4, kPromptDepth);
     mpCursor = MakeSprite(mpHud, hud::BigRingForOwner(0), 45);
     mpSource = MakeSprite(mpHud, hud::RingForOwner(0), 46);
     mpTarget = MakeSprite(mpHud, hud::kArrowUp, 44);
@@ -128,6 +129,8 @@ CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderM
         mAvatarHeads.push_back(MakeSprite(mpHud, 0, 47));
         mAvatarFaces.push_back(MakeSprite(mpHud, 0, 47));
         mAvatarPortraitSkin.push_back(-1);
+        mAvatarMeter.emplace_back();
+        for (int d = 0; d < static_cast<int>(hud::kMeterDots); ++d) mAvatarMeter[i].push_back(MakeSprite(mpHud, hud::DotForOwner(3), 48));
     }
     Hide();
 }
@@ -180,6 +183,7 @@ void CMatchHud::SyncAvatars() {
         if (mAvatarRings[i]) mAvatarRings[i]->SetVisible(on);
         if (mAvatarHeads[i]) mAvatarHeads[i]->SetVisible(on);
         if (mAvatarFaces[i]) mAvatarFaces[i]->SetVisible(on);
+        for (XBJam::CSprite* d : mAvatarMeter[i]) d->SetVisible(on);
         if (!on) {
             SetText(mAvatarNames[i], std::string());
             continue;
@@ -213,6 +217,19 @@ void CMatchHud::SyncAvatars() {
             const float face = head * 1.363f;  // (43.6 / 65) * (256 / 126)
             mAvatarFaces[i]->SetPosition(XBJam::Vec2{a.x, a.y});
             mAvatarFaces[i]->SetScale(XBJam::Vec2{face, face});
+        }
+        // Spoils meter: the ring's outer arc fills clockwise from the top; a lit
+        // dot is yellow, an unlit one is hidden.
+        {
+            const int n = static_cast<int>(mAvatarMeter[i].size());
+            const int lit = static_cast<int>(std::lround(std::clamp(a.meter, 0.0f, 1.0f) * n));
+            for (int d = 0; d < n; ++d) {
+                const float ang = 6.2831853f * (static_cast<float>(d) + 0.5f) / static_cast<float>(n);
+                XBJam::CSprite* dot = mAvatarMeter[i][d];
+                dot->SetVisible(d < lit);
+                dot->SetPosition(XBJam::Vec2{a.x + 45.0f * a.scale * std::sin(ang), a.y - 45.0f * a.scale * std::cos(ang)});
+                dot->SetScale(XBJam::Vec2{0.6f * a.scale, 0.6f * a.scale});
+            }
         }
         if (mAvatarNames[i]) {
             mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + 70.0f * a.scale});
@@ -396,6 +413,7 @@ void CMatchHud::SyncQuarrel() {
     const SHudModel& m = mModel;
     const bool on = m.visible && m.quarrel;
     for (XBJam::CBitmapText* t : mQuarrelPrompts) Show(t, on && m.quarrelPrompts);
+    Show(mpBackup, on && m.quarrelPrompts && m.promptBackup);
     while (mRows.size() < m.rows.size()) mRows.emplace_back();
     bool cursorShown = false;
     for (size_t r = 0; r < mRows.size(); ++r) {

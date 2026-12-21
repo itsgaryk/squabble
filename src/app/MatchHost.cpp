@@ -695,6 +695,11 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
         attacker.territory = h.moveFrom;
         defender.territory = h.moveTo;
         q.sides = {attacker, defender};
+        // 0x821de114: both sides may call a backup troop again; the computer's
+        // players do so before the quarrel starts (0x821da7f0).
+        for (const SQuarrelSideUi& s : q.sides)
+            map.RetPlayerData().SetPowerupUsed(map.RetTerritory(s.territory).RetOwnership(), false);
+        h.ai->PlayPowerups(*g, h.moveFrom, h.moveTo);
     }
     for (size_t i = 0; i < q.sides.size(); ++i) {
         SQuarrelSideUi& s = q.sides[i];
@@ -978,6 +983,16 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     h.fx->Update(dt);
 }
 
+// The local fighter holds an unused powerup and has room for one more troop.
+bool BackupAvailable() {
+    const SQuarrelUi& q = H().quarrel;
+    if (!q.active || q.multi || q.localSide < 0 || q.submitted) return false;
+    const SQuarrelSideUi& s = q.sides[q.localSide];
+    const game::CMap& map = Game()->RetMap();
+    return map.RetPlayerData().RetHasPowerup(s.owner) && !map.RetPlayerData().RetPowerupUsed(s.owner) &&
+           map.RetTerritory(s.territory).RetNumTroops() < game::kMaxTroops;
+}
+
 void UpdateQuarrel(SInput& in, float dt) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
@@ -1042,6 +1057,18 @@ void UpdateQuarrel(SInput& in, float dt) {
                     default: break;
                     }
                 }
+            }
+        }
+        // 0x821daa74: <X> Call Backup spends a powerup for one more troop.
+        if (BackupAvailable() && (in.x || (in.click && ui::pointer::HitPrompt(h.model, in.px, in.py) ==
+                                                           ui::pointer::EPrompt::Backup))) {
+            SQuarrelSideUi& s = q.sides[q.localSide];
+            game::CMap& map = Game()->RetMap();
+            if (map.AddBackupTroop(s.territory)) {
+                map.RetPlayerData().SetPowerupUsed(s.owner, true);
+                s.troops = map.RetTerritory(s.territory).RetNumTroops();
+                e.Reset(q.rack, s.troops);
+                ShowMessage("GameAvatar_ExtraUnitDeployed");
             }
         }
         if (in.dx) e.MoveCursor(in.dx);
@@ -1284,6 +1311,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
             m.rows.push_back(ui::CMatchHud::RackRow(q.entry, localOwner, 590.0f, entering));
             m.rows.push_back(ui::CMatchHud::WordRow(q.entry.RetWord(), localOwner, 400.0f));
             m.quarrelPrompts = entering;
+            m.promptBackup = BackupAvailable();
             m.timer = q.limit > 0.0f ? std::max(0.0f, q.limit - q.elapsed) : -1.0f;
         } else {
             ui::SHudCardRow rack = ui::CMatchHud::WordRow(q.rack, -1, 590.0f);

@@ -33,7 +33,7 @@ enum class EPrompt {
     // map
     Select, Deselect, EndTurn, TransferConfirm, TransferCancel,
     // quarrel (GameOption_Quarrel_*)
-    SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede,
+    SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede, Backup,
 };
 // The on-screen prompt under the point, for the prompts the model shows.
 EPrompt HitPrompt(const SHudModel& model, float x, float y);
