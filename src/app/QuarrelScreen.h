@@ -106,6 +106,11 @@ bool LocalCanWatch();
 void EnterQuarrelState(EQuarrelState state);
 // CTactileFeedback::SetPattern 0x821ef2a0: a fighter on this machine feels it.
 void RumbleFighter(int pattern);
+// A squad's people do an action: all of a computer player's, but only the first `count` of the
+// local player's. `step` seconds after one another, or below zero for the action's own delay.
+void SquadAction(int side, int action, int count = game::kMaxTroops, float step = -1.0f);
+void HoldCards(int side, bool hold = true);
+void PutCardsDown();
 // A computer player's word from the rack.
 std::string AIWord(int owner, const std::string& rack, int maxLetters);
 // A player as the ceremonies call it: "You" for the local one (0x821d95b0).

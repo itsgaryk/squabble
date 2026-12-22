@@ -1,6 +1,6 @@
 #pragma once
 // The players' avatar rings: the player's unit portrait in place of the Xbox avatar
-// (DECOMP-110), the spoils meter round the ring (DECOMP-142) and the name.
+// (DECOMP-110), the spoils meter behind the ring (DECOMP-142) and the name.
 #include <string>
 #include <vector>
 
@@ -33,8 +33,8 @@ private:
     // Unit portrait inside each ring: the skin's blank head with its normal face.
     std::vector<XBJam::CSprite*> mAvatarHeads, mAvatarFaces;
     std::vector<int> mAvatarPortraitSkin;
-    // Spoils meter: dots round the ring's outer edge, lit up to the meter.
-    std::vector<std::vector<XBJam::CSprite*>> mAvatarMeter;
+    // Spoils meter: a wedge behind the ring, as wide as the meter is full.
+    std::vector<XBJam::CSprite*> mAvatarMeter;
 };
 
 }  // namespace ui

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <string>
 
 #include "render/BitmapText.h"
@@ -14,9 +13,11 @@ namespace ui {
 
 namespace {
 
-// ESTIMATE: the meter as 32 dots, their size and radius, and the name below the ring. The original
-// animates a float meter (CAvatar +0x28, 0x82173878).
-constexpr float kMeterDots = 32.0f;
+// The spoils meter is a pie wedge of HUD frame 1 behind the portrait (0x821c8868 in
+// CAvatar::Create 0x82178980, turned by 0x821c8710); the name stands above.
+constexpr int kMeterFrame = 1;
+constexpr int kMeterDepth = 0x59;
+constexpr float kNameY = -75.0f;  // 0x8200a314
 
 // The unit types' texture packs (CPlayer skin type, 0x821c8940) and the
 // names of their portrait parts.
@@ -42,18 +43,20 @@ CAvatarHud::CAvatarHud(CHudCanvas& canvas) : mCanvas(canvas) {
         mAvatarHeads.push_back(mCanvas.MakeSprite(hudTexture, 0, 47));
         mAvatarFaces.push_back(mCanvas.MakeSprite(hudTexture, 0, 47));
         mAvatarPortraitSkin.push_back(-1);
-        mAvatarMeter.emplace_back();
-        for (int d = 0; d < static_cast<int>(kMeterDots); ++d) mAvatarMeter[i].push_back(mCanvas.MakeSprite(hudTexture, hud::DotForOwner(3), 48));
+        mAvatarMeter.push_back(mCanvas.MakeSprite(hudTexture, kMeterFrame, kMeterDepth));
+        if (mAvatarMeter[i]) mAvatarMeter[i]->SetTechnique(XBJam::ETechnique::PieSlice);
     }
 }
 
+// 0x821733d0: the name.
+// 0x82178980: the badge's sprites.
 void CAvatarHud::Sync(const SHudModel& m) {
     for (size_t i = 0; i < mAvatarRings.size(); ++i) {
         const bool on = m.visible && i < m.avatars.size() && m.avatars[i].visible;
         if (mAvatarRings[i]) mAvatarRings[i]->SetVisible(on);
         if (mAvatarHeads[i]) mAvatarHeads[i]->SetVisible(on);
         if (mAvatarFaces[i]) mAvatarFaces[i]->SetVisible(on);
-        for (XBJam::CSprite* d : mAvatarMeter[i]) d->SetVisible(on);
+        if (mAvatarMeter[i]) mAvatarMeter[i]->SetVisible(on && m.avatars[i].meter > 0.0f);
         if (!on) {
             CHudCanvas::SetText(mAvatarNames[i], std::string());
             continue;
@@ -87,21 +90,13 @@ void CAvatarHud::Sync(const SHudModel& m) {
             mAvatarFaces[i]->SetPosition(XBJam::Vec2{a.x, a.y});
             mAvatarFaces[i]->SetScale(XBJam::Vec2{face, face});
         }
-        // Spoils meter: the ring's outer arc fills clockwise from the top; a lit
-        // dot is yellow, an unlit one is hidden.
-        {
-            const int n = static_cast<int>(mAvatarMeter[i].size());
-            const int lit = static_cast<int>(std::lround(std::clamp(a.meter, 0.0f, 1.0f) * n));
-            for (int d = 0; d < n; ++d) {
-                const float ang = 6.2831853f * (static_cast<float>(d) + 0.5f) / static_cast<float>(n);
-                XBJam::CSprite* dot = mAvatarMeter[i][d];
-                dot->SetVisible(d < lit);
-                dot->SetPosition(XBJam::Vec2{a.x + 45.0f * a.scale * std::sin(ang), a.y - 45.0f * a.scale * std::cos(ang)});
-                dot->SetScale(XBJam::Vec2{0.6f * a.scale, 0.6f * a.scale});
-            }
+        if (XBJam::CSprite* meter = mAvatarMeter[i]) {
+            meter->SetPosition(XBJam::Vec2{a.x, a.y});
+            meter->SetScale(XBJam::Vec2{a.scale, a.scale});
+            SetWedge(*meter, std::clamp(a.meter, 0.0f, 1.0f) * 6.2831855f);
         }
         if (mAvatarNames[i]) {
-            mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + 70.0f * a.scale});
+            mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + kNameY * a.scale});
             CHudCanvas::SetText(mAvatarNames[i], a.name);
         }
     }

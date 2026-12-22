@@ -411,8 +411,8 @@ TEST(TutorialScriptsTheComputerMovesAndWords) {
     // The defender had one troop, so only the one-letter words "b" and "c" fit.
     CHECK(r.bHasBestScores);
     CHECK(r.iAttackerBestScore >= CWordList::RetScoreForWord("brack"));
-    CHECK_EQ(r.iDefenderBestScore,
-             std::max(CWordList::RetScoreForWord("b"), CWordList::RetScoreForWord("c")));
+    const int iBestLetter = std::max(CWordList::RetScoreForWord("b"), CWordList::RetScoreForWord("c"));
+    CHECK_EQ(r.iDefenderBestScore, iBestLetter);
     CHECK_EQ(r.iAttackerScore, CWordList::RetScoreForWord("brack"));
     CHECK(r.eWinner == EQuarrelWinner::Attacker);  // the human (no controller) gave no word
     // The move is not cleared: territory 1 now has one troop, so the repeat
