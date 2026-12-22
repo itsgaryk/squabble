@@ -69,6 +69,10 @@ void CLevelView::Clear() {
     }
     mModels.clear();
     for (STerritory& t : mTerritories) {
+        for (XBJam::CBillboard3DGroup* token : t.tokens) {
+            mpTree->RemoveRenderObject(token);
+            mManager.DestroyBillboard3DGroup(token);
+        }
         if (!t.flag) continue;
         mpTree->RemoveRenderObject(t.flag);
         mManager.DestroyBillboard3DGroup(t.flag);
@@ -267,6 +271,7 @@ void CLevelView::UpdateTerritory(STerritory& t, float dt) {
     }
     UpdateDecorations(t, dt);
     UpdateFlag(t);
+    UpdateTokens(t);
 }
 
 void CLevelView::SetDecorations(int territory, bool shown) {
@@ -337,6 +342,48 @@ void CLevelView::UpdateFlag(STerritory& t) {
     const XBJam::Vec3 at = t.detached ? t.detachedAt : t.home;
     t.flag->SetWorldMatrix(XBJam::Mat4::Translation(
         XBJam::Vec3{at.x, at.y + t.visual.RetOffset(), at.z + (t.detached ? 0.0f : 0.01f)}));
+}
+
+// 0x82183df0 (the picture), 0x82184120 (the places) and 0x82184320 (20 pictures a second, the
+// size following the zoom).
+void CLevelView::UpdateTokens(STerritory& t) {
+    const bool shown = mbFlags && t.visible && t.owner >= 0 && t.owner < 4 && mpFlagTexture;
+    const int count = shown ? t.reinforcements : 0;
+    while (static_cast<int>(t.tokens.size()) < count) {
+        XBJam::CBillboard3DGroup* token = mManager.CreateBillboard3DGroup(nullptr, mpFlagTexture);
+        token->mbCameraPlane = true;
+        token->mBillboards.resize(2);
+        token->SetCastsShadow(false);
+        mpTree->AddRenderObject(token);
+        t.tokens.push_back(token);
+    }
+    // The first of each owner's four pictures: red, blue, yellow, green.
+    static constexpr int kFirstFrame[4] = {0x10, 0x08, 0x14, 0x0c};
+    constexpr int kStick = 0x30;
+    constexpr float kStep = 0.4487989f;  // pi / 7
+    const int step = static_cast<int>(t.flagTime * 20.0f) % 4;
+    for (int i = 0; i < static_cast<int>(t.tokens.size()); ++i) {
+        XBJam::CBillboard3DGroup* token = t.tokens[i];
+        token->SetVisible(i < count);
+        if (i >= count) continue;
+        const auto quad = [&](int q, int frame, float x, float y, float height) {
+            const XBJam::STextureImage* image = mpFlagTexture->RetImage(frame);
+            const float aspect = image && image->height > 0
+                                     ? static_cast<float>(image->width) / static_cast<float>(image->height)
+                                     : 1.0f;
+            XBJam::CBillboard3DGroup::SBillboard& b = token->mBillboards[q];
+            b.frame = frame;
+            b.position = {x, y, 0.0f};
+            b.size = {height * aspect, height};
+        };
+        quad(0, kStick, 0.0f, 8.76f, 40.0f);
+        quad(1, kFirstFrame[t.owner] + step, -6.0f, 48.0f, 65.0f);
+        token->mfPlaneScale = 0.028f + 0.152f * std::clamp(mfFlagZoom, 0.0f, 1.0f);
+        // An arc of radius 10 on the near side of the flag.
+        const float angle = 4.712389f - static_cast<float>(count - 1) * kStep * 0.5f + static_cast<float>(i) * kStep;
+        token->SetWorldMatrix(XBJam::Mat4::Translation(XBJam::Vec3{
+            t.home.x + 10.0f * std::cos(angle), t.home.y + t.visual.RetOffset(), t.home.z + 10.0f * std::sin(angle)}));
+    }
 }
 
 void CLevelView::SetSelectorOwner(int owner) { mArrowOwner = owner; }

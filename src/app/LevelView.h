@@ -78,6 +78,9 @@ public:
     // The troop flags (CTerritory 0x821ef970): three camera-facing quads over the territory's
     // <Home>. `zoom` is 1 at the strategic view and 0 close up (0x821efd90).
     void SetTerritoryTroops(int territory, int troops) { mTerritories[territory].troops = troops; }
+    // The torches in front of the flag, one for each reinforcement a winning streak has
+    // banked on the territory (0x821845e8). Shown with the flags.
+    void SetTerritoryReinforcements(int territory, int count) { mTerritories[territory].reinforcements = count; }
     void SetFlags(bool shown, float zoom) { mbFlags = shown; mfFlagZoom = zoom; }
     // Takes the flag off its territory and stands it at `point`, smaller: the quarrel's two
     // flags (0x821efd20). Holds until ClearDetachedFlags.
@@ -111,6 +114,8 @@ private:
         bool detached = false;
         int troops = 0;
         float flagTime = 0.0f;
+        std::vector<XBJam::CBillboard3DGroup*> tokens;
+        int reinforcements = 0;
         int owner = -2;                          // last owner shown
         int takenBy = -2;                        // the owner shown once the capture is over
         bool visible = true;
@@ -121,6 +126,7 @@ private:
     void UpdateTerritory(STerritory& t, float dt);
     void UpdateDecorations(STerritory& t, float dt);
     void UpdateFlag(STerritory& t);
+    void UpdateTokens(STerritory& t);
     void UpdateSelector(float dt);
 
     XBJam::CRenderManager& mManager;

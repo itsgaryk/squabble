@@ -214,6 +214,7 @@ void UpdateMapPresentation(float dt) {
         // Game.SetTerritoryFlashing. The blink is squabble's own: the original's is CGame's (0x82187d80).
         const bool blinkOff = CGameGlobals::RetGameHost().RetTerritoryFlashing(i) && flash >= 0.25f;
         view->SetTerritoryTroops(i, blinkOff ? 0 : map.RetTerritory(i).RetNumTroops());
+        view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     gRefused = -1;
 
