@@ -13,6 +13,8 @@ const std::string* StringTable::find(std::string_view key) const {
 
 const std::string& StringTable::get(std::string_view key) const {
     static const std::string kNoText = "[#no text#]";
+    static const std::string kEmpty;
+    if (key.empty()) return kEmpty;  // 0x8219fc60: no key is no text, as on a hidden prompt
     const std::string* s = find(key);
     return s ? *s : kNoText;
 }

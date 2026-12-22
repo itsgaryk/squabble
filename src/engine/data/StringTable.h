@@ -22,6 +22,7 @@ public:
     // Returns nullptr when the key is missing.
     const std::string* find(std::string_view key) const;
     // The value, or "[#no text#]" (the original's placeholder) when missing.
+    // An empty key gives an empty text.
     const std::string& get(std::string_view key) const;
 
     // Adds or replaces an entry (keeps first-insertion order).

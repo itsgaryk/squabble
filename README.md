@@ -17,24 +17,26 @@ ticket numbers below are `DECOMP-n`.
 
 *Last updated: 22 December 2026.*
 
-**Overall: all 2,530 functions the game needs have been decided: rebuilt, replaced by a
-library or left out for a reason. A full match and the tutorial play from start to finish.**
+**Overall: the decompilation is complete, signed off by the project owner on 22 December 2026.
+All 2,530 functions the game needs are rebuilt, replaced by a library or left out for an agreed
+reason. A full match and the tutorial play from start to finish.**
 
-An independent check on 22 December 2026 read 60 of the rebuilt functions, chosen at random
-with more weight on the large ones, against the original. 11 differed. Those are fixed, but
-more differences of the same kind, mostly small and visual, are likely in large functions
-that have not been read a second time.
+Complete does not mean proven identical. The large rebuilt functions were read against the
+original a second time, and so were all the little people, the players' badges and the menu
+set-up. What differed is fixed. Most of the other small functions were only sampled, so small
+differences, mostly visual, may remain. Whatever playing the test build turns up is handled as
+an ordinary fix.
 
-| Area | Status | Confirmed by the check | Still open |
+| Area | Status | How it was checked | Still open |
 |---|---|---|---|
 | Asset importer | ✅ Done | A full import: 1,250 files, no failures | — |
-| Engine core, input, saved progress | ✅ Done | Tests | — |
+| Engine core, input, saved progress | ✅ Done | Tests; large functions read twice | — |
 | Scripting (Lua 5.1) | ✅ Done | The original's ceremony and tutorial scripts run | — |
-| Game logic and computer opponents | ✅ Done | Whole matches with two and four players; backup troops, also in the tutorial | — |
-| Draw engine and level view | 🟢 Rebuilt | Matches filmed; the camera's shots corrected | Second reading of large functions |
-| Little people and cards | 🟢 Rebuilt | Matches filmed; the choice of animations corrected | Second reading of large functions |
-| Quarrel screen and ceremonies | 🟢 Rebuilt | Quarrels of two and of all players, bad words, a player wiped out | Second reading of large functions |
-| Front end, play pal and tutorial | 🟢 Rebuilt | The tutorial played to its end | Second reading of large functions |
+| Game logic and computer opponents | ✅ Done | Whole matches with two and four players; large functions read twice | — |
+| Draw engine and level view | ✅ Done | Matches filmed; large functions read twice | — |
+| Little people and cards | ✅ Done | Matches filmed; every function read twice | — |
+| Quarrel screen and ceremonies | ✅ Done | Quarrels filmed; large functions read twice | — |
+| Front end, play pal and tutorial | ✅ Done | The tutorial played to its end; menus filmed, also going Back; large functions read twice | — |
 | Audio | ✅ Done | Tests | Loading sounds on demand (108) |
 | Xbox Live services | ➖ Left out | — | Online play is planned for later |
 
@@ -42,7 +44,7 @@ that have not been read a second time.
 
 | Platform | Status | Ticket |
 |---|---|---|
-| Windows x64 | 🟡 Builds and runs; first test build played by the owner | 102 |
+| Windows x64 | 🟡 Builds and runs; second round of testing by the owner starts with the build of 22 December 2026 | 102 |
 | Linux | 🟡 Built and passed its tests in CI (22 December 2026); runs headless; not built automatically for now | 103 |
 | macOS | 🟡 Built and passed its tests in CI (21 December 2026); not yet run on a Mac; not built automatically for now | 104 |
 | Web (WebGL2) | 🟠 Compiles with Emscripten; not yet run in a browser | 105 |

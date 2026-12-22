@@ -172,6 +172,7 @@ TEST(StringTableOverlay) {
     CHECK_EQ(loaded.get("Colour"), std::string("Color"));
     CHECK_EQ(loaded.get("Hello"), std::string("Hello"));
     CHECK_EQ(loaded.get("Missing"), std::string("[#no text#]"));
+    CHECK_EQ(loaded.get(""), std::string());  // an empty key is an empty text, not a missing one
     CHECK_EQ(loaded.entries()[1].first, std::string("Colour"));  // order kept
 }
 
