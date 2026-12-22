@@ -38,46 +38,46 @@ std::string UpperWord(std::string w) {
     return w;
 }
 
-// " > DUEL (n) a fight between two" from the word list's "*5 base*1 pos*3 meaning" lines.
-std::string DefinitionLine(const std::string& word, size_t maxLength = 70) {
-    std::string base, pos, meaning;
-    // An inflection ("*5 duel") carries only its root; the root's own entry has the meaning
-    // (DUELS > DUEL (n) formal fight ...).
-    std::string lookup = word;
-    for (int hop = 0; hop < 3; ++hop) {
-        const std::string_view def = CGameGlobals::RetWordList().RetDefinition(lookup);
-        std::string root;
-        for (size_t i = 0; i + 1 < def.size(); ++i) {
-            if (def[i] != '*') continue;
-            const char kind = def[i + 1];
-            size_t end = def.find('*', i + 2);
-            if (end == std::string_view::npos) end = def.size();
-            std::string text(def.substr(i + 2, end - i - 2));
-            while (!text.empty() && text.front() == ' ') text.erase(text.begin());
-            while (!text.empty() && text.back() == ' ') text.pop_back();
-            if (kind == '5' && root.empty()) root = text;
-            else if (kind == '1' && pos.empty()) pos = text;
-            else if (kind == '3' && meaning.empty()) meaning = text;
-            i = end - 1;
-        }
-        if (base.empty()) base = root;
-        if (!meaning.empty() || root.empty() || root == lookup) break;
-        lookup = root;
+// 0x821abca8
+// A definition as CInfoBar lays it out. The word list's "*N text" parts are, by N:
+// 0 a label, 1 the part of speech, 2 what it is said of, 3 the meaning, 4 a lead-in to the
+// meaning, 5 the root word, whose own definition follows. The labels come in brackets.
+std::string DefinitionText(const std::string& word, int depth = 0) {
+    const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
+    if (def.empty()) return depth == 0 ? std::string(" ...NO DEFINITION FOUND!") : std::string();  // 0x8200df38
+    std::string out, part[6];
+    auto flush = [&] {
+        if (!part[0].empty()) out += " (" + part[0] + ")";
+        if (!part[1].empty()) out += " (" + part[1] + ")";      // 0x8200df60
+        if (!part[2].empty()) out += " (as in " + part[2] + ")";  // 0x8200df68
+        if (!part[3].empty()) out += " " + part[3];
+        if (!part[4].empty()) out += " (" + part[4] + ")";
+        if (!part[5].empty() && part[5] != word && depth < 2)
+            out += " > " + UpperWord(part[5]) + DefinitionText(part[5], depth + 1);  // 0x8200df78
+        for (std::string& p : part) p.clear();
+    };
+    for (size_t i = 0; i + 1 < def.size(); ++i) {
+        if (def[i] != '*' || def[i + 1] < '0' || def[i + 1] > '5') continue;
+        const int kind = def[i + 1] - '0';
+        size_t end = def.find('*', i + 2);
+        if (end == std::string_view::npos) end = def.size();
+        std::string text(def.substr(i + 2, end - i - 2));
+        while (!text.empty() && text.front() == ' ') text.erase(text.begin());
+        while (!text.empty() && text.back() == ' ') text.pop_back();
+        if (!part[kind].empty()) flush();  // a second of a kind starts the next sense
+        part[kind] = text;
+        i = end - 1;
     }
-    std::string out;
-    if (!base.empty()) out += " > " + UpperWord(base);
-    if (!pos.empty()) out += " (" + pos + ")";
-    if (!meaning.empty()) out += " " + meaning;
-    if (out.size() > maxLength) out = out.substr(0, maxLength - 3) + "...";
+    flush();
     return out;
 }
 
-// "Gary made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
-std::string MadeLine(const SQuarrelSideUi& side, size_t maxLength = 70) {
+// "Ann made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
+std::string MadeLine(const SQuarrelSideUi& side) {
     if (side.word.empty()) return std::string();
     std::string made = FormatText(CGameGlobals::RetGameText().get("DICTIONARY_ONE"), CMatchHost::RetPlayerName(side.owner));
     if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
-    return made + UpperWord(side.word) + DefinitionLine(side.word, maxLength);
+    return made + UpperWord(side.word) + DefinitionText(side.word);
 }
 
 std::string PointsText(int points) {
@@ -168,22 +168,25 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
                                   CMatchHost::RetPlayerName(top.iOwner), top.iOwner});
         }
     }
+    h.fx->SetPageHints(CGameGlobals::RetGameText().get("GameOption_Definitions02"),
+                       CGameGlobals::RetGameText().get("GameOption_Definitions01"));
     // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
     // definitions scroll; the winner animation grows the bar into two lines with pages
     // (LB previous / RB next); it goes away when the quarrel is over.
     const std::string anagramLine =
         q.anagram.empty() ? std::string()
                           : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
-    constexpr size_t kFull = 400;
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
         const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
         if (attacker || q.state == EQuarrelState::ShowDefenderWord) {
-            const std::string made = MadeLine(q.sides[attacker ? 0 : 1], kFull);
-            h.fx->SetInfoBar(anagramLine.empty() ? made : anagramLine + "   " + made);
+            const SQuarrelSideUi& side = q.sides[attacker ? 0 : 1];
+            h.fx->SetInfoColour(side.owner);
+            const std::string made = MadeLine(side);
+            h.fx->ShowInfoPages(anagramLine, made.empty() ? std::vector<std::string>() : std::vector<std::string>{made});
         } else if (q.state == EQuarrelState::ShowWinner) {
             std::vector<std::string> pages;
             for (const SQuarrelSideUi& side : q.sides)
-                if (!side.word.empty()) pages.push_back(MadeLine(side, kFull));
+                if (!side.word.empty()) pages.push_back(MadeLine(side));
             h.fx->ShowInfoPages(anagramLine, pages);
         }
     } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
@@ -193,7 +196,7 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
                 SQuarrelSideUi side;
                 side.owner = e.iOwner;
                 side.word = e.sWord;
-                pages.push_back(MadeLine(side, kFull));
+                pages.push_back(MadeLine(side));
             }
         h.fx->ShowInfoPages(anagramLine, pages);
     } else if (!q.active || q.done) {

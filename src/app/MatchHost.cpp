@@ -443,7 +443,8 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     if (ui::CFrontEnd* fe = FrontEnd())
         if (!h.hud) h.hud = std::make_unique<ui::CMatchHud>(fe->Services(), CGameGlobals::RetRenderManager());
     if (!h.fx)
-        h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetMenuFont());
+        h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetMenuFont(),
+                                                   CGameGlobals::RetBlackFont());
     CGameGlobals::RetGameHost().ResetHud();
     CGameGlobals::RetGameHost().SetEndTurnActive(!setup.tutorial);
     CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);

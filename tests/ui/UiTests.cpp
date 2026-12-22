@@ -20,6 +20,7 @@
 #include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
 #include "ui/HudTimer.h"
+#include "ui/InfoBar.h"
 #include "ui/LuaHosts.h"
 #include "ui/MatchSetupScenes.h"
 #include "ui/Scene.h"
@@ -874,4 +875,29 @@ TEST(ClockDialMovesAsTheOriginals) {
     for (int i = 0; i < 180; ++i) dial.Update(0.0f, 113.0f, -272.0f, 1.0f / 60.0f);
     CHECK(!dial.shown);
     CHECK(std::abs(dial.y + 272.0f) < 0.01f);
+}
+
+TEST(InfoBarLinesScrollAndPageAsTheOriginals) {
+    ui::SInfoLine line;
+    line.Start("short", 300.0f);
+    CHECK(!line.scrolls);
+    CHECK(line.x == 640.0f);
+    CHECK(!line.Update(3.0f));
+    CHECK(line.Update(0.6f));  // after 3.5 s
+
+    line.Start("long", 1000.0f);
+    CHECK(line.scrolls);
+    CHECK(line.x == 216.0f);
+    CHECK(!line.Update(1.6f));  // the start delay
+    CHECK(line.x == 216.0f);
+    for (int i = 0; i < 200; ++i) CHECK(!line.Update(1.0f / 60.0f));
+    CHECK(line.atEnd);
+    CHECK(line.x == 64.0f);  // its end under the right cap
+    CHECK(line.Update(2.1f));
+
+    ui::SInfoSlide slide;
+    slide.MoveTo(615.0f);
+    for (int i = 0; i < 60; ++i) slide.Update(1.0f / 60.0f);
+    CHECK(slide.y == 615.0f);
+    CHECK(slide.RetLowerY() == 720.0f);
 }

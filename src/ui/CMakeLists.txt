@@ -10,6 +10,7 @@ add_library(squabble_ui STATIC
   FrontEnd.cpp
   HudCanvas.cpp
   HudTimer.cpp
+  InfoBar.cpp
   LuaHosts.cpp
   MapHud.cpp
   SlidingPrompt.cpp
