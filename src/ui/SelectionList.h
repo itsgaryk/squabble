@@ -88,6 +88,8 @@ public:
     void Select();
     void Unselect() { miState = State_Browsing; }
     void SetIndex(int index);
+    // 0x8215edc0: turns the wheel to an entry instead of jumping to it.
+    void TurnTo(int index);
     // The play pal line of an entry; cups and challenges change it with the
     // player's progress (0x8215ecf0).
     void SetPlayPal(int index, std::string key);
@@ -133,6 +135,8 @@ private:
     XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CSprite* mpcPreview = nullptr;
     XBJam::CBitmapText* mpcLabel = nullptr;
+    XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
+    float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen
     float mfOpen = 0.0f, mfMove = 1.0f;
     float mfPulse = 0.0f, mfWobble = 0.0f, mfGlow = 1.3f;
 };

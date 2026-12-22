@@ -31,6 +31,10 @@ constexpr float kPulse = 0.0333333f;  // 0x82161d98
 constexpr float kPulseSpeed = 1.75f;
 constexpr float kPreviewScale = 1.2f;
 constexpr float kPreviewNameY = -90.0f;
+// 0x82159628: with a level picked the wheel folds away (0x8215f758 state 2)
+// and the level rises over the middle of it.
+constexpr float kPickedY = 317.0f;
+constexpr float kRiseTime = 0.5f;
 }  // namespace
 
 // 0x8215fc30
@@ -88,11 +92,22 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
         }
         if (RetIsLevelWheel()) {
             // The level shown, in the middle of the wheel.
-            mpcPreview = sprite(0);
+            mpcMiddle = rm->CreateRenderTree(frontEndTree);
+            mpcMiddle->SetPosition(XBJam::Vec2{x, y});
+            mpcMiddle->SetDepth(kListDepth);
+            mpcPreview = rm->CreateSprite(mpcMiddle, general, 0);
+            mpcPreview->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
             mpcPreview->SetScale(XBJam::Vec2{kPreviewScale, kPreviewScale});
             mpcPreview->SetDepth(kListDepth);
         }
         mpcLabel = text(RetIsLevelWheel() ? 0.45f : 0.3f);
+        if (mpcMiddle) {
+            rm->DestroyBitmapText(mpcLabel);
+            mpcLabel = rm->CreateBitmapText(mpcMiddle, services.RetMenuFont(), "");
+            mpcLabel->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+            mpcLabel->SetDepth(0x11);
+            mpcLabel->SetScale(XBJam::Vec2{0.45f, 0.45f});
+        }
     }
     Place(0.0f);
     Refresh();
@@ -108,6 +123,7 @@ CSelectionList::~CSelectionList() {
     if (mpcPreview) rm->DestroySprite(mpcPreview);
     for (XBJam::CSprite* s : mpcArrow)
         if (s) rm->DestroySprite(s);
+    if (mpcMiddle) rm->DestroyRenderTree(mpcMiddle);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
 }
 
@@ -124,16 +140,19 @@ void CSelectionList::RetEntryPosition(int index, float* x, float* y) const {
     *y = ry * radius * std::cos(angle);
 }
 
+// 0x82160ff0, 0x82160740: the radius and the fade while unfolding.
 float CSelectionList::RetOpenFactor() const {
     return std::clamp((mfOpen - kOpenDelay) / kOpenTime, 0.0f, 1.0f);
 }
 
 bool CSelectionList::RetIsScrolling() const {
-    return mfMove < kScrollTime || (RetIsLevelWheel() && mfOpen < kOpenDelay + kOpenTime);
+    return mfMove < kScrollTime ||
+           (RetIsLevelWheel() && miState != State_Selected && mfOpen < kOpenDelay + kOpenTime);
 }
 
 // Each entry shows the table's place `entry - current`; a turn moves it there
 // the short way round.
+// 0x82160550, 0x821605e0
 void CSelectionList::Place(float time) {
     const int n = RetCount();
     for (int i = 0; i < n; ++i) {
@@ -174,6 +193,7 @@ int CSelectionList::HitTest(float x, float y) const {
     return Hit_None;
 }
 
+// 0x821609f0 (taken entries in Draw), 0x82160bc8
 void CSelectionList::Refresh() {
     if (mEntries.empty()) return;
     const SListEntry& e = mEntries[miIndex];
@@ -198,6 +218,7 @@ void CSelectionList::Refresh() {
     Draw();
 }
 
+// 0x82160670, 0x821609f0
 void CSelectionList::Draw() {
     const float alpha = RetOpenFactor();
     for (int i = 0; i < RetCount(); ++i) {
@@ -245,6 +266,18 @@ void CSelectionList::SetIndex(int index) {
     Refresh();
 }
 
+void CSelectionList::TurnTo(int index) {
+    if (mEntries.empty()) return;
+    const int n = RetCount();
+    index = ((index % n) + n) % n;
+    if (index == miIndex) return;
+    miIndex = index;
+    mfGlow = 1.3f;
+    Place(kScrollTime);
+    Refresh();
+}
+
+// 0x8215ecd8 -> 0x82160ba8
 void CSelectionList::Select() {
     miState = State_Selected;
     mfWobble = kWobbleTime;
@@ -276,9 +309,10 @@ bool CSelectionList::Scroll(int step) {
 bool CSelectionList::ScrollLeft() { return Scroll(-1); }
 bool CSelectionList::ScrollRight() { return Scroll(1); }
 
-// 0x8215f758
+// 0x8215f758, 0x82161060
 void CSelectionList::Update(float dt) {
-    mfOpen = std::min(mfOpen + dt, kOpenDelay + kOpenTime);
+    if (RetIsLevelWheel() && miState == State_Selected) mfOpen = std::max(mfOpen - dt, kOpenDelay);
+    else mfOpen = std::min(mfOpen + dt, kOpenDelay + kOpenTime);
     if (mfMove < kScrollTime) {
         mfMove = std::min(mfMove + dt, kScrollTime);
         const float t = mfMove >= kScrollTime - 0.001f ? 1.0f : mfMove / kScrollTime;
@@ -293,6 +327,13 @@ void CSelectionList::Update(float dt) {
     mfWobble = std::max(mfWobble - dt, 0.0f);
     mfGlow = std::min(mfGlow + dt * 5.0f, 1.8f);
     if (mpcTree) mpcTree->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
+    if (mpcMiddle) {
+        const float towards = miState == State_Selected ? 1.0f : 0.0f;
+        const float step = dt / kRiseTime;
+        mfAside = towards > mfAside ? std::min(mfAside + step, towards) : std::max(mfAside - step, towards);
+        mpcMiddle->SetPosition(XBJam::Vec2{mfX, mfY + (kPickedY - mfY) * mfAside});
+        mpcMiddle->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
+    }
     Draw();
 }
 
@@ -318,18 +359,21 @@ bool CSelectionList::RetIsLocked(int index) const {
     return index >= 0 && index < RetCount() && mLocked[index];
 }
 
+// 0x8215ec38, 0x82160b58, 0x8215eda8
 void CSelectionList::SetLocked(int index, bool locked) {
     if (index < 0 || index >= RetCount()) return;
     mLocked[index] = locked;
     Refresh();
 }
 
+// 0x8215ed78
 void CSelectionList::SetMedal(int index, int medal) {
     if (index < 0 || index >= RetCount()) return;
     mMedals[index] = medal;
     Refresh();
 }
 
+// 0x8215ed90
 int CSelectionList::RetMedal(int index) const {
     return index >= 0 && index < RetCount() ? mMedals[index] : Medal_None;
 }
@@ -338,6 +382,7 @@ void CSelectionList::SetPlayPal(int index, std::string key) {
     if (index >= 0 && index < RetCount()) mPals[index] = std::move(key);
 }
 
+// 0x8215ed08
 std::string CSelectionList::RetPlayPal(int index) const {
     return index >= 0 && index < RetCount() ? mPals[index] : std::string();
 }

@@ -602,6 +602,7 @@ TEST(ChallengeSelectAndStart) {
     Key(fe, VK_PAD_B);  // release
     CHECK_EQ(scene->RetList()->RetState(), int(CSelectionList::State_Browsing));
     CHECK_EQ(fe.RetDepth(), size_t(1));
+    Frames(fe, 40);  // the wheel unfolds again
     Key(fe, VK_PAD_A);
     Key(fe, VK_PAD_A);  // confirm
     Frames(fe, 5);

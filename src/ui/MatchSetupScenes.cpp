@@ -183,6 +183,7 @@ void COpponentSelectScene::OnTransitionStart(int type) {
     RetButton(0)->SetIsVisible(false);
 }
 
+// 0x82149ad0
 void COpponentSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
@@ -309,6 +310,7 @@ void CMapSelectScene::OnTransitionStart(int type) {
     RetButton(0)->SetIsVisible(false);
 }
 
+// 0x8214a060
 void CMapSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
@@ -778,7 +780,7 @@ void CChallengeSelectScene::ShowProgress() {
         if (open[i] && !done[i]) focus = i;
     for (int i = 0; focus < 0 && i < count; ++i)
         if (open[i] && !done[i]) focus = i;
-    mpcList->SetIndex(focus >= 0 ? focus : std::max(played, 0));
+    mpcList->TurnTo(focus >= 0 ? focus : std::max(played, 0));
 }
 
 // 0x821580c0 (challenge) / 0x82157568 (cup) and the player cup's: the
