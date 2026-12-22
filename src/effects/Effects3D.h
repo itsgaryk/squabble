@@ -60,10 +60,11 @@ private:
 };
 
 // 0x82165ad8: a fireball with its trail. It explodes when it falls back below
-// the height it started at.
+// the height it started at. `loud` (+0x48) leaves its explosion at full volume; the
+// others are turned down to 35.
 class CFireball final : public CBillboardEffect {
 public:
-    CFireball(float scale, Vec3 position, Vec3 velocity, bool silent);
+    CFireball(float scale, Vec3 position, Vec3 velocity, bool loud);
     ~CFireball() override;
     bool Update(float dt) override; // 0x82165800
 
@@ -76,7 +77,7 @@ private:
     float mfScale;
     float mfTrailTime = 0.0f;
     float mfSmokeTime = 0.0f;
-    bool mbSilent;
+    bool mbLoud;
 };
 
 // 0x82165be0: the shockwave of an exploding fireball.

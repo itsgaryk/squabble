@@ -68,9 +68,11 @@ CMatchReview::CMatchReview(XBJam::CRenderManager* rm, XBJam::CBitmapFont* menu, 
     Sprite(kGeneral, kPictureFrame, 5, 278, 110, 0x6f);
     for (int i = 0; i < 4; ++i)
         mLabels[i] = Text(mpBlack, std::string(), 5, 584.0f + 188.0f * i, kLabelY, 0.45f, 0x70);
+    for (XBJam::CBitmapText* label : mLabels) label->SetHalfLines(true);  // 0x8219c940: two close lines
     Text(mpMenu, mReview.continuePrompt, 6, 1200, 662, 0.315f, 0x6f);
     mpToggle = Text(mpMenu, mReview.toggles[0], 6, 1200, 100, 0.315f, 0x6f);
-    if (!mReview.rows.empty() && mReview.rows.front().place == 0 && CGlobals::RetEntityManager()) {
+    // In a challenge the original makes the entity and gives it no words.
+    if (mReview.showPlaces && !mReview.rows.empty() && mReview.rows.front().place == 0 && CGlobals::RetEntityManager()) {
         mpWinner = new CEntityText(mpRM, shout, XBJam::CVector2(205.0f, 270.0f), mReview.winner, 0.5f, 2, false,
                                    mpRandom);
         CGlobals::RetEntityManager()->AddEntity(mpWinner);

@@ -264,6 +264,9 @@ void InstallEffects(SState& s) {
     context.tree2D = s.gameTree2D;
     context.entities = CGlobals::RetEntityManager();
     context.playSound = [](std::string_view cue) { CGameGlobals::PlaySound(cue); };
+    context.setVolume = [](std::string_view cue, float volume) {
+        if (XBJam::CSoundBank* bank = audio::CGameSounds::RetBank()) bank->SetVolume(cue, volume);
+    };
     context.camera = [&s] {
         effects::SCamera camera;
         if (s.gameCamera) {
@@ -430,7 +433,13 @@ void UpdateAfterEntities(float dt) {
         else s.levelView->SyncOwners(s.game->RetMap());
     }
     UpdateLevelView(dt);
-    if (s.game) s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic);
+    if (s.game) {
+        const game::CGame* match = CMatchHost::RetGame();
+        const game::EGameState state = match ? match->RetState() : game::EGameState::NoState;
+        const bool starting = state == game::EGameState::WaitForGameStart || state == game::EGameState::StartGame ||
+                              state == game::EGameState::WhoGoesFirst;
+        s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic, starting);
+    }
     if (s.intro) {
         if (s.intro->Update(dt)) {
             s.intro.reset();
