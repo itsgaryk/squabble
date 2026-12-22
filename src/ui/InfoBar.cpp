@@ -211,6 +211,10 @@ CInfoBar::~CInfoBar() {
     for (XBJam::CBitmapText* t : {mpTitle, mpPage, mpPrevious, mpNext}) mpRM->DestroyBitmapText(t);
 }
 
+void CInfoBar::SetItalicFont(XBJam::CBitmapFont* italic) {
+    if (mpPage) mpPage->SetStyleFonts(italic, nullptr);
+}
+
 void CInfoBar::SetColour(int owner) {
     const int c = ColourIndex(owner);
     if (c == miColour) return;

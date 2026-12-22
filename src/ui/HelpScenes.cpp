@@ -187,6 +187,7 @@ void CHelpPageScene::OnInit() {
     if (meKind == Page_Statistics)
         AddText(menuFont, "Help_PlayerStatistics", 50.0f, 350.0f, 4, 0.4f /* 0x82002534 */, 0x11);
     ShowPage();
+    if (meKind == Page_Controls) Services().PlayPal("PlayPal_Controls");  // 0x82007a88
 }
 
 // 0x82151d68 (the legals' page change).

@@ -58,6 +58,7 @@ public:
     CInfoBar(const CInfoBar&) = delete;
     CInfoBar& operator=(const CInfoBar&) = delete;
 
+    void SetItalicFont(XBJam::CBitmapFont* italic);  // for <i> in the pages
     void SetColour(int owner);  // 0x821a92a0; -1 is the plain bar
     void SetTitle(const std::string& title);                                       // 0x821aa298
     // 0x821ab958. Pages added after those already there leave the one on screen up; `yours`

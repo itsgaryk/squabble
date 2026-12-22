@@ -5,10 +5,13 @@
 
 namespace ui {
 
-CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* barFont) : mpRM(rm) {
+CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* barFont,
+                           XBJam::CBitmapFont* italicFont)
+    : mpRM(rm) {
     if (!mpRM) return;
     mpTree = mpRM->CreateRenderTree();
     mpInfo = std::make_unique<CInfoBar>(mpRM, mpTree, barFont);  // 0x821a2188
+    mpInfo->SetItalicFont(italicFont);
 }
 
 CCeremonyHud::~CCeremonyHud() {

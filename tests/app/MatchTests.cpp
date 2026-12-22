@@ -147,8 +147,10 @@ TEST(SeededMatchPlaysToCompletion) {
     CHECK_EQ(g->RetMap().RetNumTerritories(g->RetGameWinner()), g->RetMap().RetNumTerritories());
     CHECK(RunUntil([] { return CurrentScene() == "CPlayAgainScene"; }, 600));
     CHECK(app::CMatchHost::RetPhase() == app::EMatchPhase::PlayAgain);
-    // PlayAgainScene "Yes" (button 0, focused): the same match again.
+    // PlayAgainScene "Yes" (button 0, above the focused "No"): the same match again.
     Frames(60);
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_DPAD_UP));
+    Frames(10);
     CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
     CHECK(RunUntil([] { return app::CMatchHost::RetPhase() == app::EMatchPhase::Playing; }, 600));
     CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));

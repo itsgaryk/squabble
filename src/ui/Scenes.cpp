@@ -177,6 +177,7 @@ void CMainMenuScene::OnInit() {
             mpInfo = std::make_unique<CInfoBar>(rm, FrontEnd().RetTree(),
                                                 Services().RetBlackFont() ? Services().RetBlackFont()
                                                                           : Services().RetMenuFont());
+            mpInfo->SetItalicFont(Services().RetBlackFontItalic());
             mpInfo->SetTitle(word);
             mpInfo->SetPages({meaning});
         }
@@ -520,9 +521,29 @@ void CPlayAgainScene::OnInit() {
     const SFrontEndState& s = FrontEnd().State();
     // The console passes 5 entries; the fifth of 0x827e1e50 is the
     // "View Gamer Card" prompt (Xbox LIVE), left out here.
-    if (s.restartFromPause) CreateBasicSetup("Title_RestartMatch", 4, kPlayAgainButtons, 3);
-    else if (!s.rankedMatch) CreateBasicSetup("Title_PlayAgain", 4, kPlayAgainButtons, 3);
-    else CreateBasicSetup("Title_PlayAgain", 5, kPlayAgainRankedButtons, 4);
+    if (s.restartFromPause) {
+        SButtonDef defs[4];
+        for (int n = 0; n < 4; ++n) defs[n] = kPlayAgainButtons[n];
+        defs[0].x = defs[1].x = 520.0f;
+        defs[0].y = 205.0f;
+        defs[1].y = 260.0f;
+        defs[0].playPal = "PlayPal_RestartMatch_Yes";
+        defs[1].playPal = "PlayPal_RestartMatch_No";
+        CreateBasicSetup("Title_RestartMatch", 4, defs, 3);
+    } else if (!s.rankedMatch) {
+        CreateBasicSetup("Title_PlayAgain", 4, kPlayAgainButtons, 3);
+    } else {
+        CreateBasicSetup("Title_PlayAgain", 5, kPlayAgainRankedButtons, 4);
+    }
+    const bool three = s.rankedMatch && !s.restartFromPause;  // Yes, New, No
+    const int answers = three ? 3 : 2;
+    ScaleTexts(*this, 0, answers - 1, 0.8f);
+    ScaleTexts(*this, answers, answers + 1, 0.7f);
+    SetCues(RetButton(0), "Product_Option_Selected", "Product_Option_Indicated_Single_Player");
+    SetCues(RetButton(1), "Product_Option_Selected",
+            three ? "Product_Option_Indicated_Single_Player" : "Product_Option_Indicated_Multiplayer");
+    if (three) SetCues(RetButton(2), "Product_Option_Selected", "Product_Option_Indicated_Multiplayer");
+    SetFocusedButton(RetButton(answers - 1));  // "No"
 }
 
 // 0x82148528: after a challenge or cup match there is nothing to choose; the
