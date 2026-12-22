@@ -129,7 +129,7 @@ bool CAmbientEffects::RetEnabled(int effect) const {
     return effect >= 0 && effect < kEffects && mbEnabled[effect];
 }
 
-void CAmbientEffects::Update(float dt, int cameraState) {
+void CAmbientEffects::Update(float dt, int cameraState, bool matchStarting) {
     if (!Installed()) return;
     CFlyingLetter::CountDownPopups(dt);
     const bool quarrel = IsQuarrelView(cameraState);
@@ -140,7 +140,10 @@ void CAmbientEffects::Update(float dt, int cameraState) {
         if (changed && i == 0) FadeLightShafts();
         mfTime[i] += dt;
         switch (i) {
-            case 0: UpdateLightShafts(); break;
+            case 0:
+                if (matchStarting) mfTime[0] = 0.0f;
+                else UpdateLightShafts();
+                break;
             case 1: UpdateSparkles(dt); break;
             case 2: UpdateFountain(dt); break;
             default: UpdateFireworks(); break;
@@ -149,7 +152,6 @@ void CAmbientEffects::Update(float dt, int cameraState) {
     for (auto& e : mEmitters) e->Update(dt);
 }
 
-// The original skips this in three network game states.
 void CAmbientEffects::UpdateLightShafts() {
     if (mfTime[0] <= 0.2f) return;
     mfTime[0] -= 0.2f;

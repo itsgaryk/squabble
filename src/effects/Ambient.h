@@ -63,7 +63,9 @@ public:
     void Reset();
     // 0x82172870. `cameraState` is the map camera's state: during the quarrel
     // shots the shafts of light are smaller and stay by the point looked at.
-    void Update(float dt, int cameraState);
+    // None start during the start of a match (game states WaitForGameStart,
+    // StartGame and WhoGoesFirst): `matchStarting`.
+    void Update(float dt, int cameraState, bool matchStarting = false);
     void EnableEffect(int effect, bool enable);                  // 0x82171a28
     void SetParameter(int effect, int parameter, float value);   // 0x82171b18
     float RetParameter(int effect, int parameter) const;
