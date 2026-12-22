@@ -1,6 +1,5 @@
 #include "ui/MapHud.h"
 
-#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -13,110 +12,154 @@ namespace ui {
 namespace {
 
 using hud::kPromptX;
-constexpr float kPromptStartX = -350.0f;  // CGame::CGame 0x8218bbe8
-constexpr float kPromptSlideTime = 0.3f;  // ESTIMATE: CGame 0x8218daa8
-constexpr float kCursorHopTime = 1.0f / 3.0f;  // 0x821ea2e0 (0x820092b8)
-constexpr float kCursorHopHeight = 28.0f;      // ESTIMATE: screen px for the 3D arc of CSelector 0x821ea2e0
+constexpr float kAwayX = CSlidingPrompt::kAwayX;
 constexpr float kPromptScale = 0.35f;     // 0x82003f9c
+constexpr float kSmallScale = 0.25f;      // 0x820094a4
+constexpr float kTransferScale = 0.23f;   // 0x820091bc
+
+// The prompt to end the turn, once nothing else is left to do.
+constexpr float kCentreX = 640.0f;        // 0x8200252c
+constexpr float kCentreY = 360.0f;        // 0x82006f04
+constexpr float kPulseTime = 0.2f;        // 0x820094ac
+constexpr float kPulseLarge = 0.75f;      // 0x82009454
+constexpr float kPulseSmall = 0.5f;       // 0x82002528
+constexpr float kReinforceY = 460.0f;     // 0x820074ac
+constexpr int kReinforceDepth = 0x33;
+
+// The arrows use the original's own value of pi, 22/7.
+constexpr float kPi = 3.142857f;          // 0x82009320
+constexpr float kUpright = 1.5714285f;    // 0x827e40a8: the pictures point up
+constexpr int kTargetArrow = 0x3e, kTransferArrow = 0x3f;  // Textures/HUD.xbjampack
+constexpr float kTargetDistance = 150.0f; // 0x827e40ac
+constexpr float kTargetSwing = 50.0f;     // 0x827e40b0
+constexpr float kTargetTime = 0.4f;       // 0x827e40b4
+constexpr float kTransferDistance = 150.0f;  // 0x82006f5c
+constexpr float kTransferSwing = 100.0f;  // 0x82006f7c
+constexpr float kTransferAngle = -0.78571427f, kTransferAngleMiddle = 0.39285713f;  // 0x8200b408, 0x8200b404
+constexpr float kTransferTime = 0.5f;     // 0x82002528
+
+constexpr int kLeft = 4, kCentre = 5;     // XUI anchors
 
 }  // namespace
 
-// ESTIMATE: the positions and scales of the prompts, the banner, the rings and the transfer count
-// (CGame 0x8218bbe8).
-CMapHud::CMapHud(CHudCanvas& canvas) : mCanvas(canvas) {
-    XBJam::CTexture* hudTexture = canvas.LoadTexture("Textures/HUD.xbjampack");
-    mpSelect = mCanvas.MakeText("GameOption_Map_Select", kPromptX, 315.0f, kPromptScale, 4, kPromptDepth);
-    mpDeselect = mCanvas.MakeText("GameOption_Map_Deselect", kPromptX, 350.0f, kPromptScale, 4, kPromptDepth);
-    mpEndTurn = mCanvas.MakeText("GameOption_Map_EndTurn", kPromptX, 385.0f, kPromptScale, 4, kPromptDepth);
-    mpTransfer = mCanvas.MakeText("GameOption_Transfer", kPromptX, 315.0f, kPromptScale, 4, kPromptDepth);
-    mpTransferConfirm = mCanvas.MakeText("GameOption_Transfer_Confirm", kPromptX, 350.0f, kPromptScale, 4, kPromptDepth);
-    mpTransferCancel = mCanvas.MakeText("GameOption_Transfer_Cancel", kPromptX, 385.0f, kPromptScale, 4, kPromptDepth);
-    mpSuddenDeath = mCanvas.MakeText("GameOption_SuddenDeath", kPromptX, 390.0f, 0.25f, 4, kPromptDepth);
-    mpBanner = mCanvas.MakeText("", 640.0f, 40.0f, 0.4f, 5, kPromptDepth);
-    mpTransferCount = mCanvas.MakeText("", 640.0f, 300.0f, 0.6f, 5, kPromptDepth);
-    mpCursor = mCanvas.MakeSprite(hudTexture, hud::BigRingForOwner(0), 45);
-    mpSource = mCanvas.MakeSprite(hudTexture, hud::RingForOwner(0), 46);
-    mpTarget = mCanvas.MakeSprite(hudTexture, hud::kArrowUp, 44);
+CMapHud::CMapHud(CHudCanvas& canvas)
+    : mCanvas(canvas),
+      mTransfer{canvas.MakeText("GameOption_Transfer", kAwayX, 315.0f, kPromptScale, kLeft, kPromptDepth),
+                CSlidingPrompt({kAwayX, 315.0f}, kPromptScale)},
+      mSelect{canvas.MakeText("GameOption_Map_Select", kAwayX, 315.0f, kPromptScale, kLeft, kPromptDepth),
+              CSlidingPrompt({kAwayX, 315.0f}, kPromptScale)},
+      mDeselect{canvas.MakeText("GameOption_Map_Deselect", kAwayX, 350.0f, kSmallScale, kLeft, kPromptDepth),
+                CSlidingPrompt({kAwayX, 350.0f}, kSmallScale)},
+      mEndTurn{canvas.MakeText("GameOption_Map_EndTurn", kAwayX, 385.0f, kSmallScale, kLeft, kPromptDepth),
+               CSlidingPrompt({kAwayX, 385.0f}, kSmallScale)},
+      mSuddenDeath{canvas.MakeText("GameOption_SuddenDeath", kAwayX, 390.0f, kSmallScale, kLeft, kPromptDepth),
+                   CSlidingPrompt({kAwayX, 390.0f}, kSmallScale)},
+      mSelectText(canvas.RetText("GameOption_Map_Select")),
+      mConfirmText(canvas.RetText("GameOption_Transfer_Confirm")),
+      mDeselectText(canvas.RetText("GameOption_Map_Deselect")),
+      mCancelText(canvas.RetText("GameOption_Transfer_Cancel")),
+      mpReinforce(canvas.MakeText("GameText_Reinforce", kCentreX, kReinforceY, kPulseLarge, kCentre, kReinforceDepth)),
+      // squabble's own line: CInfoBar's text (0x821aab10) without the bar.
+      mpBanner(canvas.MakeText("", 640.0f, 40.0f, 0.4f, kCentre, kPromptDepth)) {
+    XBJam::CTexture* texture = canvas.LoadTexture("Textures/HUD.xbjampack");
+    mpTransferUp = canvas.MakeSprite(texture, kTransferArrow, kPromptDepth);
+    mpTransferDown = canvas.MakeSprite(texture, kTransferArrow, kPromptDepth);
+    if (mpTransferDown) mpTransferDown->SetRotation(kPi);
+    for (XBJam::CSprite*& arrow : mapTargetArrows) arrow = canvas.MakeSprite(texture, kTargetArrow, kPromptDepth);
 }
 
-void CMapHud::Sync(const SHudModel& m, float time, float dt) {
+void CMapHud::Sync(const SHudModel& m, float dt) {
     const bool map = m.visible && !m.quarrel;
-    // The selector arrow hops to a new territory (CSelector 0x821ea2e0 state 2
-    // builds a 30 point path, 0x821ea740 plays it over 1/3 s; 1/6 s with the
-    // fast flag): linear in the plane, with a rising-then-falling height.
-    XBJam::Vec2 cursorPos{0, 0};
-    float cursorHop = 0.0f;
-    if (map && m.cursor >= 0 && m.cursor < static_cast<int>(m.territories.size())) {
-        const SHudTerritory& to = m.territories[m.cursor];
-        if (m.cursor != mCursorTerritory) {
-            if (mCursorTerritory >= 0) mCursorFrom = mCursorPos;
-            else if (mCursorTerritory < 0) mCursorFrom = XBJam::Vec2{to.x, to.y};
-            mCursorTerritory = m.cursor;
-            mCursorHopT = mCursorFrom.x == to.x && mCursorFrom.y == to.y ? 1.0f : 0.0f;
-        }
-        mCursorHopT = std::min(1.0f, mCursorHopT + dt / kCursorHopTime);
-        const float t = mCursorHopT;
-        cursorPos = XBJam::Vec2{mCursorFrom.x + (to.x - mCursorFrom.x) * t, mCursorFrom.y + (to.y - mCursorFrom.y) * t};
-        cursorHop = 4.0f * t * (1.0f - t) * kCursorHopHeight;
-        mCursorPos = cursorPos;
-    } else {
-        mCursorTerritory = -1;
-    }
-    auto place = [&](XBJam::CSprite* s, int territory, int frame, float scale) {
-        if (!s) return;
-        const bool on = map && territory >= 0 && territory < static_cast<int>(m.territories.size());
-        s->SetVisible(on);
-        if (!on) return;
-        s->SetFrame(frame);
-        s->SetPosition(XBJam::Vec2{m.territories[territory].x, m.territories[territory].y});
-        s->SetScale(XBJam::Vec2{scale, scale});
-    };
-    const float pulse = 0.45f + 0.05f * std::sin(time * 6.0f);
-    place(mpCursor, m.cursorRing ? m.cursor : -1, hud::BigRingForOwner(m.cursorOwner), pulse);
-    if (mpCursor && map && m.cursor >= 0 && m.cursor < static_cast<int>(m.territories.size())) mpCursor->SetPosition(XBJam::Vec2{cursorPos.x, cursorPos.y - cursorHop});
-    place(mpSource, m.source, hud::RingForOwner(m.cursorOwner), 0.9f);
-    place(mpTarget, m.target, hud::kArrowUp, 0.8f);
-
-    CHudCanvas::Show(mpSelect, map && m.promptSelect && !m.promptTransfer);
-    CHudCanvas::Show(mpDeselect, map && m.promptDeselect && !m.promptTransfer);
-    CHudCanvas::Show(mpSuddenDeath, map && m.promptSuddenDeath);
-    if (mpEndTurn) {
-        const bool on = map && m.promptEndTurn && !m.promptTransfer;
-        mpEndTurn->SetVisible(on);
-        // 0x8218dd88: with nothing left to do the prompt sits in the centre
-        // and pulses (0.75 / 0.5 scale every 0.2 s).
-        if (m.promptEndTurnCentre) {
-            mpEndTurn->SetPosition(XBJam::Vec2{640.0f, 360.0f});
-            CHudCanvas::SetAnchor(mpEndTurn, 5);
-            const float s = std::fmod(time, 0.4f) < 0.2f ? 0.75f : 0.5f;
-            mpEndTurn->SetScale(XBJam::Vec2{s, s});
-        } else {
-            mpEndTurn->SetPosition(XBJam::Vec2{kPromptX, 385.0f});
-            CHudCanvas::SetAnchor(mpEndTurn, 4);
-            mpEndTurn->SetScale(XBJam::Vec2{kPromptScale, kPromptScale});
-        }
-    }
-    CHudCanvas::Show(mpTransfer, map && m.promptTransfer);
-    CHudCanvas::Show(mpTransferConfirm, map && m.promptTransfer);
-    CHudCanvas::Show(mpTransferCancel, map && m.promptTransfer);
-    // CGame::CGame creates the prompts at x = -350; they slide in to their rest x.
-    SlidePrompt(mpSelect, 315.0f, map && m.promptSelect && !m.promptTransfer, dt);
-    SlidePrompt(mpDeselect, 350.0f, map && m.promptDeselect && !m.promptTransfer, dt);
-    SlidePrompt(mpSuddenDeath, 390.0f, map && m.promptSuddenDeath, dt);
-    SlidePrompt(mpTransfer, 315.0f, map && m.promptTransfer, dt);
-    SlidePrompt(mpTransferConfirm, 350.0f, map && m.promptTransfer, dt);
-    SlidePrompt(mpTransferCancel, 385.0f, map && m.promptTransfer, dt);
-    if (mpEndTurn && !m.promptEndTurnCentre) SlidePrompt(mpEndTurn, 385.0f, map && m.promptEndTurn && !m.promptTransfer, dt);
-    CHudCanvas::SetText(mpTransferCount, map && m.promptTransfer ? std::to_string(m.transferCount) : std::string());
+    SyncPrompts(m, map, dt);
+    SyncTargetArrows(m, map && !m.transferArrows, dt);
+    SyncTransferArrows(m, map && m.transferArrows, dt);
     CHudCanvas::SetText(mpBanner, m.visible ? m.banner : std::string());
 }
 
-void CMapHud::SlidePrompt(XBJam::CBitmapText* t, float y, bool visible, float dt) {
-    if (!t) return;
-    float& slide = mSlide[t];
-    slide = visible ? std::min(1.0f, slide + dt / kPromptSlideTime) : 0.0f;
-    const float e = 1.0f - (1.0f - slide) * (1.0f - slide);
-    t->SetPosition(XBJam::Vec2{kPromptStartX + (kPromptX - kPromptStartX) * e, y});
+// 0x82186850 places the prompts, 0x8218daa8 shows and moves them.
+void CMapHud::SyncPrompts(const SHudModel& m, bool map, float dt) {
+    const bool transfer = m.promptTransfer;
+    // Choosing and leaving take on the transfer's words (0x8218e3b8, state 15).
+    if (mSelect.text && map && transfer != mbTransferText) {
+        mbTransferText = transfer;
+        CHudCanvas::SetText(mSelect.text, transfer ? mConfirmText : mSelectText);
+        CHudCanvas::SetText(mDeselect.text, transfer ? mCancelText : mDeselectText);
+    }
+    mTransfer.motion.SetShown(map && transfer);
+    mTransfer.motion.SetTarget({kPromptX, hud::kPromptSelectY}, kTransferScale);
+    mSelect.motion.SetShown(map && (transfer || m.promptSelect));
+    mSelect.motion.SetTarget({kPromptX, transfer ? hud::kPromptDeselectY : hud::kPromptSelectY}, kPromptScale);
+    mDeselect.motion.SetShown(map && (transfer || m.promptDeselect));
+    mDeselect.motion.SetTarget({kPromptX, transfer ? hud::kPromptCancelY : hud::kPromptDeselectY}, kSmallScale);
+    mSuddenDeath.motion.SetShown(map && m.promptSuddenDeath && !transfer);
+    mSuddenDeath.motion.SetTarget({kPromptX, hud::kPromptSuddenDeathY}, kSmallScale);
+    mEndTurn.motion.SetShown(map && m.promptEndTurn && !transfer);
+    SyncEndTurn(m, dt);
+    for (SPrompt* prompt : {&mTransfer, &mSelect, &mDeselect, &mEndTurn, &mSuddenDeath}) {
+        prompt->motion.Update(dt, m.promptsFast);
+        if (!prompt->text) continue;
+        prompt->text->SetVisible(map);
+        prompt->text->SetPosition(prompt->motion.RetPosition());
+        prompt->text->SetScale(XBJam::Vec2{prompt->motion.RetScale(), prompt->motion.RetScale()});
+    }
+}
+
+// With nothing left to do the prompt moves to the middle and pulses, over a line about the troops
+// that come for free.
+void CMapHud::SyncEndTurn(const SHudModel& m, float dt) {
+    const bool centred = m.promptEndTurn && m.promptEndTurnCentre;
+    if (centred) {
+        if (mfPulseTime <= 0.0f) {
+            mfPulseTime = kPulseTime;
+            mbPulseLarge = !mbPulseLarge;
+        } else {
+            mfPulseTime -= dt;
+        }
+        mEndTurn.motion.SetTarget({kCentreX, kCentreY}, mbPulseLarge ? kPulseLarge : kPulseSmall);
+    } else {
+        mEndTurn.motion.SetTarget({kPromptX, hud::kPromptEndTurnY}, kSmallScale);
+        if (m.promptEndTurn && mEndTurn.motion.RetPosition().x >= kCentreX)
+            mEndTurn.motion.SetPosition({kAwayX, hud::kPromptEndTurnY});
+    }
+    // It keeps its middle anchor while it leaves.
+    if (m.promptEndTurn && centred != mbCentred) {
+        mbCentred = centred;
+        if (mEndTurn.text) CHudCanvas::SetAnchor(mEndTurn.text, centred ? kCentre : kLeft);
+    }
+    CHudCanvas::Show(mpReinforce, centred && m.visible && !m.quarrel);
+}
+
+// An arrow points from the selected squad to every territory it can go to.
+void CMapHud::SyncTargetArrows(const SHudModel& m, bool map, float dt) {
+    mfTargetTime += dt;
+    if (mfTargetTime > kTargetTime) mfTargetTime -= kTargetTime;
+    const float distance = kTargetDistance - kTargetSwing * std::sin(mfTargetTime / kTargetTime * kPi);
+    for (size_t i = 0; i < mapTargetArrows.size(); ++i) {
+        XBJam::CSprite* arrow = mapTargetArrows[i];
+        const bool on = map && m.arrowsFrom >= 0 && i < m.arrowsTo.size();
+        CHudCanvas::Show(arrow, on);
+        if (!arrow || !on) continue;
+        const SHudTerritory &from = m.territories[m.arrowsFrom], &to = m.territories[m.arrowsTo[i]];
+        const float angle = std::atan2(to.y - from.y, to.x - from.x);
+        arrow->SetRotation(angle + kUpright);
+        arrow->SetPosition(XBJam::Vec2{from.x + std::cos(angle) * distance, from.y + std::sin(angle) * distance});
+    }
+}
+
+// An arrow up on the right and one down on the left, between the two squads.
+void CMapHud::SyncTransferArrows(const SHudModel& m, bool map, float dt) {
+    const bool on = map && m.arrowsFrom >= 0 && !m.arrowsTo.empty();
+    CHudCanvas::Show(mpTransferUp, on && m.transferOut);
+    CHudCanvas::Show(mpTransferDown, on && m.transferIn);
+    if (!on || !mpTransferUp || !mpTransferDown) return;
+    mfTransferTime += dt;
+    if (mfTransferTime > kTransferTime) mfTransferTime -= kTransferTime;
+    const float turn = std::sin(mfTransferTime * 2.0f * kPi);
+    const float dy = std::sin(turn * kTransferAngle + kTransferAngleMiddle) * kTransferSwing;
+    const SHudTerritory &from = m.territories[m.arrowsFrom], &to = m.territories[m.arrowsTo.front()];
+    const float x = (from.x + to.x) * 0.5f, y = (from.y + to.y) * 0.5f;
+    mpTransferUp->SetPosition(XBJam::Vec2{x + kTransferDistance, y - dy});
+    mpTransferDown->SetPosition(XBJam::Vec2{x - kTransferDistance, y + dy});
 }
 
 }  // namespace ui

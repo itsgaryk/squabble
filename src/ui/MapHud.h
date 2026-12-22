@@ -1,10 +1,13 @@
 #pragma once
-// The map part of the HUD: the button prompts CGame::CGame (0x8218bbe8) creates, the
-// selection rings, the transfer count and the banner that says whose turn it is.
-#include <map>
+// The map part of the HUD: the five button prompts CGame::CGame (0x8218bbe8) creates and
+// 0x8218daa8 moves, the white arrows for choosing a target and for a transfer, and the banner
+// that says whose turn it is.
+#include <array>
+#include <string>
+#include <vector>
 
-#include "render/RenderMath.h"
 #include "ui/HudModel.h"
+#include "ui/SlidingPrompt.h"
 
 namespace XBJam {
 class CBitmapText;
@@ -18,29 +21,33 @@ class CHudCanvas;
 class CMapHud {
 public:
     explicit CMapHud(CHudCanvas& canvas);
-    // `time` is the HUD's running time, for the pulses.
-    void Sync(const SHudModel& m, float time, float dt);
+    void Sync(const SHudModel& m, float dt);
 
 private:
-    void SlidePrompt(XBJam::CBitmapText* t, float y, bool visible, float dt);
+    struct SPrompt {
+        XBJam::CBitmapText* text;
+        CSlidingPrompt motion;
+    };
+
+    void SyncPrompts(const SHudModel& m, bool map, float dt);
+    void SyncEndTurn(const SHudModel& m, float dt);
+    void SyncTargetArrows(const SHudModel& m, bool map, float dt);    // 0x82189050
+    void SyncTransferArrows(const SHudModel& m, bool map, float dt);  // 0x821892b0
 
     CHudCanvas& mCanvas;
-    std::map<XBJam::CBitmapText*, float> mSlide;
-    int mCursorTerritory = -1;
-    float mCursorHopT = 1.0f;
-    XBJam::Vec2 mCursorFrom{0, 0}, mCursorPos{0, 0};
-    XBJam::CSprite* mpCursor = nullptr;
-    XBJam::CSprite* mpSource = nullptr;
-    XBJam::CSprite* mpTarget = nullptr;
-    XBJam::CBitmapText* mpSelect = nullptr;
-    XBJam::CBitmapText* mpDeselect = nullptr;
-    XBJam::CBitmapText* mpEndTurn = nullptr;
-    XBJam::CBitmapText* mpTransfer = nullptr;
-    XBJam::CBitmapText* mpTransferConfirm = nullptr;
-    XBJam::CBitmapText* mpTransferCancel = nullptr;
-    XBJam::CBitmapText* mpSuddenDeath = nullptr;
-    XBJam::CBitmapText* mpBanner = nullptr;
-    XBJam::CBitmapText* mpTransferCount = nullptr;
+    SPrompt mTransfer, mSelect, mDeselect, mEndTurn, mSuddenDeath;  // +0x34, 0x44 bytes each
+    std::string mSelectText, mConfirmText, mDeselectText, mCancelText;
+    bool mbTransferText = false;
+    bool mbCentred = false;
+    bool mbPulseLarge = true;    // +0x194
+    float mfPulseTime = 0.2f;    // +0x198
+    XBJam::CBitmapText* mpReinforce;                  // +0x190
+    XBJam::CBitmapText* mpBanner;
+    std::array<XBJam::CSprite*, 16> mapTargetArrows;  // +0x320
+    float mfTargetTime = 0.0f;                        // +0x364
+    XBJam::CSprite* mpTransferUp;                     // +0x314
+    XBJam::CSprite* mpTransferDown;                   // +0x318
+    float mfTransferTime = 0.0f;                      // +0x31c
 };
 
 }  // namespace ui

@@ -154,7 +154,6 @@ void SetFaceOffState() {
     const SQuarrelUi& q = H().quarrel;
     script::SQuarrelCeremonyState& cs = CGameGlobals::RetQuarrelHost().RetState();
     const int a = q.sides[0].troops, d = q.sides[1].troops;
-    cs.numPlayers = 2;
     cs.anagramSolver = q.localSide < 0;
     cs.rackStateFlag = q.localSide >= 0;
     cs.rackState = -1;
