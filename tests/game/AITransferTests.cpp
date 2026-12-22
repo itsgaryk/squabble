@@ -248,6 +248,24 @@ TEST(OptimalPathJoinsGroups) {
     CHECK_EQ(map.RetOptimalPathTarget(0, {6, 1}, aiGroups[0], 0), 6);
 }
 
+TEST(OptimalPathRemembersEarlierOptions) {
+    // Ours: T0 and T5. One step from T1 and two from T2 lies T4, the only way to T5.
+    SLevelData level = MakeLevel({0, 1, 1, 1, 1, 0});
+    Link(level, 0, 1);
+    Link(level, 0, 2);
+    Link(level, 1, 4);
+    Link(level, 2, 3);
+    Link(level, 3, 4);
+    Link(level, 4, 5);
+    CMap map;
+    map.Create(level);
+    SetTroops(map, {4, 8, 1, 1, 1, 1});
+    const int group = map.RetGroupIds(0)[0];
+    // By T2 is lighter, but it finds T4 already reached as soon from T1 (0x821c3600).
+    CHECK_EQ(map.RetOptimalPathTarget(0, {1, 2}, group, 0), 1);
+    CHECK_EQ(map.RetOptimalPathTarget(0, {2, 1}, group, 0), 2);
+}
+
 TEST(PowerupRiskValueKeepsAttacking) {
     // S (T0, 2 troops) next to a 3-troop enemy: out of reach at RV 0.
     SLevelData level = MakeLevel({0, 1});

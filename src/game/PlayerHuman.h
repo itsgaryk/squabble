@@ -31,9 +31,13 @@ public:
     int UpdateTransfer(float fDeltaTime, const SMapInput& input);
     // The next direction counts at once (a press from outside the pad).
     void ClearRepeat() { m_fRepeat = 0.0f; }
+    // Whether the last move of the selector was a repeat, or its own to an open territory; the
+    // arrow then hops faster (0x821ea450).
+    bool RetQuickMove() const { return m_bQuickMove; }
 
 private:
     float m_fRepeat = 0.0f;  // +0x80
+    bool m_bQuickMove = false;
     bool m_bFresh = true;    // +0x84: nothing was held last time
 };
 

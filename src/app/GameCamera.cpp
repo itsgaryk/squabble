@@ -90,6 +90,7 @@ void CGameCamera::Setup(const script::CGameCameraData& data, int levelIndex) {
 // 0x82195fe8: move lengths in 1/100 s.
 float CGameCamera::RetMoveLength(int state) {
     if (miPrevious == kEstablishing) return 100.0f;
+    if (mfNextLength > 0.0f) return mfNextLength;
     switch (state) {
         case 4: return 400.0f;
         case 5: return 100.0f;
@@ -171,6 +172,12 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
     if (state == miState) return;
     if (!SetsPoints(state)) Enter(state, SShotPoints(mShot));
     else Enter(state, mResolver ? mResolver(state, focus, focus2) : SShotPoints{focus, focus2, 0.0f});
+}
+
+void CGameCamera::SetState(int state, float length) {
+    mfNextLength = length;
+    SetState(state);
+    mfNextLength = 0.0f;
 }
 
 void CGameCamera::Enter(int state, const SShotPoints& shot) {
