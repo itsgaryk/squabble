@@ -382,6 +382,18 @@ void UpdateMapPresentation(float dt) {
     for (int i = 0; i < count; ++i) view->SetDecorations(i, closeUp && (i == h.moveFrom || i == h.moveTo));
     view->ClearDetachedFlags();
     const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    // The two squads of a quarrel walk to the border and face each other (0x821bc828).
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) {
+        if (quarrel && h.moveFrom >= 0 && h.moveTo >= 0) {
+            const XBJam::Vec3 a = JoinPoint(objects, h.moveFrom, h.moveTo);
+            const XBJam::Vec3 b = JoinPoint(objects, h.moveTo, h.moveFrom);
+            const bool alongZ = std::abs(a.z - b.z) <= std::abs(a.x - b.x);
+            people->LineUp(h.moveFrom, a, alongZ);
+            people->LineUp(h.moveTo, b, alongZ);
+        } else {
+            people->StandDown();
+        }
+    }
     if (sideShot && h.moveFrom >= 0 && h.moveTo >= 0) {
         XBJam::Vec3 a = JoinPoint(objects, h.moveFrom, h.moveTo);
         XBJam::Vec3 b = JoinPoint(objects, h.moveTo, h.moveFrom);

@@ -657,6 +657,10 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
         s.littlePeople->Build(*s.level, index);
         s.littlePeople->RandomiseSkins(static_cast<uint32_t>(index) * 2654435761u + 1u);
         s.littlePeople->SetSoundPlayer([](std::string_view cue) { CGameGlobals::PlaySound(cue); });
+        s.littlePeople->SetBouncer([](int territory, bool big) {
+            if (CLevelView* view = CGameGlobals::RetLevelView())
+                if (territory >= 0 && territory < view->RetNumTerritories()) view->BounceTerritory(territory, big);
+        });
         s.littlePeople->Sync(s.game->RetMap(), false);
     }
     return true;
