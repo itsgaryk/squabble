@@ -278,6 +278,7 @@ GLES3Device::Program* GLES3Device::GetProgram(ETechnique t) {
     p.diffuse = loc("u_diffuse"); p.fogColour = loc("u_fogColour"); p.fogNear = loc("u_fogNear");
     p.fogRange = loc("u_fogRange"); p.zBias = loc("u_zBias"); p.blurPlanes = loc("u_blurPlanes");
     p.userVec3 = loc("u_userVec3"); p.time = loc("u_time");
+    p.alphaRef = loc("u_alphaRef");
     const char* samplers[4] = {"u_tex0", "u_tex1", "u_tex2", "u_tex3"};
     for (int i = 0; i < 4; ++i) {
         GLint l = loc(samplers[i]);
@@ -303,6 +304,7 @@ void GLES3Device::ApplyState(const DrawCall& c) {
     case EBlendMode::Opaque: gl.glDisable(GL_BLEND); break;
     case EBlendMode::Alpha: gl.glEnable(GL_BLEND); gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); break;
     case EBlendMode::Additive: gl.glEnable(GL_BLEND); gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE); break;
+    case EBlendMode::Add: gl.glEnable(GL_BLEND); gl.glBlendFunc(GL_ONE, GL_ONE); break;
     case EBlendMode::Multiply: gl.glEnable(GL_BLEND); gl.glBlendFunc(GL_DST_COLOR, GL_ZERO); break;
     }
     switch (c.depth) {
@@ -385,6 +387,7 @@ void GLES3Device::Draw(const DrawCall& c) {
     }
     if (p->userVec3 >= 0) gl.glUniform4fv(p->userVec3, 1, &k.userVec3.x);
     if (p->time >= 0) gl.glUniform1f(p->time, k.time);
+    if (p->alphaRef >= 0) gl.glUniform1f(p->alphaRef, c.alphaRef);
 
     for (int i = 0; i < 4; ++i) {
         gl.glActiveTexture(GL_TEXTURE0 + GLenum(i));

@@ -25,8 +25,6 @@ void CSprite::BuildQuad(SBatchVertex out[4]) {
             if (mbInsetUVs) {
                 const STexturePage* page = mpcTexture->RetPage(im->page);
                 if (page && page->width > 0 && page->height > 0) {
-                    u0 += 1.0f / float(page->width);
-                    v0 += 1.0f / float(page->height);
                     u1 -= 1.0f / float(page->width);
                     v1 -= 1.0f / float(page->height);
                 }

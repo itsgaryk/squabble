@@ -20,7 +20,7 @@ CPostProcess::~CPostProcess() {
 }
 
 void CPostProcess::Release() {
-    for (RenderTargetHandle* rt : {&mScene, &mBlur, &mResolve, &mScaled, &mFinal, &mShadow, &mShadowTemp}) {
+    for (RenderTargetHandle* rt : {&mScene, &mBlur, &mGlow, &mResolve, &mScaled, &mFinal, &mShadow, &mShadowTemp}) {
         if (*rt) mDevice.DestroyRenderTarget(*rt);
         *rt = 0;
     }
@@ -30,6 +30,7 @@ void CPostProcess::Init(int shadowMapSize) {
     Release();
     mScene = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
     mBlur = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
+    mGlow = mDevice.CreateRenderTarget(kLogicalWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
     mResolve = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
     mScaled = mDevice.CreateRenderTarget(kLogicalWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
     mFinal = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
@@ -44,7 +45,8 @@ TextureHandle CPostProcess::RetShadowTexture() const {
     return mShadow ? mDevice.RenderTargetTexture(mShadow) : 0;
 }
 
-void CPostProcess::DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1, const ShaderConstants* c) {
+void CPostProcess::DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1, const ShaderConstants* c,
+                                  EBlendMode blend) {
     ShaderConstants defaults;
     DrawCall dc;
     dc.technique = technique;
@@ -54,7 +56,7 @@ void CPostProcess::DrawFullScreen(ETechnique technique, TextureHandle t0, Textur
     dc.count = 4;
     dc.textures[0] = t0;
     dc.textures[1] = t1;
-    dc.blend = EBlendMode::Opaque;
+    dc.blend = blend;
     dc.depth = EDepthMode::Off;
     dc.constants = c ? c : &defaults; // worldViewProj = identity: the quad is in clip space
     mDevice.Draw(dc);
@@ -68,6 +70,15 @@ void CPostProcess::BlurShadowMap() {
     DrawFullScreen(ETechnique::HorizontalDepthVariance, mDevice.RenderTargetTexture(mShadow), 0, &c);
     mDevice.SetRenderTarget(mShadow);
     DrawFullScreen(ETechnique::VerticalDepthVariance, mDevice.RenderTargetTexture(mShadowTemp), 0, &c);
+}
+
+void CPostProcess::ScaleGlow() {
+    mDevice.SetRenderTarget(mGlow);
+    DrawFullScreen(ETechnique::DefaultPostScaledEffect, mDevice.RenderTargetTexture(mBlur));
+}
+
+void CPostProcess::ApplyGlow() {
+    DrawFullScreen(ETechnique::DefaultPostApplyGlow, mDevice.RenderTargetTexture(mGlow), 0, nullptr, EBlendMode::Add);
 }
 
 void CPostProcess::ApplyDepthOfField(bool depthOfField, ETechnique postTechnique) {

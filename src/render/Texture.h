@@ -101,7 +101,7 @@ public:
     IAssetSource& Assets() { return mAssets; }
 
 private:
-    TextureHandle UploadPage(const DecodedImage& img);
+    TextureHandle UploadPage(const DecodedImage& img, bool atlas);
 
     IRenderDevice& mDevice;
     IAssetSource& mAssets;

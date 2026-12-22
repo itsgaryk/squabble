@@ -49,6 +49,7 @@ constexpr float kHoldCreep = 4.5f;      // 0x8200c6b0: units a second
 void CGameCamera::Setup(const script::CGameCameraData& data, int levelIndex) {
     using T = script::CGameCameraData;
     miLevel = levelIndex;
+    mbFocused = true;
     mvLevelLook = ToVec(data.RetEntry(T::kLookAt, levelIndex), {0, 0, 0});
     mvEstablishing = ToVec(data.RetEntry(T::kEstablishingPos, levelIndex), {0, 400, -400});
     mvStrategic = ToVec(data.RetEntry(T::kStrategicPos, levelIndex), {0, 200, -180});
@@ -397,6 +398,34 @@ void CGameCamera::Update(float dt) {
         if (mfElapsed >= mfLength) mbMoving = false;
     }
     Apply();
+}
+
+// 0x821994b0
+void CGameCamera::ApplyScene(XBJam::CRenderManager& renderer) const {
+    const float distance = XBJam::Length(Sub(mvLook, mvEye));
+    if (mbFocused) {
+        constexpr float kNear = 20.0f;         // 0x8200794c
+        constexpr float kPerUnit = 0.00555556f;  // 0x8200a0a8
+        const float far = std::clamp((distance - kNear) * kPerUnit, 0.0f, 1.0f);
+        // The sharp zone and the blur's growth beyond it are this part of the distance.
+        const float band = (far * 0.15f + 0.35f) * distance;  // 0x82007840, 0x82003f9c
+        renderer.SetDepthOfField(distance - band, band, distance + band, band);
+    } else {
+        renderer.SetDepthOfField(0.0f, 1.0f, 0.0f, 1e-4f);
+    }
+    // The light comes down from behind the camera's right.
+    constexpr double kTurn = 0.7857142686843872;    // 0x8200c6c0
+    constexpr double kPitch = -0.9285714030265808;  // 0x8200c6b8
+    const float flat = static_cast<float>(std::cos(kPitch));
+    const XBJam::Vec3 light{flat * static_cast<float>(std::cos(kTurn)), static_cast<float>(std::sin(kPitch)),
+                            flat * static_cast<float>(std::sin(kTurn))};
+    // The further out the camera, the larger the ground the shadow map covers.
+    const float zoom = distance * 0.005f;                                 // 0x82006f40
+    const float height = std::clamp(zoom * 150.0f, 50.0f, 150.0f);        // 0x82006f5c, 0x820083d8
+    const float size = std::clamp(zoom * 500.0f, 75.0f, 600.0f);          // 0x82003ca8, 0x82009cc0, 0x82007bdc
+    renderer.SetLightDirection(light);
+    renderer.SetShadowEye(Sub(mvLook, Scale(light, height)));
+    renderer.SetShadowBox(size, size, height * 2.0f);
 }
 
 void CGameCamera::Apply() {

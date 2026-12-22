@@ -26,9 +26,9 @@ class CCamera;
 class CTextureManager;
 
 enum class ERenderPass3D : uint8_t {
-    ShadowMap,    // DefaultShadowMap / DefaultShadowMapAlphaTest into the shadow target
-    GlowAndBlur,  // DefaultGlowAndBlur(AlphaTest): alpha = depth-of-field blur factor
-    Main,         // lit, fogged, shadowed colour
+    ShadowMap,    // 2: DefaultShadowMap into the shadow target; opaque objects only
+    GlowAndBlur,  // 1: DefaultGlowAndBlur(AlphaTest): glow colour, alpha = depth-of-field blur factor
+    Main,         // 0: lit, fogged, shadowed colour
 };
 
 // Per-frame scene constants shared by every 3D object.
@@ -39,13 +39,21 @@ struct SScene3D {
     TextureHandle shadowMap = 0;   // variance shadow map (z, z^2)
     Colour lightColour{1, 1, 1, 1};
     Vec3 lightDirection{0, -1, 0};
-    Colour ambientColour{0.3f, 0.3f, 0.3f, 0.0f};
+    Colour ambientColour{0.5f, 0.5f, 0.5f, 0.0f}; // 0x821fc4d0
+    // 0x8220eb78: without fog, a start no drawing reaches (CRenderManager::SetFog).
     Colour fogColour{0, 0, 0, 0};
-    float fogNear = 1000.0f, fogRange = 1000.0f;
+    float fogNear = 100000.0f, fogRange = 1.0f;
+    // 0x8284f924: Z_BIAS of the billboard groups, from the camera's pitch (0x821fc0a0). It keeps
+    // people standing on the board from sinking into it when seen from above.
+    float billboardZBias = 0.0f;
     float nearBlurPlaneStart = 0.0f, nearBlurPlaneRange = 1.0f;
     float farBlurPlaneStart = 1000.0f, farBlurPlaneRange = 1000.0f;
     float time = 0.0f;
 };
+
+// Alpha test of the opaque objects in the main pass: GREATER 0xfe (0x821fc4d0), so only solid
+// pixels are drawn.
+constexpr float kOpaqueAlphaRef = 254.5f / 255.0f;
 
 class CRenderContext3D {
 public:
@@ -135,13 +143,16 @@ public:
 
     // 0x8220aa08: refreshes view depths and sorts both lists.
     void Sort(const CCamera& camera);
-    // Draws one pass: opaque list then transparent list.
+    // Draws one pass: opaque list then transparent list. The frame draws the glow between the two.
     void Render(CRenderContext3D& ctx);
+    void RenderOpaque(CRenderContext3D& ctx) { RenderList(mpcOpaque, ctx); }
+    void RenderTransparent(CRenderContext3D& ctx) { RenderList(mpcTransparent, ctx); }
 
     const std::vector<CRenderObject3D*>& RetOpaqueObjects() const { return mpcOpaque; }
     const std::vector<CRenderObject3D*>& RetTransparentObjects() const { return mpcTransparent; }
 
 private:
+    void RenderList(const std::vector<CRenderObject3D*>& list, CRenderContext3D& ctx);
     std::vector<CRenderObject3D*> mpcOpaque;      // +0x120
     std::vector<CRenderObject3D*> mpcTransparent; // +0x130
     CCamera* mpcCamera = nullptr;

@@ -50,7 +50,7 @@ private:
         GLuint id = 0;
         GLint wvp = -1, wvpShadow = -1, secondTex = -1, lightColour = -1, lightDir = -1, ambient = -1,
               diffuse = -1, fogColour = -1, fogNear = -1, fogRange = -1, zBias = -1, blurPlanes = -1,
-              userVec3 = -1, time = -1;
+              userVec3 = -1, time = -1, alphaRef = -1;
         bool failed = false;
     };
 

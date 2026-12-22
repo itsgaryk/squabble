@@ -11,10 +11,13 @@
 // Pass order of 0x821fcae8:
 //   1. 0x821fb800 shadow map: scene with DefaultShadowMap(AlphaTest); VSM blurs
 //      it with HorizontalDepthVariance + VerticalDepthVariance (0x821f93f0).
-//   2. 0x821fbea0 depth-of-field factor: scene with DefaultGlowAndBlur(AlphaTest),
-//      alpha = ComputeDepthBlur(view z) into the blur texture.
-//   3. 0x821f9958 + 0x821fc4d0 main colour pass (lit, fogged, shadowed).
-//   4. 0x821f9fb0(1) downsample the blur texture to 320x180.
+//   2. 0x821fbea0 camera matrices and sorting, then 0x821f9958: scene with
+//      DefaultGlowAndBlur(AlphaTest), colour = the object's glow colour and
+//      alpha = ComputeDepthBlur(z) into the blur texture.
+//   3. 0x821f9fb0(1) scale the blur texture down to 320x180 (Scaled technique).
+//   4. 0x821fc4d0 main colour pass (lit, fogged, shadowed): opaque objects, the
+//      scaled glow added over the whole picture (ApplyGlow, 0x821f9b58), then
+//      transparent objects.
 //   5. 0x821fa160 post: CalcBlur (scene rgb + blur alpha -> scene resolve),
 //      Scaled (5-tap box filter to 320x180), PostEffect (8-tap Poisson
 //      depth-of-field mixing full and quarter resolution), drawn with an
@@ -37,7 +40,7 @@ public:
     void Init(int shadowMapSize);
 
     RenderTargetHandle RetSceneTarget() const { return mScene; }       // main colour pass
-    RenderTargetHandle RetBlurTarget() const { return mBlur; }         // DoF factor pass
+    RenderTargetHandle RetBlurTarget() const { return mBlur; }         // glow colour + DoF factor pass
     RenderTargetHandle RetShadowTarget() const { return mShadow; }     // shadow moments
     RenderTargetHandle RetFinalTarget() const { return mFinal; }       // post output + 2D
     TextureHandle RetShadowTexture() const;
@@ -45,6 +48,10 @@ public:
 
     // Separable 5-tap Gaussian blur of the shadow moments (VSM).
     void BlurShadowMap();
+    // 0x821f9fb0(1): the glow colours at a quarter of the size, softened.
+    void ScaleGlow();
+    // 0x821f9b58: adds them to the scene (the current target).
+    void ApplyGlow();
     // CalcBlur + Scaled + PostEffect into the final target. When depthOfField is
     // false the scene is copied straight to the final target.
     void ApplyDepthOfField(bool depthOfField, ETechnique postTechnique = ETechnique::DefaultPostEffect);
@@ -52,13 +59,14 @@ public:
     void Present();
 
     // Draws a textured full-screen quad into the current target.
-    void DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1 = 0, const ShaderConstants* c = nullptr);
+    void DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1 = 0, const ShaderConstants* c = nullptr,
+                        EBlendMode blend = EBlendMode::Opaque);
 
 private:
     void Release();
     IRenderDevice& mDevice;
     BufferHandle mQuad = 0;
-    RenderTargetHandle mScene = 0, mBlur = 0, mResolve = 0, mScaled = 0, mFinal = 0;
+    RenderTargetHandle mScene = 0, mBlur = 0, mGlow = 0, mResolve = 0, mScaled = 0, mFinal = 0;
     RenderTargetHandle mShadow = 0, mShadowTemp = 0;
     int miShadowSize = 0;
 };

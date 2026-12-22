@@ -301,48 +301,74 @@ void CModelDataManager::DeleteModelData(CModelData* data) {
 }
 
 // ---------------------------------------------------------------------------
+void CModelData::AddFlatSecondCoordinates() {
+    for (SModelMesh& m : mMeshes) {
+        const Vec3 size = m.boundsMax - m.boundsMin;
+        if (size.x <= 0.0f || size.z <= 0.0f) continue;
+        for (SModelVertex& v : m.vertices) {
+            v.uv1.x = (v.position.x - m.boundsMin.x) / size.x;
+            v.uv1.y = (m.boundsMax.z - v.position.z) / size.z; // the imported models have z negated
+        }
+        if (mpDevice && m.vertexBuffer)
+            mpDevice->UpdateBuffer(m.vertexBuffer, 0, m.vertices.size() * sizeof(SModelVertex), m.vertices.data());
+    }
+}
+
+void CModel3D::SetSecondTextureMatrix(Vec2 move, float turn, Vec2 scale) {
+    mSecondMatrix = Mat4::Translation({move.x, move.y, 0}) * Mat4::RotationZ(turn) * Mat4::Scale({scale.x, scale.y, 1});
+}
+
+// 0x8220b730 and, for the meshes, 0x82224788. Models in the opaque list are cut out by their
+// texture's alpha, those in the transparent list are blended.
 void CModel3D::Render(CRenderContext3D& ctx) {
     if (!mpcData) return;
     const SScene3D& scene = ctx.Scene();
     for (const SModelMesh& m : mpcData->mMeshes) {
         ShaderConstants c;
         ctx.FillConstants(mWorld, &c);
+        // The original lights the normals as they are in the model file; imported ones have z negated.
+        c.lightDirection.z = -c.lightDirection.z;
         c.diffuseColour = mcColour * m.colour;
-        c.ambientColour.x += mcAmbient.x;
-        c.ambientColour.y += mcAmbient.y;
-        c.ambientColour.z += mcAmbient.z;
+        const bool hasAlpha = m.alphaTest || m.transparent;
         DrawCall dc;
         dc.vertexFormat = EVertexFormat::PositionNormalTex2;
         dc.vertexBuffer = m.vertexBuffer;
         dc.indexBuffer = m.indexBuffer;
         dc.count = uint32_t(m.indices.size());
         dc.textures[0] = ctx.Textures().BindTexture(m.texture, 0);
-        dc.cull = ECullMode::None; // TODO(DECOMP-18): enable once glTF winding from the importer is confirmed
+        dc.cull = ECullMode::Back;
         dc.constants = &c;
         switch (ctx.mePass) {
         case ERenderPass3D::ShadowMap:
-            dc.technique = m.alphaTest ? ETechnique::DefaultShadowMapAlphaTest : ETechnique::DefaultShadowMap;
+            dc.technique = ETechnique::DefaultShadowMap;
             dc.blend = EBlendMode::Opaque;
             dc.depth = EDepthMode::TestWrite;
-            c.zBias = m.alphaTest ? 1.0f : 0.0f;
+            dc.cull = ECullMode::None;
+            c.zBias = hasAlpha ? 1.0f : 0.0f;
             break;
         case ERenderPass3D::GlowAndBlur:
-            dc.technique = m.alphaTest ? ETechnique::DefaultGlowAndBlurAlphaTest : ETechnique::DefaultGlowAndBlur;
+            dc.technique = mbTransparent ? ETechnique::DefaultGlowAndBlurAlphaTest : ETechnique::DefaultGlowAndBlur;
             dc.blend = EBlendMode::Opaque;
-            dc.depth = EDepthMode::TestWrite;
+            dc.depth = mbTransparent ? EDepthMode::Test : EDepthMode::TestWrite;
+            c.diffuseColour = mcGlow;
+            c.zBias = hasAlpha ? 1.0f : 0.0f;
             break;
-        case ERenderPass3D::Main:
+        case ERenderPass3D::Main: {
+            CTexture* second = mpcSecond ? mpcSecond : m.secondTexture;
             if (mbForceTechnique) dc.technique = meTechnique;
-            else if (scene.shadowsEnabled && m.secondTexture) dc.technique = ETechnique::DefaultShadowTexturedLit2Tex;
+            else if (scene.shadowsEnabled && second) dc.technique = ETechnique::DefaultShadowTexturedLit2Tex;
             else if (scene.shadowsEnabled) dc.technique = ETechnique::DefaultShadowTexturedLit;
-            else if (mbFog) dc.technique = ETechnique::DefaultTexturedFog;
             else dc.technique = ETechnique::DefaultTexturedLit;
             dc.textures[1] = scene.shadowMap;
-            dc.textures[3] = m.secondTexture ? ctx.Textures().BindTexture(m.secondTexture, 0) : 0;
-            c.zBias = scene.shadowsEnabled ? 1.0f : 0.0f; // the shadow shader uses Z_BIAS as "shadows on"
-            dc.blend = (mbTransparent || m.transparent) ? EBlendMode::Alpha : EBlendMode::Opaque;
-            dc.depth = (mbTransparent || m.transparent) ? EDepthMode::Test : EDepthMode::TestWrite;
+            dc.textures[3] = second ? ctx.Textures().BindTexture(second, 0) : 0;
+            c.secondTexture = mSecondMatrix;
+            // The shadow shader uses Z_BIAS as "shadows on"; the unlit one as a depth bias.
+            c.zBias = scene.shadowsEnabled && dc.technique != ETechnique::DefaultTexturedFog ? 1.0f : 0.0f;
+            dc.blend = mbTransparent ? EBlendMode::Alpha : EBlendMode::Opaque;
+            dc.depth = mbTransparent ? EDepthMode::Test : EDepthMode::TestWrite;
+            if (!mbTransparent) dc.alphaRef = kOpaqueAlphaRef;
             break;
+        }
         }
         ctx.Device().Draw(dc);
     }

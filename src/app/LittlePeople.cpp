@@ -1188,6 +1188,13 @@ void CLittlePeopleView::SetTerritoryHighlight(int territory, bool highlighted) {
     PlayTerritoryAction(territory, highlighted ? little_action::kHighlightBounce : little_action::kTerritoryIdle);
 }
 
+// 0x821b31f8 for each.
+void CLittlePeopleView::SetTerritoryColour(int territory, XBJam::Colour colour) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    for (auto& guy : mTerritories[territory].guys)
+        if (guy->group) guy->group->SetColour(colour);
+}
+
 void CLittlePeopleView::PlayAllAction(int action) {
     for (int i = 0; i < RetNumTerritories(); ++i) PlayTerritoryAction(i, action);
 }

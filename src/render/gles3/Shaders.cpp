@@ -23,6 +23,10 @@ namespace {
     "uniform vec4 u_userVec3;\n"                                                   \
     "uniform float u_time;\n"
 
+// The z a Direct3D projection would give (0 at the near plane, w at the far one): the
+// original's fog and depth of field are measured with it.
+#define CLIP_Z "((gl_Position.z + gl_Position.w) * 0.5)"
+
 #define VS_INPUTS                                  \
     "layout(location = 0) in vec4 a_position;\n"   \
     "layout(location = 1) in vec3 a_normal;\n"     \
@@ -32,11 +36,15 @@ namespace {
 
 #define FS_HEADER                                  \
     COMMON_UNIFORMS                                \
+    "uniform float u_alphaRef;\n"                  \
     "uniform sampler2D u_tex0;\n"                  \
     "uniform sampler2D u_tex1;\n"                  \
     "uniform sampler2D u_tex2;\n"                  \
     "uniform sampler2D u_tex3;\n"                  \
     "out vec4 o_colour;\n"
+
+// The device's alpha test: only pixels with more alpha than DrawCall::alphaRef are kept.
+#define ALPHA_TEST "  if (o_colour.a <= u_alphaRef) discard;\n"
 
 // Depth-of-field factor: 0.5 in focus, towards 0 nearer than the near plane,
 // towards 1 beyond the far plane, kept inside (0.01, 0.99).
@@ -71,18 +79,21 @@ const char* kVsZBias = COMMON_UNIFORMS VS_INPUTS
     "out vec4 v_colour; out vec2 v_uv0; out vec2 v_uv1;\n"
     "void main() {\n"
     "  gl_Position = u_wvp * a_position;\n"
-    "  gl_Position.z -= 0.002 * gl_Position.w;\n" // pulls decals slightly towards the camera
+    "  gl_Position.z -= 0.002;\n" // 0.001 in Direct3D's half as deep clip space
     "  v_colour = u_diffuse * a_colour;\n"
     "  v_uv0 = a_uv0; v_uv1 = a_uv1;\n"
     "}\n";
 
+// Z_BIAS moves the drawing nearer (negative) or further, less the further away it is.
 const char* kVsFog = COMMON_UNIFORMS VS_INPUTS
     "out vec4 v_colour; out vec2 v_uv0; out float v_fog;\n"
     "void main() {\n"
     "  gl_Position = u_wvp * a_position;\n"
+    "  float z = " CLIP_Z ";\n"
+    "  if (u_zBias != 0.0) { z += u_zBias / z; gl_Position.z = z * 2.0 - gl_Position.w; }\n"
     "  v_colour = u_diffuse * u_lightColour * a_colour;\n"
     "  v_uv0 = a_uv0;\n"
-    "  v_fog = clamp((gl_Position.w - u_fogNear) / u_fogRange, 0.0, 1.0);\n"
+    "  v_fog = clamp((z - u_fogNear) / u_fogRange, 0.0, 1.0);\n"
     "}\n";
 
 const char* kVsLit = COMMON_UNIFORMS VS_INPUTS
@@ -90,7 +101,7 @@ const char* kVsLit = COMMON_UNIFORMS VS_INPUTS
     "void main() {\n"
     "  gl_Position = u_wvp * a_position;\n"
     "  float ndl = clamp(dot(a_normal, -u_lightDir), 0.0, 1.0);\n"
-    "  v_colour = (vec4(ndl) + u_ambient) * u_diffuse * u_lightColour;\n"
+    "  v_colour = vec4(vec3(ndl) + u_ambient.rgb, 1.0) * u_diffuse * u_lightColour;\n"
     "  v_uv0 = a_uv0;\n"
     "}\n";
 
@@ -103,7 +114,7 @@ const char* kVsShadowLit = COMMON_UNIFORMS VS_INPUTS
     "  v_shadowPos = u_wvpShadow * a_position;\n"
     "  float ndl = clamp(dot(a_normal, -u_lightDir), 0.0, 1.0);\n"
     "  v_colour = vec4(vec3(ndl), 1.0) * u_diffuse * u_lightColour;\n"
-    "  v_fog = clamp((gl_Position.w - u_fogNear) / u_fogRange, 0.0, 1.0);\n"
+    "  v_fog = clamp((" CLIP_Z " - u_fogNear) / u_fogRange, 0.0, 1.0);\n"
     "}\n";
 
 const char* kVsShadowMap = COMMON_UNIFORMS VS_INPUTS
@@ -119,7 +130,7 @@ const char* kVsGlowBlur = COMMON_UNIFORMS VS_INPUTS
     "void main() {\n"
     "  gl_Position = u_wvp * a_position;\n"
     "  v_uv0 = a_uv0;\n"
-    "  v_viewDepth = gl_Position.w;\n"
+    "  v_viewDepth = " CLIP_Z ";\n"
     "}\n";
 
 const char* kVsPost = COMMON_UNIFORMS VS_INPUTS
@@ -131,7 +142,7 @@ const char* kVsWobble2D = COMMON_UNIFORMS VS_INPUTS
     "out vec4 v_colour; out vec2 v_uv0;\n"
     "void main() {\n"
     "  vec4 p = a_position;\n"
-    "  float s = u_userVec3.w > 0.0 ? u_userVec3.w : 0.01;\n"
+    "  const float s = 5.0;\n"
     "  p.x += (sin((u_time + a_position.y * 3.1) * 10.0) - 0.5) * s;\n"
     "  p.y += (sin((u_time + a_position.x * 3.2) * 10.0) - 0.5) * s;\n"
     "  gl_Position = u_wvp * p;\n"
@@ -158,19 +169,22 @@ const char* kFsColour = FS_HEADER
 
 const char* kFsTextured = FS_HEADER
     "in vec4 v_colour; in vec2 v_uv0; in vec2 v_uv1;\n"
-    "void main() { o_colour = texture(u_tex0, v_uv0) * v_colour; }\n";
+    "void main() {\n"
+    "  o_colour = texture(u_tex0, v_uv0) * v_colour;\n" ALPHA_TEST
+    "}\n";
 
 const char* kFsTexturedFog = FS_HEADER
     "in vec4 v_colour; in vec2 v_uv0; in float v_fog;\n"
     "void main() {\n"
     "  vec4 c = texture(u_tex0, v_uv0) * v_colour;\n"
-    "  if (c.a == 0.0) { o_colour = c; return; }\n"
-    "  o_colour = vec4(mix(c.rgb, u_fogColour.rgb, v_fog), c.a);\n"
+    "  o_colour = c.a == 0.0 ? c : vec4(mix(c.rgb, u_fogColour.rgb, v_fog), c.a);\n" ALPHA_TEST
     "}\n";
 
 const char* kFsTexturedLit = FS_HEADER
     "in vec4 v_colour; in vec2 v_uv0;\n"
-    "void main() { o_colour = texture(u_tex0, v_uv0) * v_colour; }\n";
+    "void main() {\n"
+    "  o_colour = texture(u_tex0, v_uv0) * v_colour;\n" ALPHA_TEST
+    "}\n";
 
 // BT.601 video-range YUV to RGB, used by the (unused in the port) camera feeds.
 #define YUV_FN                                                                         \
@@ -196,10 +210,15 @@ const char* kFsVideo = FS_HEADER YUV_FN
     "  o_colour = yuvToRgb(texture(u_tex0, v_uv0).r, texture(u_tex2, v_uv0).r, texture(u_tex3, v_uv0).r);\n"
     "}\n";
 
-// Variance shadow map lookup with manual bilinear filtering (moments are packed).
+// Variance shadow map lookup with manual bilinear filtering (moments are packed). Outside the
+// map the original's sampler reads its white border, which is "not in shadow". The original also
+// made smaller copies of the map for distant ground; packed moments can't be averaged that way.
 #define VSM_FN                                                                          \
     MOMENTS_FN                                                                          \
-    "vec2 momentsAt(ivec2 p, ivec2 size) { return decMoments(texelFetch(u_tex1, clamp(p, ivec2(0), size - 1), 0)); }\n" \
+    "vec2 momentsAt(ivec2 p, ivec2 size) {\n"                                           \
+    "  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return vec2(1.0);\n"  \
+    "  return decMoments(texelFetch(u_tex1, p, 0));\n"                                 \
+    "}\n"                                                                              \
     "float shadowAttenuation(vec3 sc) {\n"                                              \
     "  ivec2 size = textureSize(u_tex1, 0);\n"                                          \
     "  vec2 t = sc.xy * vec2(size) - 0.5;\n"                                            \
@@ -219,7 +238,7 @@ const char* kFsShadowLit = FS_HEADER VSM_FN
     "  float att = u_zBias != 0.0 ? shadowAttenuation(shadowCoord(v_shadowPos)) : 1.0;\n"
     "  vec4 lit = v_colour * att + u_ambient; lit.a = v_colour.a;\n"
     "  vec4 c = texture(u_tex0, v_uv0) * lit;\n"
-    "  o_colour = mix(c, u_fogColour, v_fog);\n"
+    "  o_colour = mix(c, u_fogColour, v_fog);\n" ALPHA_TEST
     "}\n";
 
 const char* kFsShadowLit2Tex = FS_HEADER VSM_FN
@@ -229,22 +248,29 @@ const char* kFsShadowLit2Tex = FS_HEADER VSM_FN
     "  vec4 lit = v_colour * att + u_ambient; lit.a = v_colour.a;\n"
     "  vec4 base = texture(u_tex0, v_uv0);\n"
     "  vec4 second = texture(u_tex3, v_uv1);\n"
+    "  if (any(lessThan(v_uv1, vec2(0.0))) || any(greaterThan(v_uv1, vec2(1.0)))) second = vec4(0.0);\n"
     "  base.rgb = mix(base.rgb, second.rgb, second.a);\n"
-    "  o_colour = mix(base * lit, u_fogColour, v_fog);\n"
+    "  o_colour = mix(base * lit, u_fogColour, v_fog);\n" ALPHA_TEST
     "}\n";
+
+// The depth is written with the bias the original sets on the device (0x821fb800): 0.001, and
+// twice the slope.
+#define BIASED_MOMENTS                                                                  \
+    "  float z = v_depth + 0.001 + 2.0 * max(abs(dFdx(v_depth)), abs(dFdy(v_depth)));\n" \
+    "  o_colour = encMoments(vec2(z, z * z));\n"
 
 const char* kFsShadowMap = FS_HEADER MOMENTS_FN
     "in vec2 v_uv0; in float v_depth;\n"
     "void main() {\n"
+    BIASED_MOMENTS
     "  if (u_zBias != 0.0 && texture(u_tex0, v_uv0).a == 0.0) discard;\n"
-    "  o_colour = encMoments(vec2(v_depth, v_depth * v_depth));\n"
     "}\n";
 
 const char* kFsShadowMapAlphaTest = FS_HEADER MOMENTS_FN
     "in vec2 v_uv0; in float v_depth;\n"
     "void main() {\n"
+    BIASED_MOMENTS
     "  if (texture(u_tex0, v_uv0).a == 0.0) discard;\n"
-    "  o_colour = encMoments(vec2(v_depth, v_depth * v_depth));\n"
     "}\n";
 
 // Separable 5-tap Gaussian [1 4 6 4 1] / 16 over the packed moments.

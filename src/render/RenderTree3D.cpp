@@ -93,11 +93,15 @@ void CRenderTree3D::Sort(const CCamera& camera) {
     });
 }
 
-void CRenderTree3D::Render(CRenderContext3D& ctx) {
+void CRenderTree3D::RenderList(const std::vector<CRenderObject3D*>& list, CRenderContext3D& ctx) {
     if (!mbVisible) return;
-    for (auto* list : {&mpcOpaque, &mpcTransparent})
-        for (CRenderObject3D* o : *list)
-            if (o->mbVisible && o->RetDrawsInPass(ctx.mePass)) o->Render(ctx);
+    for (CRenderObject3D* o : list)
+        if (o->mbVisible && o->RetDrawsInPass(ctx.mePass)) o->Render(ctx);
+}
+
+void CRenderTree3D::Render(CRenderContext3D& ctx) {
+    RenderOpaque(ctx);
+    if (ctx.mePass != ERenderPass3D::ShadowMap) RenderTransparent(ctx); // 0x821fb800 draws one list
 }
 
 } // namespace XBJam

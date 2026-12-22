@@ -82,7 +82,8 @@ bool TechniqueFromName(const std::string& name, ETechnique* out);
 enum class EBlendMode : uint8_t {
     Opaque,          // blending off
     Alpha,           // SRCALPHA, INVSRCALPHA (XBJam default for 2D and transparent 3D)
-    Additive,        // SRCALPHA, ONE (particles, glow)
+    Additive,        // SRCALPHA, ONE (particles)
+    Add,             // ONE, ONE (the glow over the scene)
     Multiply,        // DESTCOLOR, ZERO
 };
 enum class EDepthMode : uint8_t { Off, Test, TestWrite, Write };
@@ -141,6 +142,9 @@ struct DrawCall {
     EBlendMode blend = EBlendMode::Alpha;
     EDepthMode depth = EDepthMode::Off;
     ECullMode cull = ECullMode::None;
+    // Alpha test GREATER: pixels with no more alpha than this are left out (below 0: none are).
+    // The techniques that draw the scene use it.
+    float alphaRef = -1.0f;
     const ShaderConstants* constants = nullptr; // required
 };
 

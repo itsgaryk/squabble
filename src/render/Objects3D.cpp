@@ -56,8 +56,10 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
         dc.technique = ETechnique::DefaultGlowAndBlurAlphaTest;
         dc.blend = EBlendMode::Opaque;
         dc.depth = EDepthMode::Test;
+        c.diffuseColour = {0, 0, 0, 0};
     } else {
-        dc.technique = ETechnique::DefaultTextured;
+        dc.technique = meTechnique;
+        c.zBias = RetZBias(ctx.Scene());
         dc.blend = meBlend;
         dc.depth = EDepthMode::Test;
     }

@@ -413,7 +413,7 @@ void TestRenderTree3D() {
     ctx.mePass = ERenderPass3D::ShadowMap;
     o3.SetCastsShadow(false);
     tree.Render(ctx);
-    CHECK((log == std::vector<int>{2, 1, 11, 12, 13}) || log.size() == 5);
+    CHECK((log == std::vector<int>{2, 1})); // only opaque objects throw shadows
     CHECK(tree.RemoveRenderObject(&o2));
     CHECK(tree.RetOpaqueObjects().size() == 2);
 }
@@ -548,12 +548,20 @@ void TestRenderManagerFrame() {
     int shadow = indexOf(ETechnique::DefaultShadowMap);
     int hblur = indexOf(ETechnique::HorizontalDepthVariance);
     int glow = indexOf(ETechnique::DefaultGlowAndBlur);
+    int addGlow = indexOf(ETechnique::DefaultPostApplyGlow);
     int main = indexOf(ETechnique::DefaultShadowTexturedLit);
+    int billboard = indexOf(ETechnique::DefaultTexturedFog);
     int calc = indexOf(ETechnique::DefaultPostCalcBlurEffect);
     int scaled = indexOf(ETechnique::DefaultPostScaledEffect);
     int post = indexOf(ETechnique::DefaultPostEffect);
     CHECK(shadow >= 0 && hblur > shadow && glow > hblur && main > glow);
-    CHECK(calc > main && scaled > calc && post > scaled);
+    CHECK(scaled > glow && main > scaled); // the glow is scaled down first
+    CHECK(addGlow > main && billboard > addGlow); // and added between the opaque and transparent objects
+    CHECK(f.device.draws[size_t(addGlow)].call.blend == EBlendMode::Add);
+    CHECK(calc > billboard && seq[size_t(calc) + 1] == ETechnique::DefaultPostScaledEffect && post == calc + 2);
+    CHECK(f.device.draws[size_t(main)].call.blend == EBlendMode::Opaque);
+    CHECK(f.device.draws[size_t(main)].call.alphaRef > 0.99f);
+    CHECK(f.device.draws[size_t(billboard)].call.alphaRef < 0.0f);
     CHECK(seq.back() == ETechnique::DefaultPostCopy);
     CHECK(f.device.draws[size_t(main)].call.textures[1] != 0); // shadow map bound to s1
     CHECK(f.device.draws[size_t(main)].constants.zBias == 1.0f);

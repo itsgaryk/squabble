@@ -55,6 +55,19 @@ std::string Recolour(std::string path, const char* colour) {
     }
     return path;
 }
+// The end of 0x821bd020: each of the four worlds has its own fog.
+void SetFogFor(XBJam::CRenderManager& manager, const std::string& level, int players) {
+    constexpr float kStart = 20.0f;  // 0x8200794c
+    if (level.find("Forest") != std::string::npos)
+        manager.SetFog(true, kStart, 2600.0f, {0.0f, 0.859f, 0.527f, 1.0f});  // 0x8200e62c, 0x8200e630, 0x8200e634
+    else if (level.find("Jungle") != std::string::npos)
+        manager.SetFog(true, kStart, 800.0f, {0.033f, 0.78f, 0.859f, 1.0f});  // 0x82006fc8, 0x8200e624, 0x8200e628
+    else if (level.find("Lava") != std::string::npos)
+        manager.SetFog(true, kStart, players == 4 ? 2300.0f : 1200.0f,  // 0x8200e61c, 0x8200ce04
+                       {1.0f, 0.609f, 0.0f, 1.0f});                      // 0x8200e620
+    else
+        manager.SetFog(false, 0.0f, 0.0f, {});
+}
 }  // namespace
 
 CLevelView::CLevelView(XBJam::CRenderManager& manager, XBJam::CRenderTree3D& tree)
@@ -92,6 +105,15 @@ void CLevelView::Clear() {
     }
     mTerritories.clear();
     miMissing = 0;
+    mbLightOn = true;
+    mfLight = 1.0f;
+    miLitTerritories[0] = miLitTerritories[1] = -1;
+    // The menus are drawn without the level's fog, blur and light.
+    mManager.SetLightColour({1.0f, 1.0f, 1.0f, 1.0f});
+    mManager.SetFog(false, 0.0f, 0.0f, {});
+    const XBJam::SScene3D plain;
+    mManager.SetDepthOfField(plain.nearBlurPlaneStart, plain.nearBlurPlaneRange, plain.farBlurPlaneStart,
+                             plain.farBlurPlaneRange);
 }
 
 XBJam::Mat4 CLevelView::ObjectMatrix(const engine::data::LevelObject& o) {
@@ -114,6 +136,7 @@ int CLevelView::Build(const engine::data::Level& level, effects::CAmbientEffects
     mpAmbient = ambient;
     mpFlagTexture = mManager.TextureManager().LoadTexture("Textures/MiscBillboards.xbjampack");
     for (const engine::data::LevelObject& object : level.objects) AddObject(object, -1);
+    SetFogFor(mManager, level.name, level.name.find("4Player") != std::string::npos ? 4 : 0);
     for (STerritory& t : mTerritories) UpdateTerritory(t, 0.0f);
     XBJam::Debug_SetChannel("Game");
     XBJam::Debug_Printf("Load Level %s: %d models, %d missing", level.name.c_str(), RetNumModels(), miMissing);
@@ -151,7 +174,11 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             XBJam::CModel3D* model = mManager.CreateModel3D(nullptr, data);
             model->SetWorldMatrix(ObjectMatrix(object));
             model->SetTransparent(object.transparent);
-            if (!object.lit) model->SetTechnique(XBJam::ETechnique::DefaultTextured);
+            if (!object.lit) model->SetTechnique(XBJam::ETechnique::DefaultTexturedFog);
+            if (object.glow) {
+                const auto& g = *object.glow;
+                model->SetGlowColour({float(g[0]) / 255.0f, float(g[1]) / 255.0f, float(g[2]) / 255.0f, 0.0f});
+            }
             mpTree->AddRenderObject(model, object.transparent);
             mModels.push_back(model);
             if (territory >= 0) {
@@ -161,6 +188,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
                 if (object.territory) {
                     mTerritories[territory].data = data;
                     mTerritories[territory].body = model;
+                    data->AddFlatSecondCoordinates();  // 0x821f0720 has the overlays
                 } else {
                     model->SetVisible(false);  // not in the scene until a quarrel (0x821f2360)
                 }
@@ -174,6 +202,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
 }
 
 void CLevelView::Update(float dt) {
+    UpdateLight(dt);
     for (STerritory& t : mTerritories) UpdateTerritory(t, dt);
     UpdateSelector(dt);
     UpdateFootprints();
@@ -278,15 +307,70 @@ void CLevelView::UpdateTerritory(STerritory& t, float dt) {
     // Everything on a territory moves with it (0x821effe0).
     // 0x821effe0
     const XBJam::Mat4 lift = XBJam::Mat4::Translation(XBJam::Vec3{0.0f, t.visual.RetOffset(), 0.0f});
-    const float shade = t.visual.RetBrightness(), glow = t.visual.RetGlow();
+    const float glow = t.visual.RetGlow();
     for (size_t i = 0; i < t.models.size(); ++i) {
         t.models[i]->SetWorldMatrix(lift * t.baseMatrices[i]);
-        t.models[i]->SetColour({shade, shade, shade, 1.0f});
-        t.models[i]->SetAmbient({glow, glow, glow, 0.0f});
+        t.models[i]->SetColour(TerritoryColour(t, 1.0f));
+        if (t.models[i] == t.body) t.models[i]->SetGlowColour({glow, glow, glow, 0.0f});
     }
+    UpdateOverlay(t);
     UpdateDecorations(t, dt);
     UpdateFlag(t);
     UpdateTokens(t);
+}
+
+// 0x821f0c58: the picture of the owner's colour, blended over the territory's own texture.
+void CLevelView::UpdateOverlay(STerritory& t) {
+    if (!t.body) return;
+    const bool capture = t.visual.RetState() == CTerritoryVisual::EState::Captured;
+    const int whose = capture ? t.takenBy : t.owner;
+    if (whose != t.overlay || capture != t.overlayCapture) {
+        t.overlay = whose;
+        t.overlayCapture = capture;
+        std::string name;  // 0x827e4ac0 and 0x827e4ad4; a neutral territory is never highlighted
+        if (whose >= 0 && whose < 4)
+            name = capture ? std::string("Territory") + kColourNames[whose] + "Capture.png"
+                           : std::string("TerritoryHighlight") + kColourNames[whose] + ".png";
+        t.body->SetSecondTexture(name.empty() ? nullptr
+                                              : mManager.TextureManager().LoadTexture("Models/Textures/" + name));
+    }
+    const float covered = t.visual.RetOverlay();
+    if (covered <= 0.0f) {
+        t.body->SetSecondTextureMatrix({10.0f, 0.0f}, 0.0f, {1.0f, 1.0f});  // beside it
+        return;
+    }
+    const float scale = 1.0f / covered;
+    const float move = (covered * 0.5f - 0.5f) * scale;
+    t.body->SetSecondTextureMatrix({move, move}, 0.0f, {scale, scale});
+}
+
+void CLevelView::SetLight(bool on, int attacker, int defender) {
+    mbLightOn = on;
+    miLitTerritories[0] = attacker;
+    miLitTerritories[1] = defender;
+}
+
+// 0x821d6168
+void CLevelView::UpdateLight(float dt) {
+    constexpr float kDimmed = 0.3f;
+    constexpr float kRate = 0.02f * 60.0f;  // +0x57c
+    const float target = mbLightOn ? 1.0f : kDimmed;
+    if (mfLight < target) mfLight = std::min(mfLight + kRate * dt, target);
+    else mfLight = std::max(mfLight - kRate * dt, target);
+    mManager.SetLightColour({mfLight, mfLight, mfLight * 0.75f + 0.25f, 1.0f});
+}
+
+XBJam::Colour CLevelView::RetLightCompensation(int territory) const {
+    if (territory < 0 || (territory != miLitTerritories[0] && territory != miLitTerritories[1]))
+        return {1.0f, 1.0f, 1.0f, 1.0f};
+    return {1.0f / mfLight, 1.0f / mfLight, 1.0f / (mfLight * 0.75f + 0.25f), 1.0f};  // 0x827e41fc
+}
+
+// 0x821f0348 for the two territories of a quarrel.
+XBJam::Colour CLevelView::TerritoryColour(const STerritory& t, float alpha) const {
+    const XBJam::Colour light = RetLightCompensation(static_cast<int>(&t - mTerritories.data()));
+    const float shade = t.visual.RetBrightness();
+    return {shade * light.x, shade * light.y, shade * light.z, alpha};
 }
 
 void CLevelView::SetDecorations(int territory, bool shown) {
@@ -314,8 +398,7 @@ void CLevelView::UpdateDecorations(STerritory& t, float dt) {
             mpTree->AddRenderObject(model, transparent);
         }
         model->SetVisible(t.visible && t.decoration > 0.0f);
-        const float shade = t.visual.RetBrightness();
-        model->SetColour({shade, shade, shade, t.decoration});
+        model->SetColour(TerritoryColour(t, t.decoration));
     }
 }
 
@@ -335,6 +418,7 @@ void CLevelView::UpdateFlag(STerritory& t) {
     const bool shown = (mbFlags || t.detached) && t.visible && t.troops > 0 && t.owner >= 0 && t.owner < 4;
     t.flag->SetVisible(shown);
     if (!shown) return;
+    t.flag->SetColour(RetLightCompensation(static_cast<int>(&t - mTerritories.data())));
     constexpr int kFirstFlagFrame = 0x22;
     constexpr int kPole = 0x26;  // the digits follow it
     const int step = static_cast<int>(t.flagTime * 15.0f) % 4;
@@ -452,7 +536,7 @@ void CLevelView::UpdateSelector(float dt) {
         if (!data) return;
         mpArrow = mManager.CreateModel3D(nullptr, data);
         const float a = CSelector::kAmbient;
-        mpArrow->SetAmbient({a, a, a, 0.0f});
+        mpArrow->SetGlowColour({a, a, a, 0.0f});
         mpTree->AddRenderObject(mpArrow, false);
     }
     mpArrow->SetVisible(mSelector.RetVisible());
