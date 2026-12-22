@@ -207,6 +207,13 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
     Apply();
 }
 
+// 0x82196118
+float CGameCamera::RetZoom(float focusHeight) const {
+    const float ground = focusHeight + 5.0f;
+    const float range = mvStrategic.y - ground;
+    return range != 0.0f ? (mvEye.y - ground) / range : 1.0f;
+}
+
 void CGameCamera::Update(float dt) {
     if (miState == kOrbit && mbMoving) {
         const float frames = std::min(dt * kOrbitFps, mfOrbitFrames);

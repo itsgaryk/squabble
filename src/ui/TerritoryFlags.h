@@ -1,18 +1,7 @@
 #pragma once
-// The troop count flags that stand on the territories (DECOMP-144): a pole with a small
-// white flag. The original draws them as part of CTerritory.
-#include <vector>
-
+// The troop flags stand in the 3D world (CLevelView, 0x821ef970). This HUD part draws nothing
+// any more; it stays until the match HUD (ui/MatchHud.h) stops calling it.
 #include "ui/HudModel.h"
-
-namespace XBJam {
-class CBitmapText;
-class CSprite;
-}  // namespace XBJam
-
-namespace XBJam {
-class CTexture;
-}  // namespace XBJam
 
 namespace ui {
 
@@ -20,19 +9,8 @@ class CHudCanvas;
 
 class CTerritoryFlags {
 public:
-    explicit CTerritoryFlags(CHudCanvas& canvas);
-    // `time` is the HUD's running time, for the flashing.
-    void Sync(const SHudModel& m, float time);
-
-private:
-    struct SMarker {
-        XBJam::CSprite* pole = nullptr;
-        XBJam::CSprite* flag = nullptr;
-        XBJam::CBitmapText* count = nullptr;
-    };
-    CHudCanvas& mCanvas;
-    XBJam::CTexture* mpGeneral;
-    std::vector<SMarker> mMarkers;
+    explicit CTerritoryFlags(CHudCanvas&) {}
+    void Sync(const SHudModel&, float /*time*/) {}
 };
 
 }  // namespace ui

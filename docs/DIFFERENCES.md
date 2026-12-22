@@ -36,7 +36,7 @@ Later work may correct these to match the original more closely. It must not rem
 | Onlookers make a word (DECOMP-141, PRs 38, 41 and 42) | 0x821e5064 scores the word, 0x8284cd84 holds its points. They earn a fifth of their score as spoils (0x821d9210). They are told to hurry when one side has answered, and have 1.5 s left when both have (0x821e5a30). Their points show at once (0x821e6c94) | A knocked-out player watches only when several people play (`Ceremony_StartQuarrelAnagramKnockedOut`); alone, the match ends for them (0x82195540). Passing with LT+RT is squabble's own |
 | Word points and the extra troop (DECOMP-142, PRs 38 and 41) | 50 points earn one backup troop (0x821cdd08). A fighter earns the word's score, with no bonus on top (0x821df688, 0x821e01c8). A winning attacker also earns the chest (0x821d6c00), a word that uses every letter earns 50 (0x821e3b08), and wiping a player out takes their spoils (0x82190820) | How the meter is drawn |
 | Info bar (DECOMP-143, PRs 40 and 41) | `CInfoBar` (update 0x821acd18) | Layout, speed, colours, and definitions taken from a word's root |
-| Raised territories, arrow, flags (DECOMP-144, PR 40) | `CSelector` 0x821e9ff8, `CTerritory::Update` 0x821f0c58 | Height, speed, sizes |
+| Raised territories, arrow, flags (DECOMP-144, PR 40) | `CSelector` 0x821e9ff8, `CTerritory::Update` 0x821f0c58; heights, times and sizes are the original's (DECOMP-207) | The highlight texture laid over a territory, the dust when one is taken, and the decorations fading are not drawn yet |
 
 PRs 33, 35 and 36 were decomp work, not changes the owner asked for after a test.
 

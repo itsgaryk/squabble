@@ -627,7 +627,7 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
     if (s.renderManager) {
         if (!s.levelView) s.levelView = std::make_unique<CLevelView>(*s.renderManager, *s.gameTree3D);
         s.ambient.Reset();
-        s.levelView->Build(*s.level);
+        s.levelView->Build(*s.level, &s.ambient);
         s.levelView->SyncOwners(s.game->RetMap());
         if (assemble) s.levelView->SetAllTerritoriesVisible(false);
         // The strategic camera of the level (GameCamera.lua tables, in the

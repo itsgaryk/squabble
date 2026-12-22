@@ -73,6 +73,10 @@ public:
     // 0x82197800 (and the orbit/track updates of 0x82199448).
     void Update(float dt);
 
+    // How far out the camera is, for the troop flags' size (0x82196118): 1 at the strategic
+    // view, 0 level with `focusHeight`, where the territory it looks at stands.
+    float RetZoom(float focusHeight) const;
+
     XBJam::Vec3 RetEye() const { return mvEye; }
     XBJam::Vec3 RetLookAt() const { return mvLook; }
 

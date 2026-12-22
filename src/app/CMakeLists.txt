@@ -12,6 +12,8 @@ add_library(squabble_app STATIC
   MatchHost.cpp
   MatchInput.cpp
   MatchMap.cpp
+  Selector.cpp
+  TerritoryVisual.cpp
   MatchState.cpp
   MatchTurn.cpp
   PlayerProfile.cpp
