@@ -28,6 +28,7 @@
 
 namespace XBJam {
 class CRenderTree;
+class CSprite;
 }
 
 namespace ui {
@@ -67,6 +68,9 @@ struct SFrontEndState {
     bool inGameMenus = false;          // 0x8284b6a3: Settings offers the camera settings
 };
 
+// 0x821a4cf8: the tints of the panel behind the menus.
+enum class EBackdrop { None, Green, Blue, Red, Yellow, Purple };
+
 class CFrontEnd {
 public:
     using Factory = std::function<std::unique_ptr<CXuiScene>(CFrontEnd&)>;
@@ -98,6 +102,9 @@ public:
     // Squabble addition (mouse): see CXuiScene::OnPointer.
     bool OnPointer(float x, float y, bool click);
     void Update(float dt);
+    // Fades the tinted panel behind the menus in, or out (None).
+    void SetBackdrop(EBackdrop colour);
+    EBackdrop RetBackdrop() const { return meBackdrop; }
 
     CXuiScene* RetCurrentScene() const;   // top of the chain
     // The scene registered as the game's current menu (0x8283fe50): set by
@@ -140,6 +147,7 @@ private:
     void Apply(const SRequest& r);
     void Flush();
     void Destroy(std::unique_ptr<SEntry> entry);
+    void UpdateBackdrop(float dt);
 
     IFrontEndServices& mServices;
     std::map<std::string, Factory> mFactories;
@@ -151,6 +159,10 @@ private:
     CXuiScene* mpcActive = nullptr;
     SFrontEndState mState;
     XBJam::CRenderTree* mpcTree = nullptr;
+    XBJam::CSprite* mpcSheet = nullptr;     // the white the menus stand on
+    XBJam::CSprite* mpcBackdrop = nullptr;  // 0x8284b5f0
+    EBackdrop meBackdrop = EBackdrop::None;
+    float mfBackdropAlpha = 0.0f;           // 0x8284b69c
     std::string msLastError;
     int miNextHandle = 1;
     float mfPulseSpeed = 1.5f;  // radians per second of the shared button pulse (0x821a7ed8)

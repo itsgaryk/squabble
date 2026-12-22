@@ -71,6 +71,7 @@ public:
     virtual const char* RetClassName() const = 0;
 
     // ---- helpers ---------------------------------------------------------
+    XBJam::CSprite* RetLogo() const { return mpcLogo; }  // +0x30
     // 0x8213ec28: title strip + one CMenuButton per definition. Focuses the
     // first button when focusIndex != 0 and makes buttons[backIndex] the
     // back button when backIndex != count.
