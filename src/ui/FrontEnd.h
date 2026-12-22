@@ -143,7 +143,7 @@ private:
     XBJam::CRenderTree* mpcTree = nullptr;
     std::string msLastError;
     int miNextHandle = 1;
-    float mfPulseSpeed = 6.0f;  // radians per second of the shared button pulse
+    float mfPulseSpeed = 1.5f;  // radians per second of the shared button pulse (0x821a7ed8)
 };
 
 }  // namespace ui

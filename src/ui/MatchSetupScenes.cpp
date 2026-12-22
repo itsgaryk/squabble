@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
+
+#include "engine/Storage.h"
 
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
@@ -23,8 +26,8 @@ constexpr float kFooterScale = 0.7f;  // 0x82006f74
 constexpr float kOptionScale = 0.8f;  // 0x82006fb0
 constexpr float kListX = 470.0f;      // 0x820077f8
 constexpr float kListY = 290.0f;      // 0x82006d2c
-constexpr float kChallengeListX = 450.0f;  // 0x8200787c
-constexpr float kChallengeListY = 397.0f;  // 0x8200788c
+constexpr float kLevelWheelX = 450.0f;  // 0x8200787c
+constexpr float kLevelWheelY = 397.0f;  // 0x8200788c
 constexpr float kAutoStartTime = 10.0f;    // 0x82002520
 constexpr float kPromptX = 150.0f;         // 0x82006f5c: "Select" prompt home
 constexpr float kPromptHiddenX = -200.0f;  // 0x82006d28: moved off for locked levels
@@ -174,6 +177,13 @@ void COpponentSelectScene::OnInit() {
     for (int& pick : maiPicks) pick = -1;
 }
 
+// 0x82149cb0: the option itself is the wheel; its button stays out of sight.
+void COpponentSelectScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    RetButton(0)->SetIsVisible(false);
+}
+
+// 0x82149ad0
 void COpponentSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
@@ -294,6 +304,13 @@ void CMapSelectScene::OnInit() {
                                                CSelectionList::Type_Maps);
 }
 
+// 0x8214a0c8: the option itself is the wheel; its button stays out of sight.
+void CMapSelectScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    RetButton(0)->SetIsVisible(false);
+}
+
+// 0x8214a060
 void CMapSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
@@ -631,12 +648,26 @@ const char* SelectedCue(int challengeType) {
         default: return "World_Series_Level_Selected";  // 0x820088d4
     }
 }
+// The play pal's line for a level: tables 0x827e3268 (world cup),
+// 0x827e3548 (player cup) and 0x827e3888 (challenges).
+std::string ProgressLine(int challengeType, int level, int medal) {
+    static constexpr const char* kStates[] = {"Bronze", "Silver", "Gold", "Available"};
+    static constexpr const char* kChallenges[] = {"Rampage", "Fightback", "Colossus", "Prisoner"};
+    const std::string state = kStates[std::clamp(medal, 0, 3)];
+    const auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
+    if (challengeType == 0)
+        return std::string("PlayPal_") + kChallenges[std::clamp(level / 3, 0, 3)] + "_Challenge_" + state + "_" +
+               two(level % 3 + 1);
+    return std::string(challengeType == 1 ? "PlayPal_Showdown_" : "PlayPal_Domination_") + state + "_" + two(level + 1);
+}
 }  // namespace
 
+// 0x82157738: player cup
+// 0x82157cd0: challenges
 // 0x82157170 (cup), 0x82157738 (player cup), 0x82157cd0 (challenge). The
 // console also built the preview texts (Script_QuarrelPreview,
-// GameModeComplete) and the play pal avatar; the medal and unlock display
-// needs the player profile and is not reconstructed.
+// GameModeComplete), the play pal avatar with a trophy for the lowest medal,
+// and the opponents' avatars; those are not reconstructed.
 void CChallengeSelectScene::OnInit() {
     CXuiScene::OnInit();
     CreateBasicSetup(msTitleKey, 2, kCupSelectButtons, 1);
@@ -645,18 +676,44 @@ void CChallengeSelectScene::OnInit() {
     RetButton(0)->SetSelectSound(SelectedCue(miChallengeType));
     const bool challenge = miChallengeType == 0;
     mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), miCount, mpEntries,
-                                               challenge ? kChallengeListX : kListX,
-                                               challenge ? kChallengeListY : kListY, miListType);
+                                               kLevelWheelX, kLevelWheelY, miListType);
+    mpcList->SetWraps(challenge);  // +0x48 is cleared for the cups
+    ShowProgress();
     miValue = -1;
     mbConfirmed = false;
     mfAutoStart = 0.0f;
 }
 
+// 0x82142e50: world cup
+// 0x82143818: player cup
+// 0x82143910: challenges
 void CChallengeSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
 }
 
+// 0x8214c910: player cup
+// 0x8214cb80: challenges
+// 0x8214be00 / 0x8214c910 / 0x8214cb80: arriving shows the progress, plays
+// the mode's music (its winner's once every level is passed) and the line of
+// the level shown.
+void CChallengeSelectScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) return;
+    ShowProgress();
+    bool all = true;
+    for (int i = 0; i < mpcList->RetCount(); ++i) all = all && mpcList->RetMedal(i) < CSelectionList::Medal_Available;
+    static constexpr const char* kMusic[3][2] = {
+        {"Product_Ambience_04", "Product_Ambience_Challenge_Winner"},      // 0x820078d4, 0x820078e8
+        {"Product_Ambience_03", "Product_Ambience_Showdown_Winner"},       // 0x82007894, 0x820078a8
+        {"Product_Ambience_02", "Product_Ambience_World_Series_Winner"}};  // 0x82006fd4, 0x82006fe8
+    Services().CrossfadeMusic(1.0f, kMusic[miChallengeType][all ? 1 : 0]);
+    const std::string line = mpcList->RetPlayPal(mpcList->RetIndex());
+    if (!line.empty()) Services().PlayPal(line);
+}
+
+// 0x82159c08: player cup
+// 0x8215a618: challenges
 // 0x82159320 / 0x82159c08 / 0x8215a618: a selected level starts by
 // itself after 10 s.
 void CChallengeSelectScene::Update(float dt) {
@@ -672,6 +729,70 @@ void CChallengeSelectScene::Update(float dt) {
         }
     }
     CXuiScene::Update(dt);
+}
+
+// 0x821433d8: world cup progress
+// 0x8214ae38: player cup progress
+// 0x8214b520: challenge progress
+void CChallengeSelectScene::ShowProgress() {
+    using XBJam::CStorage;
+    const int type = miChallengeType;  // 0 challenge, 1 showdown, 2 domination
+    const int count = mpcList->RetCount();
+    const int doneAt = type == 2 ? CStorage::kDominationWon : CStorage::kChallengePassed;
+    const int bestAt = type == 2 ? CStorage::kDominationBest
+                       : type == 1 ? CStorage::kShowdownBest
+                                   : CStorage::kChallengeBest;
+    const int beaten = type == 1 ? Services().RetProfileValue(CStorage::kShowdownsBeaten) : 0;
+    std::vector<bool> done(count), open(count);
+    for (int i = 0; i < count; ++i) {
+        if (type == 1) {
+            done[i] = i < beaten;
+            open[i] = i <= beaten;
+        } else {
+            done[i] = Services().RetProfileValue(doneAt + i) == 1;
+            // A challenge also counts as passed once its best reaches gold.
+            if (type == 0)
+                done[i] = done[i] ||
+                          Services().RetProfileValue(bestAt + i) >= Services().RetChallengeThreshold(type, i, 2);
+        }
+    }
+    if (type != 1) {
+        // A passed level opens the next; challenges come in groups of three
+        // whose first level is always open.
+        for (int i = 0; i < count; ++i) {
+            const bool first = type == 0 ? i % 3 == 0 : i == 0;
+            open[i] = first || done[i] || (i > 0 && done[i - 1]);
+        }
+    }
+
+    for (int i = 0; i < count; ++i) {
+        const int best = Services().RetProfileValue(bestAt + i);
+        const int silver = Services().RetChallengeThreshold(type, i, 1);
+        const int gold = Services().RetChallengeThreshold(type, i, 2);
+        int medal = open[i] ? CSelectionList::Medal_Available : CSelectionList::Medal_Locked;
+        if (done[i]) {
+            // A showdown counts attacks, so fewer is better.
+            const bool isGold = type == 1 ? best <= gold : best >= gold;
+            const bool isSilver = type == 1 ? best <= silver : best >= silver;
+            medal = isGold     ? CSelectionList::Medal_Gold
+                    : isSilver ? CSelectionList::Medal_Silver
+                               : CSelectionList::Medal_Bronze;
+        }
+        mpcList->SetLocked(i, !open[i]);
+        mpcList->SetMedal(i, medal);
+        if (open[i]) mpcList->SetPlayPal(i, ProgressLine(type, i, medal));
+    }
+
+    // The level just played if it is still to pass, else the next one after
+    // it, else the first one to pass.
+    const SFrontEndState& state = FrontEnd().State();
+    const int played = state.challengeType == type ? state.challengeLevelId : -1;
+    int focus = -1;
+    for (int i = std::max(played, 0); focus < 0 && i < count; ++i)
+        if (open[i] && !done[i]) focus = i;
+    for (int i = 0; focus < 0 && i < count; ++i)
+        if (open[i] && !done[i]) focus = i;
+    mpcList->TurnTo(focus >= 0 ? focus : std::max(played, 0));
 }
 
 // 0x821580c0 (challenge) / 0x82157568 (cup) and the player cup's: the
@@ -691,6 +812,8 @@ void CChallengeSelectScene::Confirm() {
     NavigateForward("GameConnectScene.xur");
 }
 
+// 0x82159e28: player cup
+// 0x8215a8e0: challenges
 // 0x82159628 / 0x82159e28 / 0x8215a8e0
 void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
     const bool press = IsPress(vk);
@@ -739,7 +862,8 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
             Services().PlaySound("Back");
             mpcList->Unselect();
             RetButton(0)->SetTextKey("Option_Select");
-            if (const char* pal = mpcList->RetEntry(mpcList->RetIndex()).playPal) Services().PlayPal(pal);
+            const std::string pal = mpcList->RetPlayPal(mpcList->RetIndex());
+            if (!pal.empty()) Services().PlayPal(pal);
             *handled = true;
         }
     }
@@ -750,6 +874,7 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
     if (!*handled) CXuiScene::OnKeyDown(vk, user, handled);
 }
 
+// 0x8214a9d0: player cup
 // 0x8214b280: Back.
 void CChallengeSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);

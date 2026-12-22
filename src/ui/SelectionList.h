@@ -8,11 +8,11 @@
 //   +0x2c type, +0x30 state, +0x34 queued scrolls, +0x38 scroll speed,
 //   +0x3c scroll direction, +0x50 / +0x51 shown, +0x54 fade time
 //
-// The original draws the entries on a rotating wheel (each entry's angle is
-// in its table, e.g. 324, 288 ... for the opponents) and fades the wheel in
-// once the play pal avatar is ready. Squabble keeps the selection logic and
-// draws the arrows plus the current entry (label and picture); the wheel
-// animation is not reconstructed yet.
+// The entries turn on a wheel (each entry's angle is in its table, e.g. 324,
+// 288 ... for the opponents). Cups and challenges unfold as they appear and
+// show the current level in the middle. The console drew the players' Xbox
+// avatars on the opponent and player cup wheels; squabble shows the tables'
+// placeholder pictures.
 #include <string>
 #include <vector>
 
@@ -35,7 +35,7 @@ struct SListEntry {
     const char* playPal; // +0x20 play pal line when the entry comes round
     int value;           // +0x24 RetValue
     int frame;           // +0x28 General.xbjampack picture
-    int stat;            // +0x2c profile statistic of the cup/challenge (-1 none)
+    int stat;            // +0x2c General.xbjampack picture of a cup level (-1 none)
 };
 
 class CSelectionList {
@@ -52,8 +52,10 @@ public:
     CSelectionList(const CSelectionList&) = delete;
     CSelectionList& operator=(const CSelectionList&) = delete;
 
-    // 0x8215f050 / 0x8215f3c8: one entry back / forward (wrapping). False
-    // while hidden or selected.
+    // 0x8215f050 / 0x8215f3c8: one entry back / forward. A wheel that wraps
+    // passes over taken (opponents) or locked entries; one that does not
+    // (+0x48: the world and player cups) stops at its ends and at a locked
+    // entry. False when nothing moved, or while hidden or selected.
     bool ScrollLeft();
     bool ScrollRight();
     void Update(float dt);                        // 0x8215f758
@@ -70,35 +72,73 @@ public:
     // unlocked yet). Squabble has no profile yet: nothing is locked.
     bool RetIsLocked(int index) const;
     void SetLocked(int index, bool locked);
-    // 0x8215ea40: a scroll is still moving.
-    bool RetIsScrolling() const { return false; }
+    void SetWraps(bool wraps) { mbWraps = wraps; }
+    // 0x82160430: the ring of a cup or challenge entry (-1 none, the rest of
+    // the lists).
+    enum EMedal { Medal_None = -1, Medal_Bronze = 0, Medal_Silver, Medal_Gold, Medal_Available, Medal_Locked };
+    void SetMedal(int index, int medal);
+    int RetMedal(int index) const;
+    // 0x8215ea40: the wheel is still turning or unfolding; it takes no
+    // input until it stops.
+    bool RetIsScrolling() const;
 
     int RetState() const { return miState; }
     void SetState(int state) { miState = state; }
     // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
-    void Select() { miState = State_Selected; }
-    void Unselect() { miState = State_Browsing; }
+    void Select();
+    void Unselect() { miState = State_Browsing; }  // 0x8215ea20
     void SetIndex(int index);
+    // 0x8215edc0: turns the wheel to an entry instead of jumping to it.
+    void TurnTo(int index);
+    // The play pal line of an entry; cups and challenges change it with the
+    // player's progress (0x8215ecf0).
+    void SetPlayPal(int index, std::string key);
+    std::string RetPlayPal(int index) const;
 
     // Squabble addition (mouse): what a screen point (1280x720) touches.
     enum EHit { Hit_None = 0, Hit_Left, Hit_Right, Hit_Centre };
     int HitTest(float x, float y) const;
 
 private:
+    struct SItem {
+        float angle = 0, scale = 0, alpha = 0;
+        float fromAngle = 0, fromScale = 0, fromAlpha = 0;
+        float toAngle = 0, toScale = 0, toAlpha = 0;
+        XBJam::CSprite* picture = nullptr;
+        XBJam::CSprite* ring = nullptr;
+        XBJam::CSprite* gloss = nullptr;
+        XBJam::CSprite* lock = nullptr;
+        XBJam::CSprite* glow = nullptr;
+    };
+
+    bool RetIsLevelWheel() const { return miType == Type_Cups || miType == Type_PlayerCup; }
+    float RetOpenFactor() const;
+    void RetEntryPosition(int index, float* x, float* y) const;
+    void Place(float time);  // the wheel turns to the current entry
     void Refresh();
+    void Draw();
+    bool Scroll(int step);
 
     IFrontEndServices& mServices;
     std::vector<SListEntry> mEntries;
     std::vector<bool> mUsed;
     std::vector<bool> mLocked;
+    std::vector<int> mMedals;
+    std::vector<std::string> mPals;
+    std::vector<SItem> mItems;
+    bool mbWraps = true;
     float mfX, mfY;
     int miType;
     int miIndex = 0;
     int miState = State_Browsing;
     XBJam::CRenderTree* mpcTree = nullptr;
     XBJam::CSprite* mpcArrow[2] = {};
-    XBJam::CSprite* mpcPicture = nullptr;
+    XBJam::CSprite* mpcPreview = nullptr;
     XBJam::CBitmapText* mpcLabel = nullptr;
+    XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
+    float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen
+    float mfOpen = 0.0f, mfMove = 1.0f;
+    float mfPulse = 0.0f, mfWobble = 0.0f, mfGlow = 1.3f;
 };
 
 }  // namespace ui

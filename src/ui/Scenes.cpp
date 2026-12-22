@@ -174,6 +174,7 @@ void CMainMenuScene::OnInit() {
     Services().PlaySound("Mode_Select");
 }
 
+// 0x82141ce0
 void CMainMenuScene::OnDestroy() {
     if (XBJam::CRenderManager* rm = Services().RetRenderManager()) {
         if (mpcVersion) rm->DestroyBitmapText(mpcVersion);
