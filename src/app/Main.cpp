@@ -42,6 +42,7 @@
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
+#include "app/PlayerProfile.h"
 #include "app/Screenshot.h"
 #include "engine/App.h"
 #include "engine/Debug.h"
@@ -173,6 +174,7 @@ int main(int argc, char** argv) {
     if (!scene.empty()) options.firstScene = scene;
     if (!language.empty()) options.language = language;
     app::CGameGlobals::Install(options);
+    app::CPlayerProfile::Install();  // saved settings and progress
     if (!level.empty()) {
         app::CGameGlobals::AddInitStep([level, ceremony] {
             if (!app::CGameGlobals::LoadLevel(level, !ceremony.empty())) {

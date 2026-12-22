@@ -157,7 +157,7 @@ int ObjectMethod(lua_State* L) {
     return 0;
 }
 
-// 0x82226bb0: the bank name (argument 1) is ignored.
+// 0x82226bb0 (the cue is played through 0x82226b60): the bank name (argument 1) is ignored.
 int LuaPlaySound(lua_State* L) {
     if (const char* cue = lua_tostring(L, 2)) Manager(L).PlayCue(cue);
     return 0;

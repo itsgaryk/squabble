@@ -56,6 +56,9 @@ public:
     // 0x822193d0: updates every thread and deletes the finished ones.
     void Update(float dt);
 
+    // 0x82218d60 (wrapper 0x82200250): pauses or resumes every script; the
+    // original does this while its pause screen is up (0x821a2740).
+    void SetPaused(bool paused);
     // 0x82219468 (wrapper 0x82200240): deletes every thread.
     void KillAllThreads();
 
@@ -90,7 +93,7 @@ private:
     struct ThreadEntry {
         CLuaThread* thread;
         int id;
-        bool paused;  // +0x10: skipped by Update (never set by the scripts)
+        bool paused;  // +0x10: skipped by Update (set by SetPaused)
     };
 
     static void* Allocate(void* userData, void* block, size_t oldSize, size_t newSize);
