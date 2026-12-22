@@ -223,6 +223,11 @@ void UpdateMapPresentation(float dt) {
     const int shot = camera ? camera->RetState() : CGameCamera::kStrategic;
     const bool sideShot = quarrel && (shot == 9 || shot == CGameCamera::kQuarrelSide ||
                                       shot == CGameCamera::kQuarrelCut || shot == CGameCamera::kQuarrelSideFar);
+    // The two quarrelling territories have their decorations while the camera is close (the side
+    // view 0x821d6590 to the way back, 0x821dda78).
+    const bool closeUp = sideShot || (quarrel && (shot == CGameCamera::kQuarrelKick || shot == CGameCamera::kQuarrelNudge ||
+                                                  shot == CGameCamera::kQuarrelClose));
+    for (int i = 0; i < count; ++i) view->SetDecorations(i, closeUp && (i == h.moveFrom || i == h.moveTo));
     view->ClearDetachedFlags();
     const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
     if (sideShot && h.moveFrom >= 0 && h.moveTo >= 0) {

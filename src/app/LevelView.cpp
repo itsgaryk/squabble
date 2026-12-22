@@ -145,7 +145,13 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             if (territory >= 0) {
                 mTerritories[territory].models.push_back(model);
                 mTerritories[territory].baseMatrices.push_back(model->RetWorldMatrix());
-                if (object.territory) mTerritories[territory].data = data;
+                mTerritories[territory].seeThrough.push_back(object.transparent);
+                if (object.territory) {
+                    mTerritories[territory].data = data;
+                    mTerritories[territory].body = model;
+                } else {
+                    model->SetVisible(false);  // not in the scene until a quarrel (0x821f2360)
+                }
             }
         } else {
             ++miMissing;
@@ -166,13 +172,14 @@ void CLevelView::SetTerritoryVisible(int territory, bool visible) {
     // A territory that is put on the board drops into place (state 1 of 0x821f0c58).
     if (visible && !t.visible) t.visual.SetState(CTerritoryVisual::EState::DropIn);
     t.visible = visible;
-    for (XBJam::CModel3D* model : t.models) model->SetVisible(visible);
+    for (XBJam::CModel3D* model : t.models) model->SetVisible(visible && (model == t.body || t.decoration > 0.0f));
 }
 
 void CLevelView::SetAllTerritoriesVisible(bool visible) {
     for (STerritory& t : mTerritories) {
         t.visible = visible;
-        for (XBJam::CModel3D* model : t.models) model->SetVisible(visible);
+        for (XBJam::CModel3D* model : t.models)
+            model->SetVisible(visible && (model == t.body || t.decoration > 0.0f));
     }
 }
 
@@ -258,7 +265,36 @@ void CLevelView::UpdateTerritory(STerritory& t, float dt) {
         t.models[i]->SetColour({shade, shade, shade, 1.0f});
         t.models[i]->SetAmbient({glow, glow, glow, 0.0f});
     }
+    UpdateDecorations(t, dt);
     UpdateFlag(t);
+}
+
+void CLevelView::SetDecorations(int territory, bool shown) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    mTerritories[territory].decorated = shown;
+}
+
+// 0x821f0ab8 and 0x821f03d0. The times are the camera moves' (75 and 25 from 0x82195fe8) taken
+// as sixtieths of a second (0x821efe30).
+void CLevelView::UpdateDecorations(STerritory& t, float dt) {
+    const float before = t.decoration;
+    t.decoration = t.decorated ? std::min(1.0f, t.decoration + dt * 60.0f / 75.0f)
+                               : std::max(0.0f, t.decoration - dt * 60.0f / 25.0f);
+    if (t.decoration <= 0.0f && before <= 0.0f) return;
+    for (size_t i = 0; i < t.models.size(); ++i) {
+        XBJam::CModel3D* model = t.models[i];
+        if (model == t.body) continue;
+        // While it fades it is drawn with the transparent objects.
+        const bool transparent = t.decoration < 1.0f || t.seeThrough[i];
+        if (model->RetTransparent() != transparent) {
+            mpTree->RemoveRenderObject(model);
+            model->SetTransparent(transparent);
+            mpTree->AddRenderObject(model, transparent);
+        }
+        model->SetVisible(t.visible && t.decoration > 0.0f);
+        const float shade = t.visual.RetBrightness();
+        model->SetColour({shade, shade, shade, t.decoration});
+    }
 }
 
 void CLevelView::DetachFlag(int territory, XBJam::Vec3 point) {

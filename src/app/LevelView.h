@@ -69,6 +69,9 @@ public:
     void BounceTerritory(int territory, bool big) { mTerritories[territory].visual.Bounce(big); }
     // How far the territory stands out of the board.
     float RetTerritoryRaise(int territory) const { return mTerritories[territory].visual.RetOffset(); }
+    // A territory's decorations (the objects nested in it) are only drawn close up: the original
+    // fades them in over the two territories of a quarrel and out again afterwards (0x821efe30).
+    void SetDecorations(int territory, bool shown);
     // While a match is being played an owner change is shown over a second (0x821f1c30).
     void SetAnimateCaptures(bool animate) { mbAnimateCaptures = animate; }
 
@@ -95,6 +98,10 @@ public:
 private:
     struct STerritory {
         XBJam::CModelData* data = nullptr;       // the territory model (unique per territory)
+        XBJam::CModel3D* body = nullptr;         // its object; the other models are decorations
+        std::vector<bool> seeThrough;            // parallel to models: drawn transparent when opaque
+        bool decorated = false;
+        float decoration = 0.0f;                 // +0x11c..+0x128: alpha of the decorations
         std::vector<XBJam::CModel3D*> models;    // territory model and its decorations
         std::vector<XBJam::Mat4> baseMatrices;   // parallel to models
         CTerritoryVisual visual;
@@ -112,6 +119,7 @@ private:
     void ApplyOwner(STerritory& t, int owner);
     void RecolourDecoration(XBJam::CModel3D& model, int owner);
     void UpdateTerritory(STerritory& t, float dt);
+    void UpdateDecorations(STerritory& t, float dt);
     void UpdateFlag(STerritory& t);
     void UpdateSelector(float dt);
 
