@@ -115,6 +115,14 @@ struct SGameReview {
     float fAnswerTime = 0.0f;        // +0x84 seconds
 };
 
+// A territory in a squad's chain, for the line of dots drawn between them (0x821f1d88).
+struct SSquadLink {
+    int iTerritory = -1;
+    bool bActive = false;  // the squad has won an attack this turn
+    int iNext = -1;        // the squad's next territory in the order they joined, -1 at the end
+    int iPrevious = -1;
+};
+
 // 0x1c-byte per-owner turn record (+0x2dc + owner * 0x1c).
 struct SOwnerTurnData {
     int iWins = 0;        // +0x2dc attacks won this turn (reset each turn)
@@ -142,6 +150,12 @@ public:
     // 0x821ceba8: wins of squad iSquadId, or -1.
     int RetSquadWins(int iSquadId) const;
     const std::vector<SSquad>& RetSquads() const { return m_aSquads; }
+
+    // 0x821cf4e8: every squad's win count back to 0, when the turn's reinforcements arrive.
+    void ClearSquadWins();
+    // 0x821cef50: the chains of all squads. The original redraws them after a win, a rampage's
+    // end, ClearSquadWins and InitNewRound.
+    std::vector<SSquadLink> RetSquadLinks() const;
 
     // 0x821cf060 CPlayerData::SetGameReviewStat (AttackerWins): squad
     // iSquadId took iNewTerritory, beating iKilled troops and taking

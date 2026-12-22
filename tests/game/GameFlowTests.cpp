@@ -506,3 +506,21 @@ TEST(ArtificialAnswerTimes) {
     CHECK(actions >= 1);
     CHECK(!answer.Update(0.25f));
 }
+
+TEST(SquadChains) {
+    CGame game;
+    game.Create(gametest::MakeRing(4, 2, 1));
+    CPlayerData& data = game.RetMap().RetPlayerData();
+    data.InitNewRound(0, {0, 2});
+    CHECK_EQ(data.RetSquadLinks().size(), size_t{2});
+    CHECK(!data.RetSquadLinks()[0].bActive);
+    data.AttackerWon(game.RetMap(), 0, 1, 0, 1);
+    const std::vector<SSquadLink> links = data.RetSquadLinks();
+    CHECK_EQ(links.size(), size_t{3});
+    CHECK(links[0].bActive && links[0].iNext == 1 && links[0].iPrevious == -1);
+    CHECK(links[1].iTerritory == 1 && links[1].iNext == -1 && links[1].iPrevious == 0);
+    CHECK(!links[2].bActive);
+    data.ClearSquadWins();
+    CHECK_EQ(data.RetSquadWins(0), 0);
+    CHECK(!data.RetSquadLinks()[0].bActive);
+}

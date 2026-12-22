@@ -54,6 +54,22 @@ int CPlayerData::RetSquadWins(int iSquadId) const {
     return -1;
 }
 
+// 0x821cf4e8
+void CPlayerData::ClearSquadWins() {
+    for (SSquad& s : m_aSquads) s.iWins = 0;
+}
+
+// 0x821cef50
+std::vector<SSquadLink> CPlayerData::RetSquadLinks() const {
+    std::vector<SSquadLink> aLinks;
+    for (const SSquad& s : m_aSquads) {
+        const std::vector<int>& ai = s.aiTerritories;
+        for (size_t i = 0; i < ai.size(); ++i)
+            aLinks.push_back({ai[i], s.iWins != 0, i + 1 < ai.size() ? ai[i + 1] : -1, i > 0 ? ai[i - 1] : -1});
+    }
+    return aLinks;
+}
+
 // 0x821cf060 CPlayerData::SetGameReviewStat
 void CPlayerData::AttackerWon(CMap& map, int iSquadId, int iKilled, int iPrisoners,
                               int iNewTerritory, int iDefenderDifficulty) {

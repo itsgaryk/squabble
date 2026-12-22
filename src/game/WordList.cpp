@@ -245,7 +245,7 @@ bool CWordList::CanMakeWord(std::string_view sWord, std::string_view sRack) {
     return true;
 }
 
-// 0x821f5450
+// 0x821f5450; 0x821f5288 is the same with the words copied into strings
 std::vector<std::string> CWordList::RetWordsFromLetters(float fMaxRating, std::string_view sRack,
                                                         int iMaxLength) const {
     std::vector<std::string> out;

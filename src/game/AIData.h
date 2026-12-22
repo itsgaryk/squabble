@@ -69,13 +69,13 @@ public:
     void SetArtificialPlayerData(int iField, int iValue, std::string_view sValue = {});
 
     int RetNumArtificialPlayers() const { return static_cast<int>(m_aPlayers.size()); }
+    // 0x82171098 CAIData::RetAIData. Its name is what 0x82171128 RetAINameTag returns.
     const SArtificialPlayerData& RetArtificialPlayerData(int i) const { return m_aPlayers[i]; }
-    // RetAIWordIQ
-    int RetAIWordIQ(int i) const { return m_aPlayers[i].iWordIQ; }
+    int RetAIWordIQ(int i) const { return m_aPlayers[i].iWordIQ; }  // 0x82170d40
 
-    const std::array<int, 3>& RetDebugPlayers() const { return m_aiDebugPlayers; }  // 0x82847ff8
-    const std::array<int, 5>& RetMemoryLevels() const { return m_aiMemoryLevels; }  // 0x82848008
-    int RetBonusMultiplier() const { return m_iBonusMultiplier; }                   // 0x82848004
+    const std::array<int, 3>& RetDebugPlayers() const { return m_aiDebugPlayers; }  // 0x82170bc8 (0x82847ff8)
+    const std::array<int, 5>& RetMemoryLevels() const { return m_aiMemoryLevels; }  // 0x82170b80 (0x82848008)
+    int RetBonusMultiplier() const { return m_iBonusMultiplier; }                   // 0x82170b98 (0x82848004)
 
 private:
     int m_iDataType = kDebugPlayerList;  // 0x8284801c
