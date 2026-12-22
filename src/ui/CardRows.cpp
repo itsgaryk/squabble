@@ -64,6 +64,17 @@ constexpr float kPulseSize = 0.1f;
 constexpr float kPulseDecay = 0.04f * 60.0f;              // 0.04 a frame
 constexpr float kPulseSeconds = 5.0f;                     // the clock's last seconds (0x821e9980 sets 0x8284b6b3)
 constexpr float kTwoPi = 6.2831855f;
+
+// Card movements (0x821ae0e0 to 0x821afef8 and the cursor, 0x821b0a58).
+constexpr float kCursorSize = 1.3f;              // the card under the cursor (0x821ae468)
+constexpr float kMoveSeconds = 0.05f;            // to a new place or size
+constexpr float kDealGap = 0.05f;                // between one card and the next
+constexpr float kShufflePop = 0.8f, kShufflePopSeconds = 0.2f;  // 0x821ae1e0
+constexpr float kBackWobble = 40.0f;             // 0x821ae358(1.3, 0.5)
+constexpr float kBackRate = 195.0f * 0.15923566f;
+constexpr float kBackDecay = 50.0f;
+constexpr float kBackSize = 0.004f;
+constexpr float kBumpSeconds = 0.5f, kBumpSize = 0.7f;  // the cursor arriving (0x821b0858)
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
@@ -166,6 +177,8 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
     SyncThought(m, dt);
     const bool on = m.visible && m.quarrel;
     while (mRows.size() < m.rows.size()) mRows.emplace_back();
+    mLetters.resize(mRows.size());
+    mfCursorTime += dt;
     bool cursorShown = false;
     for (size_t r = 0; r < mRows.size(); ++r) {
         std::vector<SCard>& cardsRow = mRows[r];
@@ -178,30 +191,66 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             c.score = mCanvas.MakeSprite(mpCards, cards::kScore1, kCardDepth - 1);
             cardsRow.push_back(c);
         }
-        const float scale = row ? row->scale : 1.0f;
+        const float rowScale = row ? row->scale : 1.0f;
+        std::string& before = mLetters[r];
+        const std::string now = row ? row->letters : std::string();
+        const bool dealt = before.empty() && now.size() > 1;
+        const bool shuffled = before != now && before.size() == now.size() &&
+                              std::is_permutation(before.begin(), before.end(), now.begin());
+        before = now;
         for (size_t i = 0; i < cardsRow.size(); ++i) {
             SCard& c = cardsRow[i];
             if (i >= n) {
                 CHudCanvas::Show(c.face, false);
                 CHudCanvas::Show(c.letter, false);
                 CHudCanvas::Show(c.score, false);
+                c.size = 0.0f;
+                c.used = false;
+                c.wobble = 0.0f;
                 continue;
             }
-            const float x = RetCardX(*row, static_cast<int>(i));
             const char letter = row->letters[i];
-            const bool dim = i < row->dim.size() && row->dim[i];
-            const float alpha = dim ? 0.35f : 1.0f;
+            // A picked letter leaves its place in the rack (0x821af630) and comes back to it.
+            const bool used = i < row->dim.size() && row->dim[i];
+            const float to = RetCardX(*row, static_cast<int>(i));
+            if (dealt) c.wait = kDealGap * static_cast<float>(i);
+            c.x = c.size > 0.0f ? c.x + (to - c.x) * std::min(dt / kMoveSeconds, 1.0f) : to;
+            if (shuffled && !used) c.pop = kShufflePopSeconds;
+            if (c.used && !used) {
+                c.wobble = kBackWobble;
+                c.wobblePhase = 0.0f;
+            }
+            c.used = used;
+            c.wait = std::max(c.wait - dt, 0.0f);
+            const bool underCursor = static_cast<int>(i) == row->cursor;
+            const float wanted = used || c.wait > 0.0f ? 0.0f : underCursor ? kCursorSize : 1.0f;
+            const float step = dt / kMoveSeconds;
+            c.size += std::clamp(wanted - c.size, -step, step);
+            float size = c.size;
+            if (c.pop > 0.0f) {
+                size *= 1.0f + kShufflePop * c.pop / kShufflePopSeconds;
+                c.pop -= dt;
+            }
+            if (c.wobble > 0.0f) {
+                c.wobblePhase += kBackRate * dt;
+                size += c.wobble * std::sin(c.wobblePhase) * kBackSize;
+                c.wobble -= kBackDecay * dt;
+            }
+            const float x = c.x;
+            const float scale = rowScale * size;
+            const float alpha = 1.0f;
+            const bool shown = size > 0.0f;
             if (c.face) {
                 c.face->SetFrame(cards::FaceForOwner(row->owner));
                 c.face->SetPosition(XBJam::Vec2{x, row->y});
                 c.face->SetScale(XBJam::Vec2{scale, scale});
                 c.face->SetOpacity(alpha);
-                c.face->SetVisible(true);
+                c.face->SetVisible(shown);
             }
             const bool q = std::toupper(static_cast<unsigned char>(letter)) == 'Q';
             if (c.letter) {
                 const int f = cards::LetterFrame(letter);
-                c.letter->SetVisible(f >= 0);
+                c.letter->SetVisible(shown && f >= 0);
                 if (f >= 0) c.letter->SetFrame(f);
                 c.letter->SetPosition(XBJam::Vec2{x, row->y + (kLetterY - (q ? 1.0f : 0.0f)) * scale});
                 c.letter->SetScale(XBJam::Vec2{scale, scale});
@@ -210,24 +259,35 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             if (c.score) {
                 const int score = game::CWordList::RetScoreForLetter(letter);
                 const int f = cards::ScoreFrame(score);
-                c.score->SetVisible(f >= 0);
+                c.score->SetVisible(shown && f >= 0);
                 if (f >= 0) c.score->SetFrame(f);
                 const float right = kScoreX + (score >= 10 ? kWideScoreShift : 0.0f);
                 c.score->SetPosition(XBJam::Vec2{x + right * scale, row->y + (kScoreY + (q ? 1.0f : 0.0f)) * scale});
-                const float size = scale * (q ? kQScoreScale : 1.0f);
-                c.score->SetScale(XBJam::Vec2{size, size});
+                const float figure = scale * (q ? kQScoreScale : 1.0f);
+                c.score->SetScale(XBJam::Vec2{figure, figure});
                 c.score->SetOpacity(alpha);
             }
             if (static_cast<int>(i) == row->cursor && mpCardCursor) {
                 mpCardCursor->SetFrame(cards::GlowForOwner(row->owner));
                 mpCardCursor->SetPosition(XBJam::Vec2{x, row->y});
-                mpCardCursor->SetScale(XBJam::Vec2{scale, scale});
+                if (!mbCursorUp) {  // as the words open (0x821dda78)
+                    mbCursorUp = true;
+                    mfCursorBump = kBumpSeconds;
+                }
+                mfCursorBump = std::max(mfCursorBump - dt, 0.0f);
+                const float bump = std::sin((1.0f - mfCursorBump / kBumpSeconds) * kTwoPi * 0.5f);
+                const float swell = rowScale * kCursorSize + kBumpSize * std::max(bump, 0.0f);
+                mpCardCursor->SetScale(XBJam::Vec2{swell, swell});
+                mpCardCursor->SetOpacity(0.75f + 0.25f * std::sin(mfCursorTime * kTwoPi));
                 mpCardCursor->SetVisible(true);
                 cursorShown = true;
             }
         }
     }
-    if (!cursorShown) CHudCanvas::Show(mpCardCursor, false);
+    if (!cursorShown) {
+        CHudCanvas::Show(mpCardCursor, false);
+        mbCursorUp = false;
+    }
 }
 
 }  // namespace ui
