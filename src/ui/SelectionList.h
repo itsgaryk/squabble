@@ -11,7 +11,7 @@
 // The original draws the entries on a rotating wheel (each entry's angle is
 // in its table, e.g. 324, 288 ... for the opponents) and fades the wheel in
 // once the play pal avatar is ready. Squabble keeps the selection logic and
-// draws the arrows plus the current entry (label and picture); the wheel
+// draws the arrows plus the current entry (label, picture, medal and lock); the wheel
 // animation is not reconstructed yet.
 #include <string>
 #include <vector>
@@ -52,8 +52,10 @@ public:
     CSelectionList(const CSelectionList&) = delete;
     CSelectionList& operator=(const CSelectionList&) = delete;
 
-    // 0x8215f050 / 0x8215f3c8: one entry back / forward (wrapping). False
-    // while hidden or selected.
+    // 0x8215f050 / 0x8215f3c8: one entry back / forward. A wheel that wraps
+    // passes over taken (opponents) or locked entries; one that does not
+    // (+0x48: the world and player cups) stops at its ends and at a locked
+    // entry. False when nothing moved, or while hidden or selected.
     bool ScrollLeft();
     bool ScrollRight();
     void Update(float dt);                        // 0x8215f758
@@ -70,6 +72,12 @@ public:
     // unlocked yet). Squabble has no profile yet: nothing is locked.
     bool RetIsLocked(int index) const;
     void SetLocked(int index, bool locked);
+    void SetWraps(bool wraps) { mbWraps = wraps; }
+    // 0x82160430: the ring of a cup or challenge entry (-1 none, the rest of
+    // the lists).
+    enum EMedal { Medal_None = -1, Medal_Bronze = 0, Medal_Silver, Medal_Gold, Medal_Available, Medal_Locked };
+    void SetMedal(int index, int medal);
+    int RetMedal(int index) const;
     // 0x8215ea40: a scroll is still moving.
     bool RetIsScrolling() const { return false; }
 
@@ -79,6 +87,10 @@ public:
     void Select() { miState = State_Selected; }
     void Unselect() { miState = State_Browsing; }
     void SetIndex(int index);
+    // The play pal line of an entry; cups and challenges change it with the
+    // player's progress (0x8215ecf0).
+    void SetPlayPal(int index, std::string key);
+    std::string RetPlayPal(int index) const;
 
     // Squabble addition (mouse): what a screen point (1280x720) touches.
     enum EHit { Hit_None = 0, Hit_Left, Hit_Right, Hit_Centre };
@@ -86,11 +98,15 @@ public:
 
 private:
     void Refresh();
+    bool Scroll(int step);
 
     IFrontEndServices& mServices;
     std::vector<SListEntry> mEntries;
     std::vector<bool> mUsed;
     std::vector<bool> mLocked;
+    std::vector<int> mMedals;
+    std::vector<std::string> mPals;
+    bool mbWraps = true;
     float mfX, mfY;
     int miType;
     int miIndex = 0;
@@ -98,6 +114,8 @@ private:
     XBJam::CRenderTree* mpcTree = nullptr;
     XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CSprite* mpcPicture = nullptr;
+    XBJam::CSprite* mpcMedal = nullptr;  // over the picture
+    XBJam::CSprite* mpcLock = nullptr;   // over both
     XBJam::CBitmapText* mpcLabel = nullptr;
 };
 

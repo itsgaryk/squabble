@@ -158,12 +158,17 @@ public:
     void Update(float dt) override;
     void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214b280
+    void OnTransitionStart(int type) override;
 
     CSelectionList* RetList() const { return mpcList.get(); }
     CSelectionList* RetPointerList() const override { return mpcList.get(); }
 
 private:
     void Confirm();  // 0x821580c0 / 0x82157568
+    // 0x821433d8 (world cup), 0x8214ae38 (player cup), 0x8214b520
+    // (challenges): locks, medals and lines from the saved profile, and the
+    // wheel turned to the next level to play.
+    void ShowProgress();
 
     const char* msClassName;
     const char* msTitleKey;

@@ -13,6 +13,7 @@ namespace ui {
 namespace {
 const char* const kGeneralTexture = "Textures/General.xbjampack";
 constexpr int kArrowFrame = 0x57;
+constexpr int kLockFrame = 0x16;
 constexpr int kListDepth = 0x21;
 constexpr int kArrowDepth = 0x15;
 constexpr float kArrowScale = 0.9f;  // 0x82006fb4 (right arrow mirrored: 0x82008d24 = -0.9)
@@ -21,11 +22,12 @@ constexpr float kArrowScale = 0.9f;  // 0x82006fb4 (right arrow mirrored: 0x8200
 // 0x8215fc30
 CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* frontEndTree, int count,
                                const SListEntry* entries, float x, float y, int type)
-    : mServices(services), mEntries(entries, entries + count), mUsed(count, false), mLocked(count, false),
+    : mServices(services), mEntries(entries, entries + count), mUsed(count, false), mLocked(count, false), mMedals(count, Medal_None),
       mfX(x), mfY(y), miType(type) {
     // Cups and challenges start hidden until the play pal avatar is ready
     // (0x8215f758 state 0); there is no avatar yet, so they browse at once.
     miState = State_Browsing;
+    for (const SListEntry& e : mEntries) mPals.emplace_back(e.playPal ? e.playPal : "");
 
     XBJam::CRenderManager* rm = services.RetRenderManager();
     if (!rm) return;
@@ -51,6 +53,13 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
     mpcPicture->SetPosition(XBJam::Vec2{0.0f, 120.0f});
     mpcPicture->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
     mpcPicture->SetDepth(kListDepth);
+    // 0x821612a8: the medal ring and then the lock lie over the picture.
+    for (XBJam::CSprite** sprite : {&mpcMedal, &mpcLock}) {
+        *sprite = rm->CreateSprite(mpcTree, general, kLockFrame);
+        (*sprite)->SetPosition(XBJam::Vec2{0.0f, 120.0f});
+        (*sprite)->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        (*sprite)->SetDepth(sprite == &mpcMedal ? kListDepth - 1 : kListDepth - 2);
+    }
     mpcLabel = rm->CreateBitmapText(mpcTree, services.RetMenuFont(), "");
     mpcLabel->SetPosition(XBJam::Vec2{0.0f, 0.0f});
     mpcLabel->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
@@ -64,6 +73,8 @@ CSelectionList::~CSelectionList() {
     if (!rm) return;
     if (mpcLabel) rm->DestroyBitmapText(mpcLabel);
     if (mpcPicture) rm->DestroySprite(mpcPicture);
+    if (mpcMedal) rm->DestroySprite(mpcMedal);
+    if (mpcLock) rm->DestroySprite(mpcLock);
     for (XBJam::CSprite* s : mpcArrow)
         if (s) rm->DestroySprite(s);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
@@ -95,6 +106,17 @@ void CSelectionList::Refresh() {
         mpcPicture->SetFrame(e.frame);
         mpcPicture->SetScale(XBJam::Vec2{e.scale, e.scale});
     }
+    if (mpcMedal) {
+        static constexpr int kMedalFrames[] = {0x13, 0x19, 0x14, 0x1f, 0x1e};
+        const int medal = mMedals[miIndex];
+        if (medal >= 0) mpcMedal->SetFrame(kMedalFrames[medal]);
+        mpcMedal->SetScale(XBJam::Vec2{e.scale, e.scale});
+        mpcMedal->SetVisible(medal >= 0);
+    }
+    if (mpcLock) {
+        mpcLock->SetScale(XBJam::Vec2{e.scale, e.scale});
+        mpcLock->SetVisible(mLocked[miIndex]);
+    }
 }
 
 void CSelectionList::SetIndex(int index) {
@@ -104,24 +126,28 @@ void CSelectionList::SetIndex(int index) {
     Refresh();
 }
 
-// 0x8215f050: the wheel turns one entry back; the play pal names it and
-// the option cue plays (pitch from the scroll speed on the console).
-bool CSelectionList::ScrollLeft() {
+// 0x8215f050 / 0x8215f3c8: the wheel turns one entry; the play pal names it
+// and the option cue plays (pitch from the scroll speed on the console).
+bool CSelectionList::Scroll(int step) {
     if (miState != State_Browsing || mEntries.empty()) return false;
-    SetIndex(miIndex - 1);
+    const int n = RetCount();
+    const auto passed = [this](int i) { return miType == Type_Opponents ? mUsed[i] : mLocked[i]; };
+    int next = miIndex + step;
+    if (!mbWraps) {
+        if (next < 0 || next >= n || mLocked[next]) return false;
+    } else {
+        next = (next + n) % n;
+        for (int tries = 0; tries < n && passed(next); ++tries) next = (next + step + n) % n;
+        if (next == miIndex || passed(next)) return false;
+    }
+    SetIndex(next);
     mServices.PlaySound("Product_Option_Changed");
-    if (const char* pal = mEntries[miIndex].playPal) mServices.PlayPal(pal);
+    if (!mPals[miIndex].empty()) mServices.PlayPal(mPals[miIndex]);
     return true;
 }
 
-// 0x8215f3c8
-bool CSelectionList::ScrollRight() {
-    if (miState != State_Browsing || mEntries.empty()) return false;
-    SetIndex(miIndex + 1);
-    mServices.PlaySound("Product_Option_Changed");
-    if (const char* pal = mEntries[miIndex].playPal) mServices.PlayPal(pal);
-    return true;
-}
+bool CSelectionList::ScrollLeft() { return Scroll(-1); }
+bool CSelectionList::ScrollRight() { return Scroll(1); }
 
 void CSelectionList::Update(float dt) {
     (void)dt;
@@ -151,7 +177,27 @@ bool CSelectionList::RetIsLocked(int index) const {
 }
 
 void CSelectionList::SetLocked(int index, bool locked) {
-    if (index >= 0 && index < RetCount()) mLocked[index] = locked;
+    if (index < 0 || index >= RetCount()) return;
+    mLocked[index] = locked;
+    Refresh();
+}
+
+void CSelectionList::SetMedal(int index, int medal) {
+    if (index < 0 || index >= RetCount()) return;
+    mMedals[index] = medal;
+    Refresh();
+}
+
+int CSelectionList::RetMedal(int index) const {
+    return index >= 0 && index < RetCount() ? mMedals[index] : Medal_None;
+}
+
+void CSelectionList::SetPlayPal(int index, std::string key) {
+    if (index >= 0 && index < RetCount()) mPals[index] = std::move(key);
+}
+
+std::string CSelectionList::RetPlayPal(int index) const {
+    return index >= 0 && index < RetCount() ? mPals[index] : std::string();
 }
 
 }  // namespace ui
