@@ -221,9 +221,7 @@ void CallBadgePowerup(int owner) {
     ShowText(e, "GameAvatar_ExtraUnitDeployed");
 }
 
-void HideBadgeText(int owner) {
-    if (!gExtras[owner].voted) Destroy(gExtras[owner].text);
-}
+void HideBadgeText(int owner) { Destroy(gExtras[owner].text); }
 
 // 0x821736b0
 void CallOrder(int slot) {
