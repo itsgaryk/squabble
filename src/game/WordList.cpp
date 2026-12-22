@@ -10,8 +10,7 @@ namespace game {
 
 namespace {
 
-// 0x8284f790: one score per letter, created on first use with every letter
-// worth 1 (0x821f4420).
+// 0x821f4420 makes the table at 0x8284f790 on first use: one score per letter, all 1.
 std::array<int, 26>& LetterScores() {
     static std::array<int, 26> scores = [] {
         std::array<int, 26> a{};
@@ -92,7 +91,8 @@ std::vector<float> CWordList::ParseRatings(std::span<const uint8_t> data) {
     return out;
 }
 
-// 0x821f4f40 CWordList::CWordList, parsing via 0x821f4008.
+// 0x821f4f40 CWordList::CWordList. Leaves out the 15 words the free trial adds (0x827e4e20).
+// 0x821f4008 parses each list.
 bool CWordList::Load(std::string_view wordListText, std::vector<float> wordRatings,
                      std::string_view maxWordListText, std::vector<float> maxWordRatings,
                      std::string* pError) {
@@ -246,6 +246,7 @@ bool CWordList::CanMakeWord(std::string_view sWord, std::string_view sRack) {
 }
 
 // 0x821f5450
+// 0x821f5288 is the same with the words copied into strings.
 std::vector<std::string> CWordList::RetWordsFromLetters(float fMaxRating, std::string_view sRack,
                                                         int iMaxLength) const {
     std::vector<std::string> out;

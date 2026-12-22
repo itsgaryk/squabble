@@ -37,8 +37,6 @@ void Log(const char* fmt, const std::string& a = {}, int b = 0) {
     XBJam::Debug_Printf(fmt, a.c_str(), b);
 }
 
-constexpr float kAIThinkDelay = 0.8f;  // ESTIMATE: CPlayerArtificial::Update 0x821cc950
-
 // The CPlayer objects of CGame +0x10: computer opponents through
 // CArtificialController, the local player through the HUD.
 class CController final : public game::IGameController {
@@ -47,9 +45,12 @@ public:
         SHost& h = H();
         if (IsLocal(owner)) {
             if (h.autoAi) h.autoAi->StartTurn(game, owner);
+            h.human.StartTurn();
             return;
         }
         h.ai->StartTurn(game, owner);
+        h.aiTurn.StartTurn();
+        h.aiMove.reset();
     }
     game::SPlayerMove ChooseMove(game::CGame& game, int owner) override {
         SHost& h = H();
@@ -58,7 +59,8 @@ public:
             move = h.pendingMove.value_or(game::SPlayerMove{});
             h.pendingMove.reset();
         } else {
-            move = h.ai->ChooseMove(game, owner);
+            move = h.aiMove ? *h.aiMove : h.ai->ChooseMove(game, owner);
+            h.aiMove.reset();
         }
         const game::CMap& map = game.RetMap();
         const int n = map.RetNumTerritories();
@@ -153,10 +155,15 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         m.target = h.select == ESelect::Transfer ? h.target : -1;
         m.promptSelect = h.select == ESelect::Source;
         m.promptDeselect = h.select == ESelect::Target;
-        m.promptEndTurn = CGameGlobals::RetGameHost().RetEndTurnActive();
+        m.promptEndTurn = h.select == ESelect::Source && CGameGlobals::RetGameHost().RetEndTurnActive();
         m.promptEndTurnCentre = g->RetMap().IsTurnOver(current);
         m.promptTransfer = h.select == ESelect::Transfer;
         m.transferCount = h.transferCount;
+    }
+    if (current >= 0 && !localTurn && state == EGameState::SelectingTerritory && !waiting) {
+        m.cursor = h.cursor;
+        m.source = h.source;
+        m.target = h.target;
     }
     // Spotlight (Tutorial.lua): the selector ring marks the territory.
     const auto& spot = CGameGlobals::RetGameHost().RetSpotLight();
@@ -216,7 +223,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
         RunCeremony("Ceremony_EndTurn");
         break;
     case EGameState::SelectingTerritory:
-        if (!IsLocal(current)) h.delay = kAIThinkDelay;
+        if (!IsLocal(current)) h.source = h.target = -1;
         break;
     // ESTIMATE: the waits below; the original stays in these states until its ceremony or animation
     // ends (CGame::Update 0x82193608).
@@ -261,6 +268,8 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
         if (IsLocal(g->RetCurrentPlayer())) {
             HandleSelect(in, screen, dt);
             if (!h.pendingMove) return;
+        } else if (h.ai->RetPlayer(g->RetCurrentPlayer()) && !UpdateArtificialTurn(dt)) {
+            return;
         }
         break;
     case EGameState::Quarrel:

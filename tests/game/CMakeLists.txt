@@ -1,3 +1,3 @@
-add_executable(squabble_game_tests GameTests.cpp GameFlowTests.cpp AITransferTests.cpp)
+add_executable(squabble_game_tests GameTests.cpp GameFlowTests.cpp AITransferTests.cpp TurnTests.cpp)
 target_link_libraries(squabble_game_tests PRIVATE squabble_game squabble_test_support)
 add_test(NAME game COMMAND squabble_game_tests)

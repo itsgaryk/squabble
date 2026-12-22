@@ -98,7 +98,7 @@ bool IsWithinAttackLimit(int iSourceTroops, int iTargetTroops) {
 
 }  // namespace
 
-// 0x821ca710
+// 0x821ca458, 0x821ca710
 CPlayerArtificial::CPlayerArtificial(int iOwner, const SArtificialPlayerData& data, int iPersona,
                                      int iMemoryRounds)
     : m_iOwner(iOwner), m_iPersona(iPersona), m_iMemoryRounds(iMemoryRounds), m_data(data) {}
@@ -129,6 +129,7 @@ void CPlayerArtificial::EndTurn() {
 }
 
 // Update 0x821cca04
+// 0x821c9d80 works out the outnumbered part on its own.
 void CPlayerArtificial::UpdateRiskValue(const CMap& map) {
     m_iIdleRV = m_iIdleRounds > 0 ? m_data.iIdleRV * m_iIdleRounds : 0;
     const int iTerritories = map.RetNumTerritories(m_iOwner);

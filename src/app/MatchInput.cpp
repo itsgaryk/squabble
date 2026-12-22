@@ -39,6 +39,22 @@ SInput ReadInput() {
     if (pressed(XBJam::INPUT_BUTTON_DPAD_DOWN) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_DOWN) ||
         pressed(XBJam::INPUT_KEY_DOWN))
         in.dy = 1;
+    auto held = [&](XBJam::EInputButton b) {
+        if (gate.IsButtonDown(b)) return true;
+        const bool injected = std::find(h.injected.begin(), h.injected.end(), b) != h.injected.end();
+        in.mapPressed |= injected;
+        return injected;
+    };
+    in.map.bUp = held(XBJam::INPUT_BUTTON_DPAD_UP) || held(XBJam::INPUT_KEY_UP);
+    in.map.bDown = held(XBJam::INPUT_BUTTON_DPAD_DOWN) || held(XBJam::INPUT_KEY_DOWN);
+    in.map.bLeft = held(XBJam::INPUT_BUTTON_DPAD_LEFT) || held(XBJam::INPUT_KEY_LEFT);
+    in.map.bRight = held(XBJam::INPUT_BUTTON_DPAD_RIGHT) || held(XBJam::INPUT_KEY_RIGHT);
+    in.map.bStickPushed = held(XBJam::INPUT_BUTTON_LEFT_STICK_PUSHED);
+    in.map.bStickUp = held(XBJam::INPUT_BUTTON_LEFT_STICK_UP);
+    in.map.bStickDown = held(XBJam::INPUT_BUTTON_LEFT_STICK_DOWN);
+    const XBJam::SInputStick stick = gate.RetStick(XBJam::INPUT_STICK_LEFT);
+    in.map.fStickX = stick.x;
+    in.map.fStickY = stick.y;
     in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE) || pressed(XBJam::INPUT_KEY_DELETE);
     in.enter = pressed(XBJam::INPUT_KEY_ENTER);
     in.hover = h.pointerMoved;
