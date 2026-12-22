@@ -227,20 +227,4 @@ private:
     bool mbStarted = false;
 };
 
-// Help pages: title strip and Back. Their page content (how-to pages,
-// controller picture, legal text, credits roll, statistics) is not
-// reconstructed yet.
-class CHelpPageScene : public CXuiScene {
-public:
-    CHelpPageScene(CFrontEnd& frontEnd, const char* className, const char* titleKey)
-        : CXuiScene(frontEnd), msClassName(className), msTitleKey(titleKey) {}
-    const char* RetClassName() const override { return msClassName; }
-    void OnInit() override;
-    void OnButtonPressed(CButton* button, int user, bool* handled) override;
-
-private:
-    const char* msClassName;
-    const char* msTitleKey;
-};
-
 }  // namespace ui

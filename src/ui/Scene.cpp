@@ -325,15 +325,30 @@ void CXuiScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
     mpcFocused->SetFocusAnimated(true);
 }
 
+// 0x8213cf70
+void CXuiScene::StartSlideIn() {
+    mbSlideIn = true;
+    auto start = [](XBJam::CRenderObject* o, const float home[2]) {
+        if (o) o->SetPosition(XBJam::Vec2{home[0] - 1280.0f, home[1]});  // at 0x8213cf8c
+    };
+    start(mpcLogo, mfLogoHome);
+    start(mpcLogoBackgroundBar, mfBarHome);
+    start(mpcTitle, mfTitleHome);
+}
+
 // 0x8213dbf8
 void CXuiScene::Update(float dt) {
     for (auto& b : mButtons) b->Update(dt);
 
-    // Logo sparkles every 1/15 s (particle manager 0x821a22c8) are not
-    // reproduced yet; the timer is kept.
+    // A sparkle somewhere over the logo every 1/15 s.
     if (mpcLogo && mbLogoAdded) {
         mfLogoParticleTimer += dt;
-        while (mfLogoParticleTimer > 0.06666667f) mfLogoParticleTimer -= 0.06666667f;
+        while (mfLogoParticleTimer > 0.06666667f) {
+            mfLogoParticleTimer -= 0.06666667f;
+            const XBJam::Vec2 at = mpcLogo->RetPosition();
+            Services().LogoSparkle(at.x + float(Services().RetRandInt(406)) - 203.0f,
+                                   at.y + float(Services().RetRandInt(142)) - 71.0f);
+        }
     }
 
     if (mbAssembling) {

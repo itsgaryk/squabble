@@ -73,7 +73,11 @@ public:
     const char* RetClassName() const override { return "CPauseScene"; }
     void OnInit() override;                                        // 0x82147818
     void OnNavReturn(bool* handled) override;                      // 0x82141fb8
+    void OnTransitionStart(int type) override;                     // 0x82147c80
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82147aa8
+
+private:
+    bool mbSlideTitle = true;  // +0x98
 };
 
 class CConfirmScene : public CXuiScene {
@@ -89,7 +93,11 @@ public:
     using CXuiScene::CXuiScene;
     const char* RetClassName() const override { return "CPlayAgainScene"; }
     void OnInit() override;                                        // 0x82147db8
+    void OnTransitionStart(int type) override;                     // 0x82148528
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82148230
+
+private:
+    bool mbSlideTitle = true;  // +0x98
 };
 
 // Local stand-in: title strip plus a Back prompt. `action` (optional) is

@@ -34,8 +34,8 @@ struct SInfoLine {
 // The height of the bar's two halves and how they slide (0x821a94c8, 0x821a99b8).
 struct SInfoSlide {
     float fromY = 730.0f, toY = 730.0f, y = 730.0f, time = 1.0f;
-    void MoveTo(float target);
-    void Update(float dt);
+    void MoveTo(float target);  // 0x821a94c8
+    void Update(float dt);      // 0x821a99b8
     float RetLowerY() const;
 };
 

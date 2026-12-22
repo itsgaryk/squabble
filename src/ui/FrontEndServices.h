@@ -39,6 +39,8 @@ public:
     virtual XBJam::CRenderTree* RetFrontEndParentTree() { return nullptr; }
     // 0x821a2178: the menu font (button labels, titles).
     virtual XBJam::CBitmapFont* RetMenuFont() = 0;
+    // 0x821a2188, the headings' font; null when the app has none.
+    virtual XBJam::CBitmapFont* RetBlackFont() { return nullptr; }
     // 0x8219fc60 CGameText lookup on the CGlobals game text (0x821a2278).
     virtual std::string RetGameText(std::string_view key) = 0;
     // 0x82202a30: plays a cue on the UI sound bank.
@@ -55,6 +57,8 @@ public:
     // (0x821d32f0, volume 50 when 0x8284b6b4 is set), with Play_Pal_Enter /
     // Play_Pal_Exit as it comes and goes. Nothing until the pal exists.
     virtual void PlayPal(std::string_view textKey) { (void)textKey; }
+    // One sparkle over the title logo (the console kept a CSparkleField for these).
+    virtual void LogoSparkle(float x, float y) { (void)x; (void)y; }
     // Reads an imported asset (UI/<Scene>.json). False if missing.
     virtual bool ReadAsset(const std::string& path, std::string* out) = 0;
     // Trial build checks (XContentGetLicenseMask). Squabble is the full game.
