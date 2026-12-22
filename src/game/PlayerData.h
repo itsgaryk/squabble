@@ -124,10 +124,21 @@ public:
 
     // 0x821cdd08 (via CAvatar::AddSpoilsOfWar): every 50 spoils is a powerup.
     void AddSpoilsOfWar(int iOwner, int iSpoils);
-    // 0x821d6af0 CQuarrel::AwardWordPoints (-> 0x821c8aa8 -> AddSpoilsOfWar): a word's
-    // letter score goes to the owner's spoils meter in full; the preview award when a
-    // fighter's word goes in (0x821d9210) is a fifth of it. Every 50 spoils is a powerup.
-    int AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit);
+    // 0x821d6af0 CQuarrel::AwardWordPoints (-> 0x821c8aa8 -> AddSpoilsOfWar): a fighter's
+    // word earns its letter score, once, when it is shown (0x821df688 attacker, 0x821e01c8
+    // defender). A player who is only watching earns a fifth of it, when the word is
+    // submitted (0x821d9210, 0x821d923c: the owners at +0x14c and +0x150, whom 0x821db3cc
+    // fills with the players outside the quarrel). Returns the spoils earned.
+    int AwardWordSpoils(int iOwner, int iWordScore, bool bOnlooker);
+    // 0x821d6c00: an attacker who wins also opens the chest on the defender's territory. It
+    // holds the word's score times the attacking squad's wins so far this turn, 4 at most;
+    // a squad's first win (0), or no squad (-1), gives half the score.
+    static int RetChestSpoils(int iWordScore, int iSquadWins);
+    // 0x821e3b08: a word that uses the whole rack, once "Anagram solved" has been shown.
+    static constexpr int kAnagramSpoils = 50;
+    // 0x82190820, 0x82189928: whoever wipes a player out gets that player's powerups, 50
+    // spoils each, and spoils. Nothing is taken from the loser's own record.
+    void AwardWipedOutSpoils(int iWinner, int iWipedOut);
     int RetSpoilsOfWar(int iOwner) const { return m_aOwners[iOwner].iSpoilsOfWar; }
     static constexpr int kSpoilsPerPowerup = 50;
     int RetPowerups(int iOwner) const { return m_aOwners[iOwner].iPowerups; }  // 0x821cde90

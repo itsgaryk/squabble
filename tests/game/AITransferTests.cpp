@@ -187,6 +187,34 @@ TEST(TransferTypeNoneAndFreeTrial) {
     CHECK(trial.ChooseMove(map, rng).eType == CPlayerArtificial::EMove::Transfer);
 }
 
+TEST(TransferThatMovesNobodyEndsTheTurn) {
+    // Two front-line squads that need nothing. The smaller one wants troops
+    // from the full one, but a squad with 7 or more gives none (0x821cbf6c).
+    SLevelData level = MakeLevel({0, 0, 1, 1});
+    Link(level, 0, 1);
+    Link(level, 0, 2);
+    Link(level, 1, 3);
+    CMap map;
+    map.Create(level);
+    SetTroops(map, {8, 3, 1, 1});
+    map.InitNewRound(0);
+    CRandom rng(3);
+    CPlayerArtificial ai(0, MakeTransferPersona(3), kPersonaBad, 0);  // no transfer limit
+    ai.StartTurn(map);
+    CHECK(ai.ChooseMove(map, rng).eType == CPlayerArtificial::EMove::None);
+    // At 6 the larger squad is served first, and takes one to reach 7.
+    SetTroops(map, {6, 3, 1, 1});
+    ai.StartTurn(map);
+    CPlayerArtificial::SMoveChoice move = ai.ChooseMove(map, rng);
+    CHECK(move.eType == CPlayerArtificial::EMove::Transfer);
+    CHECK_EQ(move.iFrom, 1);
+    CHECK_EQ(move.iTo, 0);
+    CHECK_EQ(move.iTroops, 1);
+    for (int i = 0; i < move.iTroops; ++i) CHECK(map.TransferTroop(move.iFrom, move.iTo));
+    // Both squads are used up now, so the phase is over.
+    CHECK(ai.ChooseMove(map, rng).eType == CPlayerArtificial::EMove::None);
+}
+
 TEST(OptimalPathJoinsGroups) {
     // Owner 0 holds S (T0) and F (T5) in separate groups.
     //   S - E1 - E4 - F      (E1 = T1, E4 = T4)

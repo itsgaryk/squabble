@@ -177,11 +177,25 @@ int CPlayerData::RetWordIQ(int iOwner) const {
 }
 
 // 0x821d6af0
-int CPlayerData::AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit) {
+int CPlayerData::AwardWordSpoils(int iOwner, int iWordScore, bool bOnlooker) {
     if (iOwner < 0 || iOwner >= kMaxOwners || iWordScore <= 0) return 0;
-    const int iSpoils = bOnSubmit ? static_cast<int>(static_cast<float>(iWordScore) * 0.2f) : iWordScore;
+    // 0x82006f6c
+    const int iSpoils = bOnlooker ? static_cast<int>(static_cast<float>(iWordScore) * 0.2f) : iWordScore;
     AddSpoilsOfWar(iOwner, iSpoils);
     return iSpoils;
+}
+
+// 0x821d6c00
+int CPlayerData::RetChestSpoils(int iWordScore, int iSquadWins) {
+    const int iWins = std::min(iSquadWins, 4);
+    const float fFactor = iWins <= 0 ? 0.5f : static_cast<float>(iWins);
+    return static_cast<int>(static_cast<float>(iWordScore) * fFactor);
+}
+
+// 0x82190820
+void CPlayerData::AwardWipedOutSpoils(int iWinner, int iWipedOut) {
+    if (iWinner < 0 || iWinner >= kMaxOwners || iWipedOut < 0 || iWipedOut >= kMaxOwners) return;
+    AddSpoilsOfWar(iWinner, RetPowerups(iWipedOut) * kSpoilsPerPowerup + RetSpoilsOfWar(iWipedOut));
 }
 
 // 0x821cdd08

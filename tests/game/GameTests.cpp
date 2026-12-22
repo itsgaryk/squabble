@@ -553,17 +553,37 @@ TEST(RealPackageWordListIfAvailable) {
 }
 
 TEST(WordPointsFillTheSpoilsMeterAndEarnAPowerup) {
-    // 0x821d6af0: a word's score goes in full; the preview on submit is a fifth.
+    // 0x821d6af0: a fighter's word earns its score, an onlooker's a fifth of it.
     CPlayerData data;
-    CHECK_EQ(data.AwardWordSpoils(1, 27, true), 5);
     CHECK_EQ(data.AwardWordSpoils(1, 27, false), 27);
-    CHECK_EQ(data.RetSpoilsOfWar(1), 32);
+    CHECK_EQ(data.AwardWordSpoils(2, 27, true), 5);
+    CHECK_EQ(data.RetSpoilsOfWar(1), 27);
+    CHECK_EQ(data.RetSpoilsOfWar(2), 5);
     CHECK_EQ(data.RetPowerups(1), 0);
-    data.AwardWordSpoils(1, 20, false);  // 52: one powerup, 2 left over
+    data.AwardWordSpoils(1, 25, false);  // 52: one powerup, 2 left over
     CHECK_EQ(data.RetPowerups(1), 1);
     CHECK_EQ(data.RetSpoilsOfWar(1), 2);
     CHECK_EQ(data.AwardWordSpoils(1, 0, false), 0);  // no word, no points
     CHECK_EQ(data.RetSpoilsOfWar(0), 0);
+}
+
+TEST(ChestSpoilsGrowWithTheSquadsWins) {
+    // 0x821d6c00
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, -1), 7);
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, 0), 7);
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, 1), 15);
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, 3), 45);
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, 4), 60);
+    CHECK_EQ(CPlayerData::RetChestSpoils(15, 7), 60);
+}
+
+TEST(WipingAPlayerOutTakesTheirSpoils) {
+    CPlayerData data;
+    data.AddSpoilsOfWar(0, 40);
+    data.AddSpoilsOfWar(2, 115);  // two powerups and 15
+    data.AwardWipedOutSpoils(0, 2);
+    CHECK_EQ(data.RetPowerups(0), 3);
+    CHECK_EQ(data.RetSpoilsOfWar(0), 5);
 }
 
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }

@@ -119,7 +119,6 @@ void CPlayerArtificial::StartTurn(CMap& map) {
     m_aTransfers.clear();
     m_iNextTransfer = 0;
     m_iTransferSource = -1;
-    m_iTransferRounds = 0;
 }
 
 // Update 0x821cd058: a turn without an attack makes the AI more daring.
@@ -203,15 +202,15 @@ CPlayerArtificial::SMoveChoice CPlayerArtificial::ChooseMove(CMap& map, CRandom&
     return move;
 }
 
-namespace {
-// Not original. The original bounds transfer rounds only by the transfer
-// limiter (0 = unlimited) and the needs running out. Skill strengths are not
-// recalculated between rounds (only the attack branch calls 0x821be848), so
-// two neighbours can pass the same troops back and forth for ever; seeded
-// AI matches show it. squabble stops the transfer phase after this many
-// rounds in a turn.
-constexpr int kMaxTransferRounds = 16;
-}  // namespace
+// What ends the transfer phase. A transfer uses up both squads for the turn
+// (CTerritory +0x64) and 0x821c02c0 lists only unused ones, so every round
+// takes at least one source off the list; the transfer limiter only cuts it
+// shorter. The original has no other bound. One case needs care: a round can
+// pick a transfer that moves nobody, because the territory's troops + banked
+// already reach 7. The game then aborts it (0x82188850 -> 0x821bb900) and
+// gives the squads their unused flags back, so the next round picks the very
+// same transfer, until the limiter or the turn timer (0x82188558) ends the
+// turn. Nothing can move any more, so squabble ends the phase there at once.
 
 // Update 0x821cce60 (attacking clear) and states 0xe / 0xf
 CPlayerArtificial::SMoveChoice CPlayerArtificial::NextTransfer(CMap& map) {
@@ -230,7 +229,11 @@ CPlayerArtificial::SMoveChoice CPlayerArtificial::NextTransfer(CMap& map) {
                 iMoved += iStep;
                 iTroops += iStep;
             }
-            if (iMoved == 0) continue;
+            if (iMoved == 0) {
+                m_aTransfers.clear();
+                m_iNextTransfer = 0;
+                return {};
+            }
             SMoveChoice move;
             move.eType = EMove::Transfer;
             if (iMoved > 0) {
@@ -246,7 +249,6 @@ CPlayerArtificial::SMoveChoice CPlayerArtificial::NextTransfer(CMap& map) {
         }
         m_aTransfers.clear();
         m_iNextTransfer = 0;
-        if (m_iTransferRounds >= kMaxTransferRounds) return {};
         // 0x821cce60: the troop needs for the transfer type.
         const int iType = m_data.iTransferType;
         if (iType == 4) return {};  // None
@@ -269,7 +271,6 @@ CPlayerArtificial::SMoveChoice CPlayerArtificial::NextTransfer(CMap& map) {
         }
         // 0x821cc7a8: the transfer limiter counts each source served.
         if (m_iTransfersLeft > 0) m_iTransfersLeft -= 1;
-        m_iTransferRounds += 1;
     }
 }
 
@@ -542,9 +543,9 @@ int CPlayerArtificial::Attack(CMap& map, CRandom& rng, int iSource) {
         }
         if (iTarget != -1 && TroopsOf(map, iTarget) > TroopsOf(map, iSource)) {
             // "Above Max Attack Difference".
-            float fRatio = static_cast<float>(
-                static_cast<double>(TroopsOf(map, iSource)) /
-                static_cast<double>(static_cast<float>(TroopsOf(map, iTarget)) * 0.01));
+            // Single precision throughout, so 2 of 5 is a little over 40 and passes a limit of 40 (0x821cbaac).
+            const float fRatio = static_cast<float>(TroopsOf(map, iSource)) /
+                                 (static_cast<float>(TroopsOf(map, iTarget)) * 0.01f);  // 0x82009b40
             if (fRatio <= static_cast<float>(m_data.iMinStrengthPercent)) iTarget = -1;
         }
     }
