@@ -9,6 +9,8 @@
 #include "app/MatchHost.h"
 #include "app/MatchState.h"
 #include "app/QuarrelScreen.h"
+#include "effects/Context.h"
+#include "effects/Effects2DMore.h"
 #include "game/WordList.h"
 #include "input/GameInput.h"
 #include "ui/CeremonyHud.h"
@@ -137,6 +139,7 @@ void PopNonQuarrelingPoints() {
 void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     SHost& h = H();
     if (!h.fx) return;
+    UpdateLightRays();
     script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
     const SQuarrelUi& q = h.quarrel;
     const script::SQuarrelFx fx = qh.TakeFx();
@@ -211,6 +214,31 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     // keep their own effects).
     if (q.done || (!q.active && h.fx->RetNumBubbles() > 0)) h.fx->ClearResult();
     h.fx->Update(dt);
+}
+
+// The light rays behind a ceremony's picture (CGame +0x300): the script's CreateLightRays and
+// StopLightRays, on the star glow of 0x8216c838.
+namespace {
+effects::CStarGlow* sLightRays = nullptr;
+script::CGameHost::SLightRays sShownRays;
+}  // namespace
+
+void UpdateLightRays() {
+    const script::CGameHost::SLightRays& want = CGameGlobals::RetGameHost().RetLightRays();
+    if (!effects::Installed()) return;
+    const bool same = want.active == sShownRays.active &&
+                      (!want.active || (want.x == sShownRays.x && want.y == sShownRays.y && want.scale == sShownRays.scale));
+    if (same) return;
+    if (sLightRays) sLightRays->FadeOut();
+    sLightRays = want.active ? effects::Spawn<effects::CStarGlow>(XBJam::Vec2{want.x, want.y}, want.scale,
+                                                                  XBJam::Colour{1, 1, 1, 1}, 99)
+                             : nullptr;
+    sShownRays = want;
+}
+
+void ForgetLightRays() {  // the match's effects are all removed with it
+    sLightRays = nullptr;
+    sShownRays = {};
 }
 
 }  // namespace app::match

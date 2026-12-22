@@ -326,6 +326,7 @@ void CTimerSounds::Start(bool fast) {
     if (mOptions.localPlayer) Emit(ESound::TimerCountdown, kPlay);
 }
 
+// 0x821c4248
 void CTimerSounds::SpeedUp() {
     if (meState != EState::Running) return;
     meState = EState::Fast;

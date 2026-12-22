@@ -13,4 +13,7 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt);
 // The local onlooker's points and comment, once the quarrel is resolved.
 void PopNonQuarrelingPoints();
 
+void UpdateLightRays();  // every frame of a match
+void ForgetLightRays();
+
 }  // namespace app::match
