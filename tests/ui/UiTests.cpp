@@ -300,6 +300,24 @@ TEST(SceneClassFromFileName) {
     CHECK_EQ(CFrontEnd::JsonPathFor("PauseScene.xur"), std::string("UI/PauseScene.json"));
 }
 
+// A match returns to the screen that started it, also after a restart.
+TEST(ReturnFromMatch) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    fe.RetCurrentScene()->NavigateForward("CupSelectScene.xur");
+    fe.RetCurrentScene()->NavigateForward("GameConnectScene.xur");
+    CHECK(fe.NavigateFirst("GamePlayScene.xur"));
+    CHECK(fe.NavigateFirst("GamePlayScene.xur"));  // restart
+    CHECK(fe.ReturnFromMatch());
+    const std::vector<std::string> expected = {"MainMenuScene.xur", "CupSelectScene.xur"};
+    CHECK(fe.RetChainFiles() == expected);
+    // With nothing remembered, the main menu.
+    CHECK(fe.ReturnFromMatch());
+    CHECK_EQ(fe.RetDepth(), size_t(1));
+}
+
 TEST(MainMenuNavigation) {
     TestServices sv;
     sv.assets["UI/MainMenuScene.json"] = ShellScene("scnMainMenu", "CMainMenuScene", "btnLocal");

@@ -79,6 +79,11 @@ public:
     // XuiSceneCreate + XuiSceneNavigateFirst: clears the chain and shows a
     // scene. Returns false if it cannot be created.
     bool NavigateFirst(const std::string& sceneFile);
+    // After a local match, back to the screen that started it (Game Ready, the cup
+    // or challenge select), else the main menu. The console's scenes pop by
+    // themselves down to that one: the loading scene (0x82146d58) and the
+    // connect scene (0x82140ae0) go back again on return, the others stay.
+    bool ReturnFromMatch();
     // Requests are applied at the end of Update (or immediately when not
     // updating), so a scene may navigate from its own handlers.
     void NavigateForward(CXuiScene* from, const std::string& sceneFile, int user = kUserIndexFocus);
@@ -136,6 +141,7 @@ private:
     std::map<std::string, Factory> mFactories;
     std::vector<std::unique_ptr<SEntry>> mChain;
     std::vector<SRequest> mRequests;
+    std::vector<std::string> mReturnChain;  // the chain under the running match
     bool mbUpdating = false;
     bool mbFlushing = false;
     CXuiScene* mpcActive = nullptr;

@@ -84,6 +84,16 @@ bool CFrontEnd::NavigateFirst(const std::string& sceneFile) {
     auto entry = CreateEntry(sceneFile);
     if (!entry) return false;
     mRequests.clear();
+    // Entering a match: remember what is under it. A restart keeps the first one.
+    if (ClassFromFileName(sceneFile) == "CGamePlayScene" &&
+        (mChain.empty() || ClassFromFileName(mChain.front()->file) != "CGamePlayScene")) {
+        mReturnChain = RetChainFiles();
+        while (!mReturnChain.empty()) {
+            const std::string name = ClassFromFileName(mReturnChain.back());
+            if (name != "CGameConnectScene" && name != "CLoadingScene") break;
+            mReturnChain.pop_back();
+        }
+    }
     while (!mChain.empty()) {
         std::unique_ptr<SEntry> e = std::move(mChain.back());
         mChain.pop_back();
@@ -96,6 +106,14 @@ bool CFrontEnd::NavigateFirst(const std::string& sceneFile) {
     mChain.push_back(std::move(entry));
     scene->ProcessMessage(XM_INIT);
     scene->ProcessMessage(XM_TRANSITION_START, TRANSITION_TO);
+    return true;
+}
+
+bool CFrontEnd::ReturnFromMatch() {
+    const std::vector<std::string> chain = mReturnChain;
+    mReturnChain.clear();
+    if (chain.empty() || !NavigateFirst(chain.front())) return NavigateFirst("MainMenuScene.xur");
+    for (size_t i = 1; i < chain.size(); ++i) NavigateForward(RetCurrentScene(), chain[i]);
     return true;
 }
 
