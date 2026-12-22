@@ -1,15 +1,28 @@
 name: CI
+# Pushes and pull requests build and test Windows only, until porting starts.
+# The other platforms are started by hand: Actions > CI > Run workflow.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build and test
+        type: choice
+        options: [all, windows, linux, macos, web]
+        default: all
 
 jobs:
   desktop:
+    if: inputs.platform != 'web'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(inputs.platform == 'all' && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+          || inputs.platform == 'linux' && '["ubuntu-latest"]'
+          || inputs.platform == 'macos' && '["macos-latest"]'
+          || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +41,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
   web:
+    if: inputs.platform == 'all' || inputs.platform == 'web'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -177,8 +177,8 @@ bool CFrontEnd::OnPointer(float x, float y, bool click) {
 
 void CFrontEnd::Update(float dt) {
     mbUpdating = true;
-    // Shared button pulse phase (0x8284b6cc); its rate on the console is
-    // not recovered yet.
+    // Shared button pulse phase (0x8284b6cc); ESTIMATE: its
+    // rate; find what writes that global.
     CButton::sfPulsePhase = std::fmod(CButton::sfPulsePhase + dt * mfPulseSpeed, 6.2831853f);
     for (auto& e : mChain) {
         if (e->pendingTransitionEnd) {

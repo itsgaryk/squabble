@@ -172,22 +172,22 @@ constexpr std::array<const char*, 8> kPlayPalSpeech = {
     "Play_Pal_Speech_Alien", "Play_Pal_Speech_Caveman", "Play_Pal_Speech_GI",    "Play_Pal_Speech_Highlander",
     "Play_Pal_Speech_Ninja", "Play_Pal_Speech_Pirate",  "Play_Pal_Speech_Robot", "Play_Pal_Speech_Valkyrie"};
 
-// Voice column (+0xc) of the two 32-byte little-guy state tables; 20 = none.
-constexpr std::array<uint8_t, kNumLittleGuyStates> kLittleGuyVoiceA = {  // 0x827e5860
+// Voice column (+0xc) of the two 32-byte little-guy state tables (0x827e5860 and
+// 0x827e6300); 20 = none.
+constexpr std::array<uint8_t, kNumLittleGuyStates> kLittleGuyVoiceA = {  // 0x827e586c step 32 int
     3,  20, 20, 20, 20, 1,  20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 15, 20, 20, 0,  20,
     20, 19, 13, 3,  3,  1,  19, 18, 20, 20, 20, 20, 20, 20, 6,  20, 20, 20, 20, 12, 20, 20,
     20, 20, 20, 20, 20, 20, 5,  5,  5,  5,  9,  9,  14, 9,  4,  7,  6,  3,  4,  3,  3,  3,
     3,  7,  7,  20, 20, 20, 20, 20, 20, 3,  3,  20, 20, 20, 20, 20, 0,  0,  0};
-constexpr std::array<uint8_t, kNumLittleGuyStates> kLittleGuyVoiceB = {  // 0x827e6300
+constexpr std::array<uint8_t, kNumLittleGuyStates> kLittleGuyVoiceB = {  // 0x827e630c step 32 int
     3,  20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 15, 20, 20, 1,  20,
     20, 19, 13, 20, 3,  1,  19, 18, 2,  14, 0,  4,  6,  6,  6,  20, 20, 20, 20, 12, 16, 10,
     11, 8,  17, 17, 17, 20, 20, 20, 20, 5,  9,  9,  14, 9,  4,  7,  6,  20, 4,  20, 20, 20,
     20, 7,  7,  20, 20, 20, 20, 20, 20, 3,  3,  20, 20, 20, 20, 20, 0,  0,  0};
 
-// Timer_Panic "Pitch" by whole seconds left, 5 down to 0 (stack table built
-// by 0x821c4e0c: 0x820010bc, 0x82007bdc, 0x82008d14, 0x8200edac, 0x8200eda8,
-// 0x8200eda4).
-constexpr std::array<float, 6> kPanicPitch = {3448.0f, 2906.0f, 2364.0f, 1428.0f, 600.0f, 0.0f};  // [seconds]
+// Timer_Panic "Pitch" by whole seconds left (stack table built by 0x821c4e0c).
+// 0x8200eda4, 0x8200eda8, 0x8200edac, 0x82008d14, 0x82007bdc, 0x820010bc
+constexpr std::array<float, 6> kPanicPitch = {3448.0f, 2906.0f, 2364.0f, 1428.0f, 600.0f, 0.0f};
 constexpr float kQuarrelAmbiencePitch = 700.0f;  // 0x82006fa0
 constexpr float kWarningSeconds = 5.0f;          // 0x82008a48
 
@@ -276,7 +276,7 @@ SLevelAmbience RetLevelAmbience(int world) {
 ESound RetQuarrelMusic(bool quarrelling, bool localMultiplayer, bool alternate) {
     if (!quarrelling) return ESound::NotQuarrelling;
     if (localMultiplayer || alternate) return ESound::QuarrelAmbience02;
-    // Deviation: retail asks for Quarrel_Ambience_01, which is in no bank, so
+    // KEEP(quarrel-music): retail asks for Quarrel_Ambience_01, which is in no bank, so
     // single-player quarrels are silent. Squabble plays Quarrel_Ambience (the
     // same Game wave 34) instead, as the owner chose.
     return ESound::QuarrelAmbience;

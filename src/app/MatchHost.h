@@ -31,7 +31,7 @@
 #include "engine/Managers.h"
 #include "game/AIData.h"
 #include "game/Game.h"
-#include "ui/MatchHud.h"
+#include "ui/HudModel.h"
 
 namespace app {
 

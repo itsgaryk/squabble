@@ -127,7 +127,7 @@ void StartLocalGame() {
     setup.level = CFrontEndHost::LevelForSetup(state);  // DECOMP-66: the chosen map or challenge level
     setup.numPlayers = players;
     setup.localOwner = 0;
-    setup.skipWhoGoesFirst = setup.shuffleOrder = true;  // DECOMP-140: Quick Play orders the players automatically
+    setup.skipWhoGoesFirst = setup.shuffleOrder = true;  // KEEP(automatic-order): Quick Play has no word quarrel
     setup.timer = state.timerOn || state.matchType != 5;  // TimerSelectScene only asks for free play
     // Player slots 1..3 hold the AI player types (0x82139188): persona = type + 1.
     for (int slot = 0; slot < 4; ++slot)

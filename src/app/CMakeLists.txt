@@ -7,7 +7,15 @@ add_library(squabble_app STATIC
   LevelView.cpp
   LittlePeople.cpp
   GameCamera.cpp
+  MatchAvatars.cpp
+  MatchCeremony.cpp
   MatchHost.cpp
+  MatchInput.cpp
+  MatchMap.cpp
+  MatchState.cpp
+  MatchTurn.cpp
+  QuarrelCeremony.cpp
+  QuarrelScreen.cpp
   ScriptRenderer.cpp
   Screenshot.cpp)
 target_include_directories(squabble_app PUBLIC ${PROJECT_SOURCE_DIR}/src)

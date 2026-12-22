@@ -243,7 +243,7 @@ constexpr std::array<const char*, kNumLittleAnimations> kGenericAnimations = {
     "GenericSubmitWord", "GenericIdleBlink", "GenericHoldCardIdleBlink", "GenericFrontEndAppear",
     "GenericFrontEndDisappear", "GenericFrontEndTalk", "GenericIdle01", "GenericIdleBlink",
 };
-// 0x827e57a0: Pirate image index -> skin image index for Generic animations (null: Alien uses its own)
+// Pointers at 0x827e57a0: Pirate image index -> skin image index for Generic animations (null: Alien uses its own)
 constexpr std::array<std::array<uint8_t, 28>, 10> kGenericRemap = {{
     {{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}},
     {{0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 3, 4, 5, 27}},

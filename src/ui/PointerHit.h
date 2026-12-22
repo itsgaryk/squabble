@@ -1,10 +1,10 @@
 #pragma once
-// Squabble addition: mouse hit testing for the in-match HUD (the original is
+// KEEP(mouse): mouse hit testing for the in-match HUD (the original is
 // pad only). Pure geometry on the HUD model, all in the 1280x720 logical
 // screen, so it is testable without a renderer or a window.
 #include <vector>
 
-#include "ui/MatchHud.h"
+#include "ui/HudModel.h"
 
 namespace ui::pointer {
 

@@ -1,0 +1,55 @@
+# Differences from the original
+
+Squabble copies the original game except where this page says otherwise. Read it before you
+replace behaviour with what the original code does.
+
+**The rule**
+
+* An estimated value (`ESTIMATE` in the source) may always be replaced with the original's.
+* A difference in the first table stays, even where the original code contradicts it. Only the project owner
+  can change that. If you find such a contradiction, keep squabble's version, note what the
+  original does in the "Original" column and carry on.
+* A new deliberate difference needs a row here, a `KEEP(id)` comment in the source and a test.
+  `tools/check_differences.py` checks all three, and ctest runs it.
+
+## Kept because the owner asked for them
+
+| Id | Squabble | Original | Where it came from | Tests |
+| --- | --- | --- | --- | --- |
+| `quarrel-music` | Single-player quarrels play `Quarrel_Ambience` | Asks for `Quarrel_Ambience_01`, which is in no sound bank, so they are silent (0x821dd2ac) | PR 29 | `LevelWorldAndAmbience` |
+| `mouse` | Mouse in the menus, on the map, on the prompts and in word entry | Pad only | DECOMP-145, PR 39 | `PointerWindowToLogical`, `PointerHitTerritory`, `PointerHitCards`, `PointerHitPrompts`, `WordEntryRemoveAt`, `LocalTurnThroughTheHud` |
+| `unit-portraits` | The player rings show the player's unit type (Pirate, Ninja and so on) with a name | Moves the players' Xbox avatars | DECOMP-110, PR 37 | `UnitPortraits` |
+| `automatic-order` | Quick Play decides the order of play without a word quarrel, and "The winner!" clears when a turn starts | Unconfirmed, probably the same: state 4 (0x8218ea44) shows a stored order. What fills that order, and which modes ask for the word quarrel, is not known yet | DECOMP-140, PR 38 | `FrontEndStartsALocalGame` |
+
+`LocalTurnThroughTheHud` and `FrontEndStartsALocalGame` need imported game data, so CI skips
+them. Run them locally with `SQUABBLE_ASSETS` set.
+
+## The owner's other requests: these restore the original
+
+Later work may correct these to match the original more closely. It must not remove them.
+
+| Request | What the original has | Still unconfirmed |
+| --- | --- | --- |
+| Show how the order of play is decided (DECOMP-97, PRs 31 and 34) | `Ceremony_WhoGoesFirstResults` and `Game.StartAvatarAction` (0x821875d8) | Where the avatars go; the text list in the centre is squabble's own |
+| When troops can be transferred (DECOMP-98, PR 30) | At any time in the turn, but both squads are then used up (0x821bb7d8, flag +0x64, 0x821bb068). The owner expected transfers only after battles; the original does not do that | |
+| Two music tracks at once (DECOMP-99, PR 31) | Front-end music fades out when a match loads | |
+| Onlookers make a word (DECOMP-141, PRs 38, 41 and 42) | 0x821e5064 scores the word, 0x8284cd84 holds its points | The 15 s window, and when their music stops |
+| Word points and the extra troop (DECOMP-142, PRs 38 and 41) | 0x821d6af0, 0x821cdd08: 50 points earn one backup troop | How the meter is drawn |
+| Info bar (DECOMP-143, PRs 40 and 41) | `CInfoBar` (update 0x821acd18) | Layout, speed, colours, and definitions taken from a word's root |
+| Raised territories, arrow, flags (DECOMP-144, PR 40) | `CSelector` 0x821e9ff8, `CTerritory::Update` 0x821f0c58 | Height, speed, sizes |
+
+PRs 33, 35 and 36 were decomp work, not changes the owner asked for after a test.
+
+## Squabble's own additions
+
+Nobody asked for these to stay as they are. Replace one if the original's way is recovered and
+works on every platform, but do not drop what it is for.
+
+| Squabble | Why |
+| --- | --- |
+| Letters typed on a keyboard, and keys for every pad button ([controls](controls.md)) | Desktop has no pad by default |
+| The selector jumps between territories with the d-pad or stick | The original moves a free arrow |
+| The number of troops to transfer is picked with the d-pad, then Y | Not compared with the original yet |
+| Computer players stop after 16 transfer rounds in a turn (`PlayerArtificial.cpp`) | Two neighbours could swap the same troops for ever |
+| A ceremony that runs longer than 20 s is abandoned (`MatchCeremony.cpp`) | A script can never hang the match |
+| `--autoplay` and scripted input | Tests |

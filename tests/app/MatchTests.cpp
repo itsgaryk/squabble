@@ -14,6 +14,7 @@
 #include "app/MatchHost.h"
 #include "engine/Globals.h"
 #include "engine/System.h"
+#include "engine/Timer.h"
 #include "game/Game.h"
 #include "game/WordList.h"
 #include "input/FrontEndInput.h"
@@ -29,8 +30,13 @@ bool HaveAssets(const char* test) {
     return false;
 }
 
+// The scripts wait on the engine clock, so it has to advance with the frames: on the real
+// clock these tests outrun every Ceremony_* and wait for its time-out instead.
+double gClock = 0.0;
+
 void Frames(int n) {
     for (int i = 0; i < n; ++i) {
+        gClock += 1.0 / 60;
         CGlobals::RetSystem()->Update();
         CGlobals::Update(1.0f / 60);
     }
@@ -42,6 +48,7 @@ std::string CurrentScene() {
 }
 
 bool Boot() {
+    XBJam::CTimer::SetClock([] { return gClock; });
     app::SStartupOptions options;
     options.headless = true;
     options.audioDevice = false;
@@ -54,6 +61,7 @@ void Shutdown() {
     app::CMatchHost::SetPacing(1.0f);
     CGlobals::Shutdown();
     app::CGameGlobals::Uninstall();
+    XBJam::CTimer::SetClock(nullptr);
 }
 
 // Runs frames until pred() or the frame budget is spent.
@@ -219,7 +227,11 @@ TEST(LocalTurnThroughTheHud) {
         }
         return app::CMatchHost::RetHud().cursor == territory;
     };
-    CHECK(moveTo(from));
+    // docs/DIFFERENCES.md, mouse: pointing at a territory moves the selector there.
+    const ui::SHudTerritory spot = app::CMatchHost::RetHud().territories[from];
+    app::CMatchHost::PushPointer(spot.x, spot.y, true, false);
+    Frames(2);
+    CHECK_EQ(app::CMatchHost::RetHud().cursor, from);
     app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
     Frames(2);
     CHECK_EQ(app::CMatchHost::RetHud().source, from);

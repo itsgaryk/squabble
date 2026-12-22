@@ -1,0 +1,56 @@
+#include "app/MatchInput.h"
+
+#include <algorithm>
+#include <cctype>
+
+#include "app/MatchState.h"
+#include "input/GameInput.h"
+
+namespace app::match {
+
+SInput ReadInput() {
+    SHost& h = H();
+    SInput in;
+    const XBJam::CGameInput& gate = XBJam::CGameInput::Get();
+    auto pressed = [&](XBJam::EInputButton b) {
+        if (gate.IsButtonPressed(b)) return true;
+        return std::find(h.injected.begin(), h.injected.end(), b) != h.injected.end();
+    };
+    in.a = pressed(XBJam::INPUT_BUTTON_A);
+    in.b = pressed(XBJam::INPUT_BUTTON_B);
+    in.x = pressed(XBJam::INPUT_BUTTON_X);
+    in.y = pressed(XBJam::INPUT_BUTTON_Y);
+    in.lb = pressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER);
+    in.rb = pressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER);
+    in.start = pressed(XBJam::INPUT_BUTTON_START);
+    in.ltHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_LEFT_TRIGGER) ||
+                std::find(h.injected.begin(), h.injected.end(), XBJam::INPUT_BUTTON_LEFT_TRIGGER) != h.injected.end();
+    in.rtHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_RIGHT_TRIGGER) ||
+                std::find(h.injected.begin(), h.injected.end(), XBJam::INPUT_BUTTON_RIGHT_TRIGGER) != h.injected.end();
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_LEFT) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_LEFT) ||
+        pressed(XBJam::INPUT_KEY_LEFT))
+        in.dx = -1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_RIGHT) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_RIGHT) ||
+        pressed(XBJam::INPUT_KEY_RIGHT))
+        in.dx = 1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_UP) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_UP) ||
+        pressed(XBJam::INPUT_KEY_UP))
+        in.dy = -1;
+    if (pressed(XBJam::INPUT_BUTTON_DPAD_DOWN) || pressed(XBJam::INPUT_BUTTON_LEFT_STICK_DOWN) ||
+        pressed(XBJam::INPUT_KEY_DOWN))
+        in.dy = 1;
+    in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE) || pressed(XBJam::INPUT_KEY_DELETE);
+    in.enter = pressed(XBJam::INPUT_KEY_ENTER);
+    in.hover = h.pointerMoved;
+    in.click = h.pointerClicked;
+    in.px = h.pointerX;
+    in.py = h.pointerY;
+    h.pointerMoved = h.pointerClicked = false;
+    char16_t c = 0;
+    while (gate.PopTypedChar(c))
+        if (c < 128 && std::isalpha(static_cast<int>(c))) in.typed.push_back(static_cast<char>(c));
+    in.typed += h.injectedText;
+    return in;
+}
+
+}  // namespace app::match

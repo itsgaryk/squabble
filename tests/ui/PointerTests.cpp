@@ -1,5 +1,6 @@
-// Mouse hit testing (DECOMP-145): pure geometry, no game data.
+// The match HUD without game data: mouse hit testing (DECOMP-145) and unit portraits (DECOMP-110).
 #include "support/Check.h"
+#include "ui/AvatarHud.h"
 #include "ui/PointerHit.h"
 #include "ui/WordEntry.h"
 
@@ -82,4 +83,13 @@ TEST(WordEntryRemoveAt) {
     CHECK(!e.RemoveAt(5));
     CHECK(e.RemoveAt(0));
     CHECK_EQ(e.RetWord(), std::string("T"));
+}
+
+// docs/DIFFERENCES.md, unit-portraits: each unit type has its own head and face.
+TEST(UnitPortraits) {
+    CHECK_EQ(RetPortrait(5).texture, std::string("Textures/Pirate.xbjampack"));
+    CHECK_EQ(RetPortrait(5).head, std::string("PIRATE_PIRATEHEADBLANK"));
+    CHECK_EQ(RetPortrait(2).face, std::string("GI_GIFACE01NORMAL"));
+    for (int a = 0; a < 8; ++a)
+        for (int b = 0; b < a; ++b) CHECK(RetPortrait(a).head != RetPortrait(b).head);
 }

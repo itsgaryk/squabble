@@ -2,6 +2,11 @@ name: Test builds
 # Code-only builds (no game data). Uploaded to a DRAFT release; data is added locally.
 on:
   workflow_dispatch:
+    inputs:
+      android:
+        description: Build the Android APK too
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -43,7 +48,8 @@ jobs:
           name: windows-bin
           path: pkg/squabble
 
-  android:
+  android:  # only when asked for by hand, until porting starts
+    if: inputs.android
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,12 +81,14 @@ jobs:
 
   release:
     needs: [windows, android]
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.android.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: windows
       - uses: actions/download-artifact@v4
+        if: needs.android.result == 'success'
         with:
           name: android
       - name: Draft release
@@ -91,4 +99,4 @@ jobs:
           gh release create "test-build-${{ github.run_number }}" --draft \
             --title "Test build ${{ github.run_number }}" \
             --notes "Code only, no game data. Commit ${{ github.sha }}" \
-            squabble-windows-x64.zip squabble-android-nodata.apk android-signing-tools.zip
+            squabble-windows-x64.zip $(ls squabble-android-nodata.apk android-signing-tools.zip 2>/dev/null)
