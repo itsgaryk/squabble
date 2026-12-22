@@ -427,7 +427,8 @@ void UpdateAvatars(float dt) {
                 const float spacing = kTau / static_cast<float>(std::max(n, 1)) * number;
                 a.state = SAvatarUi::Circling;
                 a.badge = badge::kCircling;
-                a.angle = a.drawn = std::atan2(a.y - kCentreY, a.x - kCentreX) + 3.142857f;  // 0x82009320
+                a.angle = a.drawn = 
+                    std::atan2(kCentreY - a.y, kCentreX - a.x) + 3.142857f;  // 0x82009320: from 0 to a full turn
                 a.radius = std::hypot(a.x - kCentreX, a.y - kCentreY);
                 a.lag = kTau - spacing;
                 a.acceleration = (1.0f - spacing * 0.15909f) * 0.048f + 0.12f;  // 0x8200a114, 0x8200a110

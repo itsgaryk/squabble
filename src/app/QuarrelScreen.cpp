@@ -962,6 +962,7 @@ void BuildEntryRows(ui::SHudModel& m) {
     const int typist = onlooking ? q.onlookerOwner : q.sides[q.localSide].owner;
     ui::SHudCardRow rack = ui::CCardRows::RackRow(q.entry, typist, q.multi ? kMultiRackY : onlooking ? kOnlookerRackY : kRackY,
                                                   q.state == EQuarrelState::Selecting);
+    rack.puffs = !q.multi && !onlooking;
     ui::SHudCardRow word = ui::CCardRows::WordRow(q.entry.RetWord(), typist, q.multi ? MultiRowY(q.localSide) : kWordY);
     if (q.multi) {
         m.rows.push_back(PlaceRow(rack, kSlotX, kMultiSpacing, kCardScales[2]));

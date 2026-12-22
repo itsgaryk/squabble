@@ -79,7 +79,7 @@ constexpr float kBackDecay = 50.0f;
 constexpr float kBackSize = 0.004f;
 constexpr float kFlightSeconds = 0.05f;          // and 0.05 more for each trail
 constexpr float kFlownScale = 0.7f;
-constexpr float kBurstX = 0.5f, kBurstY = 1.0f;  // the puffs where a card lands on a person
+constexpr float kBurstX = 0.5f, kBurstY = 1.0f;  // 0x821afdec: where ShootPuffs sends them
 constexpr float kTossSeconds = 0.5f, kTossRise = 37.0f, kTossSpread = 34.0f, kTossScale = 1.75f;
 constexpr float kBadWobble = 80.0f, kBadRate = 150.0f * 0.15923566f;  // 0x821ae358, a bad word
 constexpr float kBumpSeconds = 0.5f, kBumpSize = 0.7f;  // the cursor arriving (0x821b0858)
@@ -90,6 +90,13 @@ constexpr int kCursorDepth = 0x34;               // 0x821b0878
 constexpr int kFlightDepth = 0x32;
 // 0x821aee20: a card lies over the ones to its right.
 int CardDepth(size_t i) { return 0x37 + 3 * static_cast<int>(i); }
+
+// Where a card lands on a person, and where one comes back to a fighter's rack (0x821afc70).
+void ShootPuffs(XBJam::Vec2 at) {
+    if (!effects::Installed()) return;
+    for (int i = 0; i < 4; ++i)
+        effects::Spawn<effects::CShotCloud>(at, XBJam::Vec2{i < 2 ? kBurstX : -kBurstX, i % 2 ? -kBurstY : kBurstY});
+}
 
 }  // namespace
 
@@ -283,6 +290,7 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             if (c.used && !used) {
                 c.wobble = kBackWobble;
                 c.wobblePhase = 0.0f;
+                if (row->puffs) ShootPuffs(XBJam::Vec2{to, row->y});
             }
             c.used = used;
             c.wait = std::max(c.wait - dt, 0.0f);
@@ -439,10 +447,8 @@ void CCardRows::UpdateFlights(float dt) {
             }
             effects::Spawn<effects::CShotPuff>(puff, XBJam::Vec2{0.0f, 0.0f});
         }
-        if (f.toPerson && before < kFlightSeconds && f.time >= kFlightSeconds && effects::Installed())
-            for (int i = 0; i < 4; ++i)
-                effects::Spawn<effects::CShotCloud>(f.to, XBJam::Vec2{i < 2 ? kBurstX : -kBurstX,
-                                                                      i % 2 ? -kBurstY : kBurstY});
+        if (f.toPerson && before < kFlightSeconds && f.time >= kFlightSeconds)
+            ShootPuffs(f.to);
     }
     // The slowest trail takes five times as long as the card.
     const auto done = [](const SFlight& f) {
