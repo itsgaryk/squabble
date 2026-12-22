@@ -30,6 +30,9 @@ struct SQuarrelCeremonyState {
     int numAnagramSolvers = 0;        // 0x8284cda4
     int numWins = 0;                  // 0x8284cda0
     int numSquadWins = 0;             // 0x8284cd9c
+    int numOffensivePlayers = 0;      // 0x8284cd7c
+    int nonQuarrelWordPoints = 0;     // 0x8284cd84
+    bool nonQuarrelAnagram = false;   // 0x8284cd81
     int sabotageType = 0;             // 0x8284cd98
     int damage = 0;                   // 0x8284cd94
     int rackState = 0;                // 0x8284cd90
@@ -110,6 +113,22 @@ public:
     void AwardCashBonus() override { mFx.awardCashBonus = true; ++mCashBonuses; }    // 0x821d5a68
     void ShowSuddenDeathPlayers() override { mFx.showSuddenDeathPlayers = true; }    // 0x821d5ad8
     void StartGiantKillerCeremony() override { mFx.startGiantKillerCeremony = true; }  // 0x821d5660
+    void PauseCamera() override {                                                    // 0x821d59f0
+        if (mPauseCamera) mPauseCamera();
+    }
+    void SetNumSquadWins() override;                                                 // 0x821d53d0
+    int RetNumOffensivePlayers() override { return mState.numOffensivePlayers; }     // 0x821d53a0
+    int GetNonQuarrelWordPoints() override;                                          // 0x821d5858
+    bool GetNonQuarrelAnagram() override { return mState.nonQuarrelAnagram; }        // 0x821d58a0
+    // The bar behind the start text: the plain grey frame of Textures/HUD.xbjampack.
+    int GetPixelPanelGreyID() override { return 48; }                                // 0x821d5ab0
+    void StartZoomToFormation() override {                                           // 0x821d66d8
+        if (mStartZoom) mStartZoom();
+    }
+    // The quarrel screen's sound player and its camera moves (0x821d6590, 0x821e8b3c).
+    void SetPlaySound(std::function<void(std::string_view)> fn) { mPlaySound = std::move(fn); }
+    void SetStartZoom(std::function<void()> fn) { mStartZoom = std::move(fn); }
+    void SetPauseCamera(std::function<void()> fn) { mPauseCamera = std::move(fn); }
     void SetLinkingVerb() override;                                                  // 0x821d9960
     void SetAnagramSolverNames() override;                                           // 0x821d7100
     // Achievements are Xbox Live; squabble logs and drops the call (DECOMP-28).
@@ -161,6 +180,8 @@ private:
     }
     std::function<void(int, std::string_view)> mSetDynamicText;
     std::function<void(int, std::string_view)> mSetDynamicTextKey;  // token <- text of a game text key
+    std::function<void(std::string_view)> mPlaySound;
+    std::function<void()> mStartZoom, mPauseCamera;
     SQuarrelFx mFx;
     int mCashBonuses = 0;
     SQuarrelCeremonyState mState;

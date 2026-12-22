@@ -130,6 +130,39 @@ TEST(QuarrelHostFlags) {
     CHECK_EQ(host.RetState().rackState, 3);
 }
 
+TEST(QuarrelHostCeremonyCalls) {
+    script::CQuarrelHost host(script::LogSink{});
+    std::vector<std::string> sounds, texts;
+    int zooms = 0;
+    host.SetPlaySound([&](std::string_view cue) { sounds.emplace_back(cue); });
+    host.SetStartZoom([&] { ++zooms; });
+    host.SetDynamicTextSink([&](int token, std::string_view text) {
+        CHECK_EQ(token, 1);
+        texts.emplace_back(text);
+    });
+    // The streak sound starts at three wins and stops rising at seven.
+    for (int wins : {2, 3, 6, 7, 11}) {
+        host.RetState().numSquadWins = wins;
+        host.SetNumSquadWins();
+    }
+    CHECK(sounds == std::vector<std::string>({"Rampage_01", "Rampage_04", "Rampage_05", "Rampage_05"}));
+    CHECK(texts == std::vector<std::string>({"2", "3", "6", "7", "11"}));
+    host.RetState().nonQuarrelWordPoints = 14;
+    CHECK_EQ(host.GetNonQuarrelWordPoints(), 14);
+    CHECK_EQ(texts.back(), std::string("14"));
+    host.RetState().nonQuarrelAnagram = true;
+    CHECK(host.GetNonQuarrelAnagram());
+    host.RetState().numOffensivePlayers = 3;
+    CHECK_EQ(host.RetNumOffensivePlayers(), 3);
+    CHECK_EQ(host.GetPixelPanelGreyID(), 48);
+    host.StartZoomToFormation();
+    CHECK_EQ(zooms, 1);
+    int pauses = 0;
+    host.SetPauseCamera([&] { ++pauses; });
+    host.PauseCamera();
+    CHECK_EQ(pauses, 1);
+}
+
 TEST(ChallengeLevelDataHostDecodesLevels) {
     script::CChallengeLevelDataHost host;
     auto num = [](double v) { return script::ScriptValue{false, v, {}}; };

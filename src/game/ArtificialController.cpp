@@ -1,9 +1,104 @@
 #include "game/ArtificialController.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "game/Random.h"
 #include "game/WordList.h"
 
 namespace game {
+
+namespace {
+
+// 0x821cd7c8: the shortest answer time for each thinking performance (AIData field 4)...
+constexpr float kAnswerTimes[] = {3.0f, 6.0f, 10.0f, 14.0f};  // 0x820085c8, 0x82008cac, 0x82002520, 0x8200fb90
+constexpr float kAnswerTimeRange = 6.0f;                      // 0x82008cac
+// ... for this many letters or more. Fewer letters take less time.
+constexpr int kFullTimeLetters = 4;  // at 0x821cd8d4
+constexpr float kFirstFiddle = 2.0f;  // 0x82001868
+constexpr float kLeastTimeToFiddle = 3.0f;  // 0x820085c8
+
+}  // namespace
+
+// 0x821cd7c8, after the word is chosen (CPlayerArtificial::ChooseWord 0x821cd150).
+void CArtificialAnswer::Start(CRandom& rng, int iThinking, int iPersona, int iMaxLetters, float fDelay) {
+    m_bAnswered = false;
+    m_aActions.clear();
+    if (fDelay != 0.0f) {
+        m_fTimeLeft = fDelay;
+    } else {
+        m_fTimeLeft = kAnswerTimes[std::clamp(iThinking, 0, 3)] + rng.RetRandFloat(kAnswerTimeRange);
+        const int iFull = kFullTimeLetters + (iPersona == kPersonaBookworm ? 0 : 1);
+        if (iMaxLetters < iFull)
+            m_fTimeLeft = -std::fma(m_fTimeLeft / static_cast<float>(iFull),
+                                    static_cast<float>(iFull - iMaxLetters), -m_fTimeLeft);
+    }
+    const auto add = [&](EAction eType, float fActionDelay) { m_aActions.push_back({eType, fActionDelay}); };
+    // Up to iMost times: shuffle, clear or (iTypes 2) try a wrong word, in the time that is left.
+    const auto fiddle = [&](int iMost, int iTypes) {
+        const int iCount = rng.RetRandInt(iMost);
+        float fLeft = m_fTimeLeft;
+        for (int i = 0; i < iCount; ++i) {
+            const EAction eType = static_cast<EAction>(rng.RetRandInt(iTypes));
+            if (fLeft <= kLeastTimeToFiddle) break;
+            float fActionDelay = rng.RetRandFloat(fLeft);
+            if (i == 0 && fActionDelay <= kFirstFiddle) fActionDelay = kFirstFiddle;
+            fLeft -= fActionDelay;
+            add(eType, fActionDelay);
+        }
+    };
+    switch (iPersona) {
+    case kPersonaMoron:
+        add(EAction::StartThinking, rng.RetRandFloat(3.0f) + 3.0f);
+        fiddle(4, 2);
+        break;
+    case kPersonaImpulsive:
+        add(EAction::StartThinking, rng.RetRandFloat(1.0f) + 1.0f);
+        if (rng.RetRandInt(100) < 40) {
+            const EAction eType = static_cast<EAction>(rng.RetRandInt(1));
+            add(eType, rng.RetRandFloat(m_fTimeLeft - kFirstFiddle) + kFirstFiddle);
+        }
+        break;
+    case kPersonaUgly:
+    case kPersonaMrFreeTrial:
+        add(EAction::StartThinking, rng.RetRandFloat(2.0f) + 2.0f);
+        fiddle(2, 1);
+        break;
+    case kPersonaBookworm:  // thinks until just before it answers
+        add(EAction::StartThinking, m_fTimeLeft - rng.RetRandFloat(2.0f));
+        break;
+    case kPersonaGood:
+    case kPersonaBad:
+    case kPersonaPrince:
+    case kPersonaDestroyer:
+    case kPersonaNightmare:
+        add(EAction::StartThinking, rng.RetRandFloat(2.0f) + 2.0f);
+        if (rng.RetRandInt(100) < 30)
+            add(EAction::Shuffle, rng.RetRandFloat(m_fTimeLeft - kFirstFiddle) + kFirstFiddle);
+        break;
+    default:
+        break;
+    }
+}
+
+// 0x821ca858
+std::optional<CArtificialAnswer::EAction> CArtificialAnswer::Update(float fDeltaTime) {
+    if (m_fTimeLeft <= 0.0f) return std::nullopt;
+    m_fTimeLeft -= fDeltaTime;
+    if (m_fTimeLeft <= 0.0f) m_bAnswered = true;
+    if (m_aActions.empty() || m_bAnswered) return std::nullopt;
+    SAction& next = m_aActions.front();
+    if (next.fDelay > 0.0f) {
+        next.fDelay -= fDeltaTime;
+        return std::nullopt;
+    }
+    const EAction eType = next.eType;
+    m_aActions.pop_front();
+    return eType;
+}
+
+// 0x821c9d68
+void CArtificialAnswer::Hurry() { m_fTimeLeft *= 0.5f; }
 
 void CArtificialController::SetPlayer(int iOwner, const CPlayerArtificial& player) {
     for (size_t i = 0; i < m_aiOwners.size(); ++i) {
@@ -48,10 +143,11 @@ SPlayerMove CArtificialController::ChooseMove(CGame& game, int iOwner) {
     return move;
 }
 
-// ESTIMATE: 0x821cd7c8 picks a base of 3, 6, 10 or 14 s, adds a random part and scales by word length.
-float CArtificialController::AnswerTime(const CPlayerArtificial* pPlayer) {
-    int iThinking = pPlayer ? pPlayer->RetData().iThinking : 2;
-    return 4.0f + 3.0f * static_cast<float>(iThinking) + m_rng.RetRandFloat(4.0f);
+float CArtificialController::AnswerTime(const CPlayerArtificial* pPlayer, int iMaxLetters) {
+    CArtificialAnswer answer;
+    const SArtificialPlayerData data = pPlayer ? pPlayer->RetData() : SArtificialPlayerData{};
+    answer.Start(m_rng, data.iThinking, pPlayer ? pPlayer->RetPersona() : kPersonaHuman, iMaxLetters);
+    return answer.RetTimeLeft();
 }
 
 SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iTo) {
@@ -74,7 +170,7 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
                                                               : std::string_view{});
             s.bFlag08 = true;
         }
-        s.fTime = AnswerTime(p);
+        s.fTime = AnswerTime(p, s.iTroops);
         return s;
     };
     SQuarrelSide attacker = side(iAttacker, iFrom);
@@ -170,7 +266,7 @@ std::vector<SSuddenDeathEntry> CArtificialController::PlayMultiQuarrel(
         if (p)
             e.sWord = CPlayerArtificial::ChooseWord(m_wordList, m_rng, p->RetData(), p->RetPersona(),
                                                     sRack, kMaxTroops);
-        e.fTime = AnswerTime(p);
+        e.fTime = AnswerTime(p, kMaxTroops);
         entries.push_back(e);
     }
     return entries;

@@ -446,3 +446,32 @@ TEST(SeededAIMatchRunsToCompletion) {
     SMatchSummary c = PlayAIMatch(99);
     CHECK_EQ(c.finalOrder.size(), size_t(4));
 }
+
+// The computer's answer time and its fiddling with the letters (CArtificialAnswer).
+TEST(ArtificialAnswerTimes) {
+    CRandom rng(7);
+    CArtificialAnswer answer;
+    for (int i = 0; i < 200; ++i) {
+        answer.Start(rng, 0, kPersonaGood, 8);
+        CHECK(answer.RetTimeLeft() >= 3.0f && answer.RetTimeLeft() <= 9.0f);
+        answer.Start(rng, 3, kPersonaGood, 8);
+        CHECK(answer.RetTimeLeft() >= 14.0f && answer.RetTimeLeft() <= 20.0f);
+        // Few letters are quick: a squad of one takes a fifth of the time.
+        answer.Start(rng, 3, kPersonaGood, 1);
+        CHECK(answer.RetTimeLeft() >= 2.79f && answer.RetTimeLeft() <= 4.01f);
+    }
+    answer.Start(rng, 0, kPersonaMoron, 8, 16.0f);  // a quarrel the local player watches
+    CHECK_EQ(answer.RetTimeLeft(), 16.0f);
+    CHECK(answer.RetActions().front().eType == CArtificialAnswer::EAction::StartThinking);
+    answer.Hurry();
+    CHECK_EQ(answer.RetTimeLeft(), 8.0f);
+    int actions = 0;
+    float time = 0.0f;
+    while (!answer.RetAnswered() && time < 20.0f) {
+        if (answer.Update(0.25f)) ++actions;
+        time += 0.25f;
+    }
+    CHECK_EQ(time, 8.0f);
+    CHECK(actions >= 1);
+    CHECK(!answer.Update(0.25f));
+}

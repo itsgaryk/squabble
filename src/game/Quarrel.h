@@ -27,7 +27,8 @@ enum class EQuarrelState {
     NoState, WaitingToStart, ShowingFaceOffCeremony, ZoomToFormation, ShowingStartCeremony,
     Selecting, Jumble, BadWordEntered, WaitForAllPlayers, TransitionAfterBothWords,
     DropAttackerCards, DropDefenderCards, ShowAttackerWord, ShowDefenderWord, ShowWinner,
-    Attack, Death, ZoomOutTransfer, Transfer, Celebrate, Total
+    Attack, Death, ZoomOutTransfer, Transfer, Celebrate, PrisonerExchange, Rewards, ZoomOut,
+    Finished, TutorialSuspend, Total
 };
 const char* RetQuarrelStateName(EQuarrelState e);
 

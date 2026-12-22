@@ -31,6 +31,9 @@ constexpr float kShowWinnerTime = 2.0f;      // ESTIMATE: CQuarrel 0x821e39d0
 constexpr float kOnlookerWindow = 15.0f;     // ESTIMATE: CQuarrel 0x821e5064; seconds a player not in the quarrel gets without a timer
 constexpr int kMaxStrikes = 3;               // ESTIMATE: CQuarrel 0x821e39d0; the script has Quarrel_MakingWords_InvalidWord_Strike1..3
 
+// The camera state of Quarrel.PauseCamera; it has no move of its own, so the shot holds still.
+constexpr int kCameraPause = 17;
+
 // The shots CQuarrel::EnterState (0x821dda78) asks the game for with the two
 // quarrel territories (CGame::SetCameraState 0x821bd7e8): 12/14 at the start
 // (0x821d6590: 12 when a human takes part, else 14), 15 after both words are
@@ -81,10 +84,14 @@ void EnterQuarrelState(EQuarrelState state) {
         h.quarrel.suspended = true;
 }
 
-float AnswerTime(const game::CPlayerArtificial* p) {
-    // As CArtificialController::AnswerTime: 4 + 3 * thinking + RandFloat(4).
-    const int thinking = p ? p->RetData().iThinking : 2;
-    return 4.0f + 3.0f * static_cast<float>(thinking) + CGameGlobals::RetRandom().RetRandFloat(4.0f);
+// What the Quarrel.* calls of the ceremony scripts do on this screen.
+void BindCeremonyCalls() {
+    script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
+    qh.SetPlaySound([](std::string_view cue) { CGameGlobals::PlaySound(cue); });
+    qh.SetStartZoom([] { FollowQuarrel(EQuarrelState::ZoomToFormation); });  // 0x821d6590
+    qh.SetPauseCamera([] {                                                   // 0x821e8b3c
+        if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->SetState(kCameraPause);
+    });
 }
 
 std::string AIWord(int owner, const std::string& rack, int maxLetters) {
@@ -113,6 +120,7 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), options,
                                           &q.anagram);
     if (h.fx) h.fx->Clear();
+    BindCeremonyCalls();
     if (multi) {
         for (int owner : g->RetPlayerOrder()) {
             if (g->RetIsEliminated(owner) && suddenDeath) continue;
@@ -146,7 +154,11 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
             q.localSide = static_cast<int>(i);
         } else {
             s.word = AIWord(s.owner, q.rack, s.troops);
-            s.time = AnswerTime(h.ai->RetPlayer(s.owner));
+            if (const game::CPlayerArtificial* p = h.ai->RetPlayer(s.owner)) {
+                game::CArtificialAnswer answer;
+                answer.Start(CGameGlobals::RetRandom(), p->RetData().iThinking, p->RetPersona(), s.troops);
+                s.time = answer.RetTimeLeft();
+            }
             s.flag08 = true;
         }
     }
