@@ -77,6 +77,12 @@ void CLevelView::Clear() {
         mpTree->RemoveRenderObject(t.flag);
         mManager.DestroyBillboard3DGroup(t.flag);
     }
+    for (XBJam::CModel3D* model : mFootprintModels) {
+        mpTree->RemoveRenderObject(model);
+        mManager.DestroyModel3D(model);
+    }
+    mFootprintModels.clear();
+    mFootprints.clear();
     mSelector = CSelector{};
     mArrowTextured = -1;
     if (mpArrow) {
@@ -168,6 +174,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
 void CLevelView::Update(float dt) {
     for (STerritory& t : mTerritories) UpdateTerritory(t, dt);
     UpdateSelector(dt);
+    UpdateFootprints();
 }
 
 void CLevelView::SetTerritoryVisible(int territory, bool visible) {
@@ -383,6 +390,42 @@ void CLevelView::UpdateTokens(STerritory& t) {
         const float angle = 4.712389f - static_cast<float>(count - 1) * kStep * 0.5f + static_cast<float>(i) * kStep;
         token->SetWorldMatrix(XBJam::Mat4::Translation(XBJam::Vec3{
             t.home.x + 10.0f * std::cos(angle), t.home.y + t.visual.RetOffset(), t.home.z + 10.0f * std::sin(angle)}));
+    }
+}
+
+void CLevelView::SetFootprints(const std::vector<SFootprint>& footprints) {
+    if (footprints == mFootprints) return;
+    mFootprints = footprints;
+}
+
+void CLevelView::UpdateFootprints() {
+    if (!mFootprints.empty() && mFootprintModels.size() < mFootprints.size()) {
+        XBJam::CModelData* data = mManager.ModelDataManager().LoadModelData("Models/Footprint");
+        if (!data) return;
+        while (mFootprintModels.size() < mFootprints.size()) {
+            XBJam::CModel3D* model = mManager.CreateModel3D(nullptr, data);
+            model->SetTransparent(true);
+            model->SetCastsShadow(false);
+            mpTree->AddRenderObject(model, true);
+            mFootprintModels.push_back(model);
+        }
+    }
+    constexpr float kFootprintScale = 0.017f;
+    constexpr float kPi = 3.1415927f;
+    for (size_t i = 0; i < mFootprintModels.size(); ++i) {
+        XBJam::CModel3D* model = mFootprintModels[i];
+        const bool used = i < mFootprints.size() && mFootprints[i].territory >= 0 &&
+                          mFootprints[i].territory < RetNumTerritories();
+        const STerritory* t = used ? &mTerritories[mFootprints[i].territory] : nullptr;
+        model->SetVisible(used && t->visible && t->decoration < 1.0f);
+        if (!used) continue;
+        const SFootprint& f = mFootprints[i];
+        model->SetWorldMatrix(
+            XBJam::Mat4::Translation(XBJam::Vec3{f.x, t->home.y + t->visual.RetOffset() + 0.1f, f.z}) *
+            XBJam::Mat4::RotationY(f.yaw) * XBJam::Mat4::RotationX(kPi) *
+            XBJam::Mat4::Scale({kFootprintScale, kFootprintScale, kFootprintScale}) *
+            XBJam::Mat4::Scale({1.0f, 1.0f, -1.0f}));
+        model->SetColour({1.0f, 1.0f, 1.0f, 0.5f * (1.0f - t->decoration)});
     }
 }
 

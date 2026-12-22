@@ -75,6 +75,15 @@ public:
     // While a match is being played an owner change is shown over a second (0x821f1c30).
     void SetAnimateCaptures(bool animate) { mbAnimateCaptures = animate; }
 
+    // The footprints a winning streak leaves between its territories (0x821f1d88): a place on
+    // each one, at the territory's height. They give way to the decorations in a quarrel.
+    struct SFootprint {
+        int territory = -1;
+        float x = 0.0f, z = 0.0f, yaw = 0.0f;
+        bool operator==(const SFootprint&) const = default;
+    };
+    void SetFootprints(const std::vector<SFootprint>& footprints);
+
     // The troop flags (CTerritory 0x821ef970): three camera-facing quads over the territory's
     // <Home>. `zoom` is 1 at the strategic view and 0 close up (0x821efd90).
     void SetTerritoryTroops(int territory, int troops) { mTerritories[territory].troops = troops; }
@@ -128,12 +137,15 @@ private:
     void UpdateFlag(STerritory& t);
     void UpdateTokens(STerritory& t);
     void UpdateSelector(float dt);
+    void UpdateFootprints();
 
     XBJam::CRenderManager& mManager;
     XBJam::CRenderTree3D* mpTree = nullptr;
     std::vector<XBJam::CModel3D*> mModels;
     std::vector<STerritory> mTerritories;
     effects::CAmbientEffects* mpAmbient = nullptr;
+    std::vector<SFootprint> mFootprints;
+    std::vector<XBJam::CModel3D*> mFootprintModels;  // at least one for each of mFootprints
     XBJam::CModel3D* mpArrow = nullptr;
     CSelector mSelector;
     int mArrowOwner = 0;

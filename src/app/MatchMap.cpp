@@ -24,7 +24,9 @@ int gArrowPicked = -1;  // the source the arrow has been thrown up for
 int gArrowPlayer = -1;
 
 // The point where `from` meets `to` (<Join>), in the game's axes (0x821f1a70).
-XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
+// The point a level file gives for territory `from`'s side of its join to `to`, in game space
+// (level Y is the game's Z); zero when there is none.
+XBJam::Vec3 LevelJoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
     XBJam::Vec3 point{};
     if (from < 0 || to < 0 || from >= static_cast<int>(objects.size()) || to >= static_cast<int>(objects.size()))
         return point;
@@ -32,6 +34,50 @@ XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objec
     for (const engine::data::LevelJoin& join : objects[from]->territory->joins)
         if (join.territory == objects[to]->name) return {join.position.x, join.position.z, join.position.y};
     return point;
+}
+
+// CMap::OffsetLinks (0x821ba5c8) moves every join point one unit further from its partner on the
+// other side, along the axis they differ most on. The map's first territory of the pair goes first.
+XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
+    XBJam::Vec3 a = LevelJoinPoint(objects, std::min(from, to), std::max(from, to));
+    XBJam::Vec3 b = LevelJoinPoint(objects, std::max(from, to), std::min(from, to));
+    const auto push = [](XBJam::Vec3& p, const XBJam::Vec3& other) {
+        if (std::abs(p.z - other.z) <= std::abs(p.x - other.x)) p.x += other.x <= p.x ? 1.0f : -1.0f;
+        else p.z += other.z <= p.z ? 1.0f : -1.0f;
+    };
+    push(a, b);
+    push(b, a);
+    return from <= to ? a : b;
+}
+
+// The footprints along a winning streak's chain of territories (0x821f1d88): five from this
+// territory's middle to its join with the next, or ten from the join with the one before, through
+// the middle, to the join with the next.
+std::vector<CLevelView::SFootprint> Footprints(const std::vector<const engine::data::LevelObject*>& objects,
+                                               const std::vector<game::SSquadLink>& links) {
+    std::vector<CLevelView::SFootprint> out;
+    const int count = static_cast<int>(objects.size());
+    for (const game::SSquadLink& link : links) {
+        const int t = link.iTerritory;
+        if (!link.bActive || t < 0 || t >= count || (link.iNext < 0 && link.iPrevious < 0)) continue;
+        const XBJam::Vec3 home = TerritoryWorld(t);
+        const int total = link.iNext >= 0 && link.iPrevious >= 0 ? 10 : 5;
+        for (int i = 0; i < total; ++i) {
+            const bool arriving = link.iPrevious >= 0 && (link.iNext < 0 || i < total / 2);
+            const float along = static_cast<float>(i % 5 + 1) / 5.0f;
+            const XBJam::Vec3 join = JoinPoint(objects, t, arriving ? link.iPrevious : link.iNext);
+            const XBJam::Vec3 a = arriving ? join : home, b = arriving ? home : join;
+            const float dx = b.x - a.x, dz = b.z - a.z, length = std::sqrt(dx * dx + dz * dz);
+            // Scattered up to 1.5 to either side; the same every time a chain is drawn.
+            const unsigned hash = static_cast<unsigned>(t * 16 + i + 1) * 2654435761u;
+            const float side = static_cast<float>(hash >> 8 & 0xffff) / 65535.0f * 3.0f - 1.5f;
+            const float sx = length > 0.0f ? dz / length * side : 0.0f;
+            const float sz = length > 0.0f ? dx / length * side : 0.0f;
+            const float yaw = static_cast<float>(hash >> 16) / 65535.0f * 6.2831853f;
+            out.push_back({t, a.x + dx * along + sx, a.z + dz * along + sz, yaw});
+        }
+    }
+    return out;
 }
 
 // What CMap tells every territory for the state the match is in (0x821bafe0 to 0x821bdd48).
@@ -217,6 +263,7 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     gRefused = -1;
+    view->SetFootprints(Footprints(engine::data::Territories(*level), map.RetPlayerData().RetSquadLinks()));
 
     // Flags: on the board, except in the side shots of a quarrel, where only the two quarrelling
     // territories have one, out at their border (0x821bd7e8 states 9 and 12 to 14, 0x821bcea0).
