@@ -34,6 +34,8 @@ public:
     static constexpr int kNumValues = 103;  // at 0x821eed4c
     static constexpr int kVibration = 1;
     static constexpr int kTutorialDone = 100;
+    static constexpr int kWordIQ = 31;       // the average of the last ten matches
+    static constexpr int kWordIQHistory = 32;  // to 41: each of them, the newest last; -1 = none
     static constexpr int kCameraX = 3;
     static constexpr int kCameraY = 4;
     static constexpr int kCameraMode = 6;
@@ -67,6 +69,8 @@ public:
     bool RecordDomination(int levelId, int levelIndex, int wordIQ);
     bool RecordShowdown(int levelId, int opponentType, int attacks);
     bool RecordChallenge(int levelId, int score);
+    // The Word IQ of a finished match.
+    void RecordWordIQ(int wordIQ);
 
 private:
     bool SetIfDifferent(int index, int value);

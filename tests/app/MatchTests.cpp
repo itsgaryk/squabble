@@ -169,6 +169,8 @@ TEST(LocalTurnThroughTheHud) {
     app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
     CHECK(app::CMatchHost::Start(setup));
     CHECK(RunUntil([] { return app::CMatchHost::RetHud().promptSelect; }, 60 * 120));
+    CHECK_EQ(app::CMatchHost::RetHud().banner, std::string("Your turn!"));
+    CHECK(app::CMatchHost::RetPlayerName(1).rfind("The", 0) != 0);  // a name, not its key in the game text
     game::CGame* g = app::CMatchHost::RetGame();
     CHECK(g != nullptr);
     if (!g) return Shutdown();
@@ -213,7 +215,7 @@ TEST(LocalTurnThroughTheHud) {
     CHECK_EQ(app::CMatchHost::RetHud().cursor, from);
     app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
     Frames(2);
-    CHECK_EQ(app::CMatchHost::RetHud().source, from);
+    CHECK_EQ(app::CMatchHost::RetHud().arrowsFrom, from);
     CHECK(app::CMatchHost::RetHud().promptDeselect);
     CHECK(moveTo(to));
     const int defender = map.RetTerritory(to).RetOwnership();
@@ -276,6 +278,7 @@ TEST(TutorialPlaysFromTheMenus) {
     const int before = app::CMatchHost::RetMatchesFinished();
     int marked = 0, transfers = 0;
     game::EGameState last = game::EGameState::NoState;
+    size_t mostPortraits = 0;  // the ceremonies bring in every player's
     const bool finished = RunUntil(
         [&] {
             const game::EGameState state = g->RetState();
@@ -284,6 +287,9 @@ TEST(TutorialPlaysFromTheMenus) {
             // A press every half second, like a player.
             if (static_cast<long>(gClock * 60.0 + 0.5) % 30 != 0) return app::CMatchHost::RetMatchesFinished() > before;
             const ui::SHudModel& hud = app::CMatchHost::RetHud();
+            size_t portraits = 0;
+            for (const ui::SHudAvatar& avatar : hud.avatars) portraits += avatar.visible;
+            mostPortraits = std::max(mostPortraits, portraits);
             const script::SPlayPal& pal = host.RetPlayPal();
             if (pal.waitForConfirm && !pal.tips.empty()) {
                 app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
@@ -319,6 +325,7 @@ TEST(TutorialPlaysFromTheMenus) {
         60 * 60 * 10);
     std::printf("tutorial: %d transfers, %d quarrels, state %s after %.0f s\n", transfers, g->RetNumQuarrels(),
                 game::RetGameStateName(g->RetState()), gClock);
+    CHECK_EQ(mostPortraits, 3u);
     CHECK(finished);
     CHECK_EQ(transfers, 2);
     CHECK(marked > 0);

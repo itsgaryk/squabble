@@ -3,7 +3,12 @@
 #include <string>
 
 #include "app/GameGlobals.h"
+#include "app/MatchHost.h"
 #include "app/MatchState.h"
+#include "app/PlayerProfile.h"
+#include "engine/Storage.h"
+#include "game/AIData.h"
+#include "game/ChallengeData.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
 
@@ -33,6 +38,7 @@ void QueueCeremony(const char* name) {
     else h.ceremonyQueue.push_back(name);
 }
 
+// 0x8218ccf0
 bool CeremonyRunning(float dt) {
     SHost& h = H();
     if (h.ceremonyThread < 0) return false;
@@ -73,7 +79,19 @@ void QueueLevelResult(const game::CGame& g) {
     }
     switch (g.RetChallengeType()) {
     case game::EChallengeType::Domination: QueueCeremony("Ceremony_Domination_LevelComplete"); break;
-    case game::EChallengeType::Showdown: QueueCeremony("Ceremony_Showdown_LevelComplete"); break;
+    case game::EChallengeType::Showdown: {
+        QueueCeremony("Ceremony_Showdown_LevelComplete");
+        // 0x8218cda8: beating the last opponent so far brings in the next of the nine.
+        const int beaten = CPlayerProfile::RetStorage().Get(XBJam::CStorage::kShowdownsBeaten);
+        const int opponent = CGameGlobals::RetChallengeData().RetData().RetArtificialPlayer(
+            g.RetChallengeType(), g.RetChallengeLevelId(), 0);
+        if (opponent == beaten && beaten + 1 < 9) {
+            const std::string tag = CGameGlobals::RetAIData().RetArtificialPlayerData(beaten + 2).sName;
+            CGameGlobals::RetGameHost().SetTurnName(CGameGlobals::RetGameText().get(tag));
+            QueueCeremony("Ceremony_UnlockPlayer");
+        }
+        break;
+    }
     default: QueueCeremony("Ceremony_Challenge_LevelComplete"); break;
     }
 }

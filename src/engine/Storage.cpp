@@ -108,4 +108,18 @@ bool CStorage::RecordChallenge(int levelId, int score) {
     return changed;
 }
 
+// 0x8219c940, the game review: the tutorial leaves it out.
+void CStorage::RecordWordIQ(int wordIQ) {
+    constexpr int kLast = kWordIQHistory + 9;
+    for (int i = kWordIQHistory; i < kLast; ++i) Set(i, Get(i + 1));
+    Set(kLast, wordIQ);
+    int sum = 0, count = 0;
+    for (int i = kWordIQHistory; i <= kLast; ++i) {
+        if (Get(i) == -1) continue;
+        sum += Get(i);
+        ++count;
+    }
+    if (count > 0) Set(kWordIQ, sum / count);
+}
+
 } // namespace XBJam

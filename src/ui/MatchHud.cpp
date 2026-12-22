@@ -7,11 +7,19 @@
 
 namespace ui {
 
+namespace {
+// CGlobals 0x821a7ed8: the sign in the corner that blinks while the match is paused.
+constexpr int kPausedFrame = 0x95;
+constexpr float kPausedBlink = 0.5f;   // 0x82002528
+constexpr float kPausedShown = 0.35f;  // 0x82003f9c
+}  // namespace
+
 CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree)
     : canvas(services, renderManager, tree),
       // CGame::CGame 0x8218c4a8: the darkening sheet, General frame 177 scaled
       // to the screen at depth 34.
       pDarken(canvas.MakeSprite(canvas.LoadTexture("Textures/General.xbjampack"), 177, 34)),
+      pPaused(canvas.MakeSprite(canvas.LoadTexture("Textures/General.xbjampack"), kPausedFrame, 0)),
       map(canvas),
       flags(canvas),
       quarrel(canvas),
@@ -20,6 +28,7 @@ CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* re
       avatars(canvas),
       pPlayPal(canvas.MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth)),
       pCentre(canvas.MakeText("", 640.0f, 360.0f, 0.6f, 5, kPromptDepth)) {
+    pPaused->SetPosition(XBJam::Vec2{1168.0f, 100.0f});
     pDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
     pDarken->SetScale(XBJam::Vec2{1280.0f, 720.0f});
     pDarken->SetColour(XBJam::Colour{0, 0, 0, 0});
@@ -49,8 +58,11 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     SParts& p = *mpParts;
     p.pDarken->SetVisible(model.visible && model.darken > 0.0f);
     p.pDarken->SetColour(XBJam::Colour{0, 0, 0, model.darken});
+    mfPausedTime = model.paused ? mfPausedTime + dt : 0.0f;
+    if (mfPausedTime >= kPausedBlink) mfPausedTime -= kPausedBlink;
+    p.pPaused->SetVisible(model.paused && mfPausedTime < kPausedShown);
     p.flags.Sync(model, mfTime);
-    p.map.Sync(model, mfTime, dt);
+    p.map.Sync(model, dt);
     p.quarrel.Sync(model);
     p.cards.Sync(model);
     p.timer.Sync(model);

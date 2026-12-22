@@ -3,12 +3,12 @@
 // (0x821f35d8) while a match runs, outside the XUI scenes.
 //
 //  * CGame::CGame (0x8218bbe8) creates the button prompts as bitmap texts
-//    (scale 0.35 at depth 40, left-centre aligned, created off screen at
-//    x = -350): GameOption_Transfer (y 315), GameOption_Map_Select,
-//    GameOption_Map_Deselect (y 350), GameOption_Map_EndTurn (y 385) and
-//    GameOption_SuddenDeath (y 390, scale 0.25). The update at 0x8218daa8
-//    shows them only on the local player's turn; the End Turn prompt moves
-//    to the screen centre (640, 360) and pulses when nothing is left to do.
+//    (depth 40, left-centre aligned, created off screen at x = -350):
+//    GameOption_Transfer, GameOption_Map_Select, GameOption_Map_Deselect,
+//    GameOption_Map_EndTurn and GameOption_SuddenDeath. The update at
+//    0x8218daa8 shows them only on the local player's turn; the End Turn
+//    prompt moves to the screen centre (640, 360) and pulses when nothing is
+//    left to do. Sudden death is only voted for in a match with other people.
 //    It also creates the darkening sheet (General frame 177, 1280x720,
 //    depth 34) that Game.DarkenTo fades.
 //  * CQuarrel draws the rack of letter cards (Textures/Cards.xbjampack)
@@ -20,11 +20,6 @@
 // The HUD is a view: the app fills an SHudModel each frame and Sync makes
 // the render objects match it. Without a render manager (headless) the
 // model is kept and nothing is created.
-//
-// Squabble differences: territory markers (owner dot with the troop count,
-// selection rings from Textures/HUD.xbjampack) stand in for the original's
-// 3D territory highlight and free-moving cursor arrow; positions of the
-// prompts after their slide-in are not recovered yet (x = 50 is used).
 //
 // Each part has its own file: MapHud, TerritoryFlags, QuarrelHud, CardRows, HudTimer,
 // AvatarHud. This class creates them in drawing order and keeps what is left: the
@@ -61,6 +56,7 @@ private:
         SParts(IFrontEndServices& services, XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree);
         CHudCanvas canvas;
         XBJam::CSprite* pDarken;
+        XBJam::CSprite* pPaused;  // 0x8284b554
         CMapHud map;
         CTerritoryFlags flags;
         CQuarrelHud quarrel;
@@ -71,6 +67,7 @@ private:
         XBJam::CBitmapText* pCentre;
     };
 
+    float mfPausedTime = 0.0f;  // 0x8284b550
     XBJam::CRenderManager* mpRM;
     XBJam::CRenderTree* mpTree = nullptr;
     std::unique_ptr<SParts> mpParts;

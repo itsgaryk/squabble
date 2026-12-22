@@ -440,6 +440,12 @@ void TestStorage() {
     CHECK(!storage.RecordShowdown(0, 0, 9));  // worse, and already unlocked
     CHECK(storage.RecordShowdown(0, 0, 4));
     CHECK(storage.Get(CStorage::kShowdownBest) == 4);
+    CHECK(storage.Get(CStorage::kWordIQ) == -1);
+    storage.RecordWordIQ(100);
+    storage.RecordWordIQ(131);
+    CHECK(storage.Get(CStorage::kWordIQ) == 115);
+    for (int i = 0; i < 10; ++i) storage.RecordWordIQ(90);  // only the last ten count
+    CHECK(storage.Get(CStorage::kWordIQ) == 90);
     CHECK(storage.RecordChallenge(2, 10));
     CHECK(!storage.RecordChallenge(2, 8));
     CHECK(storage.Get(CStorage::kChallengeBest + 2) == 10);

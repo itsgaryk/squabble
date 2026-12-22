@@ -9,15 +9,20 @@ namespace ui {
 
 // Layout shared with the pointer hit tests.
 namespace hud {
-// ESTIMATE: every position below. The prompts are placed by CGame 0x8218bbe8 and 0x8218daa8,
-// the cards by 0x821b0980.
-constexpr float kPromptX = 50.0f;             // after the slide-in
+// CGame 0x82186850: where the prompts of the map rest, from the top down.
+constexpr float kPromptX = 72.0f;              // 0x82008614
+constexpr float kPromptSelectY = 280.0f;       // 0x82008590; the title during a transfer
+constexpr float kPromptDeselectY = 320.0f;     // 0x82006f38; confirm during a transfer
+constexpr float kPromptEndTurnY = 355.0f;      // 0x8200b17c
+constexpr float kPromptCancelY = 360.0f;       // 0x82006f04: cancel a transfer
+constexpr float kPromptSuddenDeathY = 390.0f;  // 0x82007a9c
+// What the mouse can click is squabble's own (KEEP(mouse)): a row of text, and one card.
 constexpr float kPromptRight = 330.0f;
 constexpr float kPromptHalfHeight = 16.0f;
-// Card layout shared with the pointer hit tests.
-constexpr float kCardSpacing = 104.0f;  // card face 98 px + gap
 constexpr float kCardHalfWidth = 49.0f;
 constexpr float kCardHalfHeight = 56.0f;
+// The spacing of a row that is given no place. The quarrel gives every row one.
+constexpr float kCardSpacing = 104.0f;
 }  // namespace hud
 
 struct SHudTerritory {
@@ -78,21 +83,24 @@ struct SHudAvatar {
 
 struct SHudModel {
     bool visible = false;
+    bool paused = false;       // the pause menu covers the match
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
-    bool cursorRing = true;    // false: the 3D selector arrow marks the territory
-    int cursor = -1;           // territory under the selector
+    int cursor = -1;           // territory under the selector (the 3D arrow marks it)
     int cursorOwner = -1;      // colour of the selector (the current player)
-    int source = -1;           // selected squad
-    int target = -1;           // transfer target
+    // The white arrows on the board (0x82189050, 0x821892b0).
+    int arrowsFrom = -1;       // the selected squad
+    std::vector<int> arrowsTo; // where it can go; one territory during a transfer
+    bool transferArrows = false;  // the up and down arrows between the two squads instead
+    bool transferOut = false, transferIn = false;  // which of them still can be used
     bool promptSelect = false, promptDeselect = false, promptEndTurn = false;
-    bool promptEndTurnCentre = false;  // nothing left to do: pulse in the centre
+    bool promptEndTurnCentre = false;  // nothing left to do: pulses in the centre
     bool promptTransfer = false;       // transfer mode: confirm / cancel
     bool promptSuddenDeath = false;
-    int transferCount = 0;
+    bool promptsFast = false;          // the turn is over
     std::string banner;        // InfoBar text (whose turn it is)
-    float darken = 0.0f;       // Game.DarkenTo (0..0.5)
+    float darken = 0.0f;       // Game.DarkenTo: how black the sheet over the board is, 0..1
     // ---- quarrel ----
     bool quarrel = false;
     std::vector<SHudCardRow> rows;     // rack, word, opponent word ...

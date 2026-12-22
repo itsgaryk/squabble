@@ -17,6 +17,7 @@ void ResetSelection();
 bool MoveTroop(bool bOut);
 // Y ends the turn, except in challenge mode and while the tutorial forbids it (0x821d0620).
 bool RetMayEndTurn();
+bool TutorialAllows(int territory);
 // The level camera goes to the selected squad (CGameCamera 6), then between the squads of a
 // transfer (8). Back in SelectingTerritory the game state sets it (GameGlobals).
 void FollowSelection();

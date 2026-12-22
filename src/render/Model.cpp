@@ -302,6 +302,9 @@ void CModel3D::Render(CRenderContext3D& ctx) {
         ShaderConstants c;
         ctx.FillConstants(mWorld, &c);
         c.diffuseColour = mcColour * m.colour;
+        c.ambientColour.x += mcAmbient.x;
+        c.ambientColour.y += mcAmbient.y;
+        c.ambientColour.z += mcAmbient.z;
         DrawCall dc;
         dc.vertexFormat = EVertexFormat::PositionNormalTex2;
         dc.vertexBuffer = m.vertexBuffer;

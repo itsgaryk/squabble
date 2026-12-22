@@ -1,7 +1,11 @@
 // The match HUD without game data: mouse hit testing (DECOMP-145) and unit portraits (DECOMP-110).
+#include <algorithm>
+#include <cmath>
+
 #include "support/Check.h"
 #include "ui/AvatarHud.h"
 #include "ui/PointerHit.h"
+#include "ui/SlidingPrompt.h"
 #include "ui/WordEntry.h"
 
 using namespace ui;
@@ -68,14 +72,14 @@ TEST(PointerHitPrompts) {
     CHECK(pointer::HitPrompt(m, 50, 385) == pointer::EPrompt::None);  // hidden HUD
     m.visible = true;
     m.promptSelect = m.promptEndTurn = true;
-    CHECK(pointer::HitPrompt(m, 60, 315) == pointer::EPrompt::Select);
-    CHECK(pointer::HitPrompt(m, 60, 385) == pointer::EPrompt::EndTurn);
-    CHECK(pointer::HitPrompt(m, 600, 385) == pointer::EPrompt::None);
+    CHECK(pointer::HitPrompt(m, 80, 280) == pointer::EPrompt::Select);
+    CHECK(pointer::HitPrompt(m, 80, 355) == pointer::EPrompt::EndTurn);
+    CHECK(pointer::HitPrompt(m, 600, 355) == pointer::EPrompt::None);
     m.promptEndTurnCentre = true;
     CHECK(pointer::HitPrompt(m, 640, 360) == pointer::EPrompt::EndTurn);
     m.promptTransfer = true;
-    CHECK(pointer::HitPrompt(m, 60, 350) == pointer::EPrompt::TransferConfirm);
-    CHECK(pointer::HitPrompt(m, 60, 385) == pointer::EPrompt::TransferCancel);
+    CHECK(pointer::HitPrompt(m, 80, 320) == pointer::EPrompt::TransferConfirm);
+    CHECK(pointer::HitPrompt(m, 80, 360) == pointer::EPrompt::TransferCancel);
     SHudModel q;
     q.visible = q.quarrel = q.quarrelPrompts = true;
     CHECK(pointer::HitPrompt(q, 80, 260) == pointer::EPrompt::None);  // not on screen yet
@@ -93,6 +97,27 @@ TEST(PointerHitPrompts) {
     q.quarrelPrompts = false;
     q.promptBackup = true;
     CHECK(pointer::HitPrompt(q, 640, 90) == pointer::EPrompt::Backup);
+}
+
+TEST(MapPromptsSlideIn) {
+    CSlidingPrompt prompt({CSlidingPrompt::kAwayX, 315.0f}, 0.35f);
+    prompt.SetTarget({72.0f, 280.0f}, 0.25f);
+    prompt.SetShown(true);
+    const float dt = 1.0f / 60.0f;
+    for (int i = 0; i < 6; ++i) prompt.Update(dt, false);  // 34 pixels a frame
+    CHECK(std::fabs(prompt.RetPosition().x + 146.0f) < 0.01f);
+    CHECK(std::fabs(prompt.RetPosition().y - 280.0f) < 0.01f);
+    CHECK(std::fabs(prompt.RetScale() - 0.25f) < 0.001f);
+    float furthest = 0.0f;
+    for (int i = 0; i < 60; ++i) {
+        prompt.Update(dt, false);
+        furthest = std::max(furthest, prompt.RetPosition().x);
+    }
+    CHECK(furthest > 90.0f && furthest < 101.0f);  // it overshoots, once
+    CHECK(std::fabs(prompt.RetPosition().x - 72.0f) < 0.01f);
+    prompt.SetShown(false);
+    for (int i = 0; i < 6; ++i) prompt.Update(dt, true);  // twice as fast when the turn is over
+    CHECK(prompt.RetPosition().x <= -300.0f);
 }
 
 TEST(WordEntryRemoveAt) {

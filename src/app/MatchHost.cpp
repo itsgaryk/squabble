@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/FrontEndHost.h"
+#include "app/GameCamera.h"
 #include "app/GameGlobals.h"
 #include "app/LevelView.h"
 #include "app/MatchAvatars.h"
@@ -130,6 +131,64 @@ bool IsSelecting(EGameState state) {
 
 // ---- HUD model -------------------------------------------------------------------
 
+// 0x8218b410: whose turn it is, or how far the player is in a challenge or a showdown.
+std::string InfoBarText(const game::CGame& g, int current) {
+    const auto& text = CGameGlobals::RetGameText();
+    std::string line;
+    std::vector<std::string> values;
+    if (!IsLocal(current)) {
+        line = text.get("InfoBar_TurnPlayerInfo1");
+        values = {CMatchHost::RetPlayerName(current)};
+    } else if (g.RetIsChallengeLevel() && g.RetChallengeType() == game::EChallengeType::Showdown) {
+        line = text.get("InfoBar_PlayerSeries_AttackCount");
+        values = {std::to_string(g.RetChallengeCount())};
+    } else if (g.RetIsChallengeMode()) {
+        const int level = g.RetChallengeLevelId();
+        const int most = CGameGlobals::RetChallengeData().RetData().RetTreshhold(game::EChallengeType::Challenge, level, 2);
+        int count = g.RetChallengeCount();
+        if (level <= 2) line = text.get("InfoBar_Challenges_Rampage");
+        else if (level <= 5) line = text.get("InfoBar_Challenges_Capture");
+        else if (level <= 8) line = text.get("InfoBar_Challenges_Colossal");
+        else {
+            line = text.get("InfoBar_Challenges_Prisoners");
+            count = g.RetMap().RetPlayerData().RetGameReviewStat(game::EReviewStat::Prisoners, current);
+        }
+        values = {std::to_string(count), std::to_string(most)};
+    } else {
+        line = text.get("InfoBar_TurnPlayerInfo2");
+        values = {text.get("Script_Name_You")};
+    }
+    size_t at = 0;
+    for (const std::string& value : values) {
+        at = line.find("%s", at);
+        if (at == std::string::npos) break;
+        line.replace(at, 2, value);
+        at += value.size();
+    }
+    return line;
+}
+
+// 0x82189050 and 0x821892b0: every player's choices show them, once the camera is there.
+void SetArrows(ui::SHudModel& m, ESelect select) {
+    SHost& h = H();
+    const game::CMap& map = Game()->RetMap();
+    const CGameCamera* camera = CGameGlobals::RetGameCamera();
+    if (select == ESelect::Source || h.source < 0 || (camera && !camera->RetFinished())) return;
+    if (select == ESelect::Transfer) {
+        if (h.target < 0) return;
+        m.transferArrows = true;
+        m.arrowsTo.push_back(h.target);
+        const int from = map.RetTerritory(h.source).RetNumTroops(), to = map.RetTerritory(h.target).RetNumTroops();
+        m.transferOut = from != 1 && to != game::kMaxTroops;
+        m.transferIn = to != 1 && from != game::kMaxTroops;
+    } else {
+        for (int i = 0; i < map.RetNumTerritories(); ++i)
+            if (i != h.source && map.RetSelectionType(h.source, i) != game::ESelectionType::None && TutorialAllows(i))
+                m.arrowsTo.push_back(i);
+    }
+    m.arrowsFrom = h.source;
+}
+
 void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     SHost& h = H();
     ui::SHudModel& m = h.model;
@@ -137,11 +196,11 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     game::CGame* g = Game();
     if (!g || paused) {
         m.visible = false;
+        m.paused = g && paused;
         return;
     }
     m.visible = true;
     m.territories = screen;
-    m.cursorRing = CGameGlobals::RetLevelView() == nullptr;  // else the 3D selector arrow marks it
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     BuildAvatarHud(m);
     const int current = g->RetCurrentPlayer();
@@ -154,20 +213,15 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         state == EGameState::GameOver || h.quarrel.active)
         for (ui::SHudTerritory& t : m.territories) t.visible = false;
     const bool selecting = IsSelecting(state);
-    if (current >= 0 && state != EGameState::Finished)
-        m.banner = CGameGlobals::RetGameText().get("InfoBar_TurnPlayerInfo1");
-    if (m.banner.find("%s") != std::string::npos)
-        m.banner.replace(m.banner.find("%s"), 2, CMatchHost::RetPlayerName(current));
+    if (current >= 0 && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
     if (h.ceremonyThread >= 0) m.centre = h.orderText;
     else h.orderText.clear();
     if (selecting && !waiting) {
         const ESelect select = RetSelect();
         m.cursor = h.cursor;
-        m.source = h.source;
-        m.target = select == ESelect::Transfer ? h.target : -1;
         m.promptTransfer = select == ESelect::Transfer && IsLocal(current);
-        m.transferCount = h.troopsMoved;
+        SetArrows(m, select);
         if (h.turnTimer.RetState() != audio::CTimerSounds::EState::Idle)
             m.timer = std::max(0.0f, h.turnTimer.RetTimeLeft());
         if (IsLocal(current)) {  // 0x8218daa8
@@ -177,6 +231,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
             m.promptSelect = (select == ESelect::Source && !m.promptEndTurnCentre) ||
                              (select == ESelect::Target && h.cursor >= 0 && h.cursor != h.source);
             m.promptDeselect = select == ESelect::Target;
+            m.promptsFast = nothingLeft;
         }
     }
     // Spotlight (Tutorial.lua): the selector ring marks the territory.
@@ -248,8 +303,10 @@ void OnStateEntered(EGameState prev, EGameState next) {
     case EGameState::GameOver:
         if (h.setup.tutorial) {  // the tutorial has been played
             CPlayerProfile::RetStorage().Set(XBJam::CStorage::kTutorialDone, 1);
-            CPlayerProfile::Save();
+        } else {
+            CPlayerProfile::RetStorage().RecordWordIQ(g->RetMap().RetPlayerData().RetWordIQ(h.setup.localOwner));
         }
+        CPlayerProfile::Save();
         break;
     case EGameState::Finished:
         ++h.matchesFinished;
@@ -315,8 +372,8 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     if (next != state) OnStateEntered(state, next);
 }
 
-// Which player starts from each of the level's positions: at random (0x82131c98), except in the
-// tutorial (0x821a2ff0).
+// 0x82131c98: which player starts from each of the level's positions. Random, except in the tutorial
+// (0x821a2ff0).
 std::vector<int> StartingPositions(const SMatchSetup& setup) {
     if (setup.tutorial) return {1, 2, 0};
     std::vector<int> positions;
@@ -390,6 +447,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     CGameGlobals::RetGameHost().ResetHud();
     CGameGlobals::RetGameHost().SetEndTurnActive(!setup.tutorial);
     CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);
+    CGameGlobals::RetQuarrelHost().RetState().numPlayers = setup.numPlayers;
     h.active = true;
     h.quarrel = SQuarrelUi{};
     h.playAgainOpened = false;
@@ -450,9 +508,14 @@ void CMatchHost::Update(float dt) {
     if (fe) {
         ui::SFrontEndState& s = fe->State();
         if (s.newMatchRequested || s.restartRequested) {
-            s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
+            const bool another = s.newMatchRequested && s.rankedMatch && !s.restartFromPause;
+            s.newMatchRequested = s.restartRequested = s.restartFromPause = s.quitGameRequested = false;
             s.matchOverHandled = false;
             s.gamePaused = false;
+            if (another) {  // "New" after a quick match: other opponents or another map
+                CFrontEndHost::StartQuickMatch();
+                return;
+            }
             const SMatchSetup setup = h.setup;
             fe->NavigateFirst("GamePlayScene.xur");
             Start(setup);
@@ -548,7 +611,8 @@ std::string CMatchHost::RetPlayerName(int owner) {
     if (owner < 0) return std::string();
     if (owner == h.setup.localOwner) return "Player " + std::to_string(owner + 1);
     if (h.ai)
-        if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) return p->RetData().sName;
+        if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) 
+            return CGameGlobals::RetGameText().get(p->RetData().sName);  // the data names a text, "TheBad"
     return "Player " + std::to_string(owner + 1);
 }
 

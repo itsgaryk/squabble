@@ -116,6 +116,7 @@ void PressKey(const std::string& name) {
 
 }  // namespace
 
+// 0x82134188
 int main(int argc, char** argv) {
     bool headless = SDL_getenv("SQUABBLE_HEADLESS") != nullptr;
     bool offscreen = false;
