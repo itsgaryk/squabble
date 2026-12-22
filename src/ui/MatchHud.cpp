@@ -65,7 +65,7 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     p.map.Sync(model, dt);
     p.quarrel.Sync(model);
     p.cards.Sync(model);
-    p.timer.Sync(model);
+    p.timer.Sync(model, dt);
     p.avatars.Sync(model);
     CHudCanvas::SetText(p.pPlayPal, model.visible ? model.playPal : std::string());
     CHudCanvas::SetText(p.pCentre, model.visible ? model.centre : std::string());

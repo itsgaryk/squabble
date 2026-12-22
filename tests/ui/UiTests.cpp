@@ -19,6 +19,7 @@
 #include "render/FontGlyphs.h"
 #include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
+#include "ui/HudTimer.h"
 #include "ui/LuaHosts.h"
 #include "ui/MatchSetupScenes.h"
 #include "ui/Scene.h"
@@ -854,4 +855,23 @@ TEST(UiAssetTests) {
         ++scenes;
     }
     CHECK_EQ(scenes, 34);
+}
+
+// 0x821c4600..0x821c4cb8: the clock dial comes in from above, turns, shakes at the end and goes.
+TEST(ClockDialMovesAsTheOriginals) {
+    ui::SDialState dial;
+    dial.Update(30.99f, 113.0f, -272.0f, 0.1f);
+    CHECK(dial.shown);
+    CHECK(dial.y > -272.0f && dial.y < 113.0f + 200.0f);
+    for (int i = 0; i < 30; ++i) dial.Update(15.0f, 113.0f, -272.0f, 1.0f / 60.0f);
+    CHECK(std::abs(dial.y - 113.0f) < 0.01f);
+    CHECK(std::abs(dial.RetSpent() - (30.99f - 15.0f) / 30.99f) < 0.001f);
+    dial.Update(4.5f, 113.0f, -272.0f, 1.0f / 60.0f);
+    dial.Update(3.5f, 113.0f, -272.0f, 1.0f / 60.0f);
+    CHECK(dial.scale > 1.4f);  // the pop of the last five seconds
+    dial.Update(0.0f, 113.0f, -272.0f, 1.0f / 60.0f);
+    CHECK(dial.shake > 70.0f);
+    for (int i = 0; i < 180; ++i) dial.Update(0.0f, 113.0f, -272.0f, 1.0f / 60.0f);
+    CHECK(!dial.shown);
+    CHECK(std::abs(dial.y + 272.0f) < 0.01f);
 }

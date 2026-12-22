@@ -53,6 +53,10 @@ private:
     std::vector<XBJam::CBitmapText*> mAllTexts;
 };
 
+// 0x821c8710(0, angle): shows the part of a PieSlice sprite that lies within `angle` radians
+// of its top, clockwise, about the middle of the image.
+void SetWedge(XBJam::CSprite& sprite, float angle);
+
 constexpr int kPromptDepth = 40;          // CGame::CGame
 
 }  // namespace ui

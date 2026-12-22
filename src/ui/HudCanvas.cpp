@@ -1,5 +1,7 @@
 #include "ui/HudCanvas.h"
 
+#include <cmath>
+
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -82,6 +84,16 @@ void CHudCanvas::SetAnchor(XBJam::CRenderObject* o, int align) {
 
 void CHudCanvas::Show(XBJam::CRenderObject* o, bool show) {
     if (o) o->SetVisible(show);
+}
+
+void SetWedge(XBJam::CSprite& sprite, float angle) {
+    const float a1 = 1.5707964f, a2 = 1.5707964f - angle;
+    XBJam::ShaderConstants& k = sprite.Constants();
+    k.ambientColour = {std::cos(a1), -std::sin(a1), std::cos(a2), -std::sin(a2)};
+    const XBJam::CTexture* tex = sprite.RetTexture();
+    const XBJam::STextureImage* im = tex ? tex->RetImage(sprite.RetFrame()) : nullptr;
+    k.userVec3 = {im ? (im->u0 + im->u1) * 0.5f : 0.5f, im ? (im->v0 + im->v1) * 0.5f : 0.5f,
+                  angle <= 3.1415927f ? 0.0f : 1.0f, 0.0f};
 }
 
 }  // namespace ui
