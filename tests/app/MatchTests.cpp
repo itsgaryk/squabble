@@ -169,6 +169,8 @@ TEST(LocalTurnThroughTheHud) {
     app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
     CHECK(app::CMatchHost::Start(setup));
     CHECK(RunUntil([] { return app::CMatchHost::RetHud().promptSelect; }, 60 * 120));
+    CHECK_EQ(app::CMatchHost::RetHud().banner, std::string("Your turn!"));
+    CHECK(app::CMatchHost::RetPlayerName(1).rfind("The", 0) != 0);  // a name, not its key in the game text
     game::CGame* g = app::CMatchHost::RetGame();
     CHECK(g != nullptr);
     if (!g) return Shutdown();

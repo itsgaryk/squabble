@@ -131,6 +131,43 @@ bool IsSelecting(EGameState state) {
 
 // ---- HUD model -------------------------------------------------------------------
 
+// 0x8218b410: whose turn it is, or how far the player is in a challenge or a showdown.
+std::string InfoBarText(const game::CGame& g, int current) {
+    const auto& text = CGameGlobals::RetGameText();
+    std::string line;
+    std::vector<std::string> values;
+    if (!IsLocal(current)) {
+        line = text.get("InfoBar_TurnPlayerInfo1");
+        values = {CMatchHost::RetPlayerName(current)};
+    } else if (g.RetIsChallengeLevel() && g.RetChallengeType() == game::EChallengeType::Showdown) {
+        line = text.get("InfoBar_PlayerSeries_AttackCount");
+        values = {std::to_string(g.RetChallengeCount())};
+    } else if (g.RetIsChallengeMode()) {
+        const int level = g.RetChallengeLevelId();
+        const int most = CGameGlobals::RetChallengeData().RetData().RetTreshhold(game::EChallengeType::Challenge, level, 2);
+        int count = g.RetChallengeCount();
+        if (level <= 2) line = text.get("InfoBar_Challenges_Rampage");
+        else if (level <= 5) line = text.get("InfoBar_Challenges_Capture");
+        else if (level <= 8) line = text.get("InfoBar_Challenges_Colossal");
+        else {
+            line = text.get("InfoBar_Challenges_Prisoners");
+            count = g.RetMap().RetPlayerData().RetGameReviewStat(game::EReviewStat::Prisoners, current);
+        }
+        values = {std::to_string(count), std::to_string(most)};
+    } else {
+        line = text.get("InfoBar_TurnPlayerInfo2");
+        values = {text.get("Script_Name_You")};
+    }
+    size_t at = 0;
+    for (const std::string& value : values) {
+        at = line.find("%s", at);
+        if (at == std::string::npos) break;
+        line.replace(at, 2, value);
+        at += value.size();
+    }
+    return line;
+}
+
 // 0x82189050 and 0x821892b0: every player's choices show them, once the camera is there.
 void SetArrows(ui::SHudModel& m, ESelect select) {
     SHost& h = H();
@@ -176,10 +213,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         state == EGameState::GameOver || h.quarrel.active)
         for (ui::SHudTerritory& t : m.territories) t.visible = false;
     const bool selecting = IsSelecting(state);
-    if (current >= 0 && state != EGameState::Finished)
-        m.banner = CGameGlobals::RetGameText().get("InfoBar_TurnPlayerInfo1");
-    if (m.banner.find("%s") != std::string::npos)
-        m.banner.replace(m.banner.find("%s"), 2, CMatchHost::RetPlayerName(current));
+    if (current >= 0 && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
     if (h.ceremonyThread >= 0) m.centre = h.orderText;
     else h.orderText.clear();
@@ -577,7 +611,8 @@ std::string CMatchHost::RetPlayerName(int owner) {
     if (owner < 0) return std::string();
     if (owner == h.setup.localOwner) return "Player " + std::to_string(owner + 1);
     if (h.ai)
-        if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) return p->RetData().sName;
+        if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) 
+            return CGameGlobals::RetGameText().get(p->RetData().sName);  // the data names a text, "TheBad"
     return "Player " + std::to_string(owner + 1);
 }
 

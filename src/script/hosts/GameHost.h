@@ -159,6 +159,8 @@ public:
 
     // State read back by the game flow.
     int RetFinalPlacing() const { return miFinalPlacing; }
+    // 0x827e4054: the name Game.SetCurrentPlayerName gives to a script.
+    void SetTurnName(const std::string& name) { msTurnName = name; }
     int RetUnlockedPlayer() const { return miUnlockedPlayer; }
     float RetDarken() const { return mfDarken; }  // opacity of the darkening sheet
     const SLightRays& RetLightRays() const { return mLightRays; }
