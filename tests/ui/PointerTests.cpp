@@ -50,6 +50,19 @@ TEST(PointerHitCards) {
     CHECK_EQ(pointer::HitCard(rows, 640, 100).row, -1);
 }
 
+TEST(PointerHitCardsAtFixedPlace) {
+    std::vector<SHudCardRow> rows(1);
+    rows[0].letters = "CAB";
+    rows[0].y = 600;
+    rows[0].firstX = 341;
+    rows[0].spacing = 55;
+    rows[0].scale = 0.5f;
+    CHECK_EQ(pointer::HitCard(rows, 341, 600).card, 0);
+    CHECK_EQ(pointer::HitCard(rows, 341 + 55 * 2, 620).card, 2);
+    CHECK_EQ(pointer::HitCard(rows, 341 + 55 * 3, 600).card, -1);
+    CHECK_EQ(pointer::HitCard(rows, 341, 640).card, -1);  // the cards are half as high too
+}
+
 TEST(PointerHitPrompts) {
     SHudModel m;
     CHECK(pointer::HitPrompt(m, 50, 385) == pointer::EPrompt::None);  // hidden HUD

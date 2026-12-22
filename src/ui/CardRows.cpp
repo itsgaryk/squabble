@@ -35,7 +35,6 @@ int LetterFrame(char c) {
 
 namespace {
 
-using hud::kCardSpacing;  // card face 98 px + gap
 // ESTIMATE: the scales here, and the offsets of the letter and the score in Sync (0x821b0980).
 constexpr float kCardScale = 1.0f;
 constexpr float kLetterScale = 0.8f;
@@ -81,7 +80,7 @@ void CCardRows::Sync(const SHudModel& m) {
             c.score = mCanvas.MakeSprite(mpCards, cards::kScore1, kCardDepth - 1);
             cardsRow.push_back(c);
         }
-        const float x0 = 640.0f - kCardSpacing * (static_cast<float>(n) - 1.0f) * 0.5f;
+        const float scale = row ? row->scale : 1.0f;
         for (size_t i = 0; i < cardsRow.size(); ++i) {
             SCard& c = cardsRow[i];
             if (i >= n) {
@@ -90,14 +89,14 @@ void CCardRows::Sync(const SHudModel& m) {
                 CHudCanvas::Show(c.score, false);
                 continue;
             }
-            const float x = x0 + kCardSpacing * static_cast<float>(i);
+            const float x = RetCardX(*row, static_cast<int>(i));
             const char letter = row->letters[i];
             const bool dim = i < row->dim.size() && row->dim[i];
             const float alpha = dim ? 0.35f : 1.0f;
             if (c.face) {
                 c.face->SetFrame(cards::FaceForOwner(row->owner));
                 c.face->SetPosition(XBJam::Vec2{x, row->y});
-                c.face->SetScale(XBJam::Vec2{kCardScale, kCardScale});
+                c.face->SetScale(XBJam::Vec2{kCardScale * scale, kCardScale * scale});
                 c.face->SetOpacity(alpha);
                 c.face->SetVisible(true);
             }
@@ -105,21 +104,22 @@ void CCardRows::Sync(const SHudModel& m) {
                 const int f = cards::LetterFrame(letter);
                 c.letter->SetVisible(f >= 0);
                 if (f >= 0) c.letter->SetFrame(f);
-                c.letter->SetPosition(XBJam::Vec2{x, row->y - 4.0f});
-                c.letter->SetScale(XBJam::Vec2{kLetterScale, kLetterScale});
+                c.letter->SetPosition(XBJam::Vec2{x, row->y - 4.0f * scale});
+                c.letter->SetScale(XBJam::Vec2{kLetterScale * scale, kLetterScale * scale});
                 c.letter->SetOpacity(alpha);
             }
             if (c.score) {
                 const int f = cards::ScoreFrame(game::CWordList::RetScoreForLetter(letter));
                 c.score->SetVisible(f >= 0);
                 if (f >= 0) c.score->SetFrame(f);
-                c.score->SetPosition(XBJam::Vec2{x + 32.0f, row->y + 44.0f});
-                c.score->SetScale(XBJam::Vec2{0.6f, 0.6f});
+                c.score->SetPosition(XBJam::Vec2{x + 32.0f * scale, row->y + 44.0f * scale});
+                c.score->SetScale(XBJam::Vec2{0.6f * scale, 0.6f * scale});
                 c.score->SetOpacity(alpha);
             }
             if (static_cast<int>(i) == row->cursor && mpCardCursor) {
                 mpCardCursor->SetFrame(cards::GlowForOwner(row->owner));
                 mpCardCursor->SetPosition(XBJam::Vec2{x, row->y});
+                mpCardCursor->SetScale(XBJam::Vec2{scale, scale});
                 mpCardCursor->SetVisible(true);
                 cursorShown = true;
             }
