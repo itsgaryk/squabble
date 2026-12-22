@@ -20,6 +20,10 @@ namespace {
 using EVisual = CTerritoryVisual::EState;
 
 int gRefused = -1;     // RefuseTerritory
+// What the people were last told about the selection.
+int gChoosing = 0;      // 1 the territory to attack from, 2 its target
+int gPeopleCursor = -1;
+int gPeopleSource = -1;
 int gArrowPicked = -1;  // the source the arrow has been thrown up for
 int gArrowPlayer = -1;
 
@@ -171,6 +175,68 @@ CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 fo
 
 }  // namespace
 
+// How the people take the cursor moving over them, the source being picked and a target being
+// considered: CMap's action numbers (0x821bc8c0, 0x821bc940, 0x821bc9c0, 0x821bcaa0 and
+// 0x821bcb68, called from 0x821bdd48, 0x821bdea0 and 0x821be180).
+void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::CMap& map, EGameState state,
+                int cursor) {
+    const int count = std::min(view.RetNumTerritories(), map.RetNumTerritories());
+    const bool choosing = state == EGameState::SelectingTerritory || state == EGameState::SelectingTargetTerritory;
+    if (!choosing) {
+        if (state != EGameState::TerritorySelected) gChoosing = 0, gPeopleCursor = gPeopleSource = -1;
+        return;
+    }
+    if (cursor >= count) cursor = -1;
+    const auto owner = [&](int i) { return map.RetTerritory(i).RetOwnership(); };
+    const auto selectable = [&](int i) {
+        return view.RetTerritoryVisual(i).RetState() == CTerritoryVisual::EState::Selectable;
+    };
+    const int current = map.RetPlayerData().RetCurrentOwner();
+    const auto under = [&](int i) { people.PlayTerritoryAction(i, owner(i) != current ? 7 : selectable(i) ? 5 : 6); };
+    const auto left = [&](int i) { people.PlayTerritoryAction(i, owner(i) != current ? 4 : selectable(i) ? 2 : 3); };
+    const auto joined = [&](int from, int to) {
+        return from != to &&
+               map.RetTerritory(from).CanAttack(map.RetTerritory(to).RetName(), false, owner(to));
+    };
+    const auto picked = [&](int source) {  // 8 while there is someone to attack
+        bool surrounded = true;
+        for (int i = 0; i < count; ++i)
+            if (joined(source, i) && owner(i) != owner(source)) surrounded = false;
+        people.PlayTerritoryAction(source, surrounded ? 9 : 8);
+    };
+    const auto neighbours = [&](int source) {
+        for (int i = 0; i < count; ++i)
+            if (joined(source, i)) people.PlayTerritoryAction(i, owner(i) == owner(source) ? 13 : 12);
+    };
+    const int phase = state == EGameState::SelectingTerritory ? 1 : 2;
+    const int source = H().source;
+    if (phase == 2 && gChoosing == 1 && source >= 0 && source < count) {
+        picked(source);
+        neighbours(source);
+        gPeopleSource = source;
+        gPeopleCursor = source;
+    } else if (phase == 1 && gChoosing == 2 && gPeopleSource >= 0 && gPeopleSource < count) {
+        under(gPeopleSource);  // the choice is taken back
+        gPeopleCursor = gPeopleSource;
+    }
+    gChoosing = phase;
+    if (cursor == gPeopleCursor) return;
+    if (phase == 1) {
+        if (gPeopleCursor >= 0 && gPeopleCursor < count) left(gPeopleCursor);
+        if (cursor >= 0) under(cursor);
+    } else if (cursor >= 0 && gPeopleSource >= 0 && gPeopleSource < count) {
+        neighbours(gPeopleSource);
+        if (cursor == gPeopleSource) {
+            picked(gPeopleSource);
+        } else {
+            const bool own = owner(cursor) == current;
+            people.PlayTerritoryAction(cursor, own ? 15 : 14);
+            people.PlayTerritoryAction(gPeopleSource, own ? 11 : 10);
+        }
+    }
+    gPeopleCursor = cursor;
+}
+
 std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     std::vector<ui::SHudTerritory> out;
     game::CGame* g = Game();
@@ -262,6 +328,7 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryTroops(i, blinkOff ? 0 : map.RetTerritory(i).RetNumTroops());
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
+    if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);
     gRefused = -1;
     view->SetFootprints(Footprints(engine::data::Territories(*level), map.RetPlayerData().RetSquadLinks()));
 

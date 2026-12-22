@@ -1,3 +1,4 @@
+#include "app/GameCamera.h"
 #include "app/QuarrelCeremony.h"
 
 #include <cctype>
@@ -143,6 +144,7 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     if (fx.startGiantKillerCeremony) h.fx->StartGiantKiller();
     if (fx.awardCashBonus) h.fx->ShowCashBonus(CGameGlobals::RetGameText().get("Script_PlayerKnockedOut_CashBonus"));
     if (fx.startDeaths) {
+        if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->LookUp();
         // The loser's squad dies on its territory.
         const bool attackerWon = h.last.attackerWon;
         const int territory = attackerWon ? h.moveTo : h.moveFrom;
