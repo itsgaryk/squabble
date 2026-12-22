@@ -18,9 +18,10 @@
 // and backup troops (powerups) from CPlayerArtificial::UpdatePowerup in the
 // quarrel's powerup window (PlayPowerups).
 //
-// Not reconstructed: the AI's answer time (the original animates typing at
-// a speed set by the thinking performance field). Here the time is
-// 4 + 3 * thinking + RandFloat(4) seconds.
+// The computer's answer time and what it does to its letters while it thinks
+// are CArtificialAnswer.
+#include <deque>
+#include <optional>
 #include <vector>
 
 #include "game/AIData.h"
@@ -32,6 +33,38 @@ namespace game {
 
 class CRandom;
 class CWordList;
+
+// A computer player thinking about its word (CPlayerArtificial +0xf4..+0x134).
+class CArtificialAnswer {
+public:
+    // What the other players see and hear it do (the numbers of its queue at
+    // +0x130; 0x821ca858 sends them as messages 0x21, 0x22, 0x20 and 0x1f).
+    enum class EAction { Shuffle = 0, Clear = 1, WrongWord = 2, StartThinking = 3 };
+
+    // 0x821cd7c8. iMaxLetters is the number of troops. fDelay, if not 0, is the answer
+    // time: the quarrel gives one when the local player only watches (0x821d9a48).
+    void Start(CRandom& rng, int iThinking, int iPersona, int iMaxLetters, float fDelay = 0.0f);
+    // 0x821ca858. Returns the action that is due, at most one per call.
+    std::optional<EAction> Update(float fDeltaTime);
+    // 0x821c9d68: another player has answered; the time left halves.
+    void Hurry();
+    // 0x821c9d50: the clock is about to run out; answer now.
+    void AnswerNow() { m_bAnswered = true; }
+
+    bool RetAnswered() const { return m_bAnswered; }  // +0xf4
+    float RetTimeLeft() const { return m_fTimeLeft; }  // +0xf8
+
+    struct SAction {
+        EAction eType;
+        float fDelay;  // seconds after the action before it
+    };
+    const std::deque<SAction>& RetActions() const { return m_aActions; }
+
+private:
+    float m_fTimeLeft = 0.0f;
+    bool m_bAnswered = false;
+    std::deque<SAction> m_aActions;
+};
 
 class CArtificialController : public IGameController {
 public:
@@ -50,17 +83,16 @@ public:
     std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame& game, const std::vector<int>& aiOwners,
                                                     bool bSuddenDeath) override;
 
-    // The quarrel's powerup window: frames of kFrameTime for kPowerupWindow
-    // seconds. The original window length is not reconstructed; the AI
-    // decides within 2 s (initiative) plus 1 s (response).
+    // The quarrel's powerup window: a timer of type 2 (0x821e9228), here in
+    // frames of kFrameTime.
     static constexpr float kFrameTime = 1.0f / 30.0f;
-    static constexpr float kPowerupWindow = 3.5f;
+    static constexpr float kPowerupWindow = 3.5f;  // 0x82007988
 
     // Lets computer opponents call their backup troop before the quarrel.
     void PlayPowerups(CGame& game, int iFrom, int iTo);
 
 private:
-    float AnswerTime(const CPlayerArtificial* pPlayer);
+    float AnswerTime(const CPlayerArtificial* pPlayer, int iMaxLetters);
     // The controller's options, with the game's challenge rack rules and
     // tutorial rack applied (CGame::RetAnagramOptions).
     SAnagramOptions RetAnagramOptions(const CGame& game) const;

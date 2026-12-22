@@ -1,5 +1,8 @@
 #include "script/hosts/QuarrelHost.h"
 
+#include <algorithm>
+#include <string>
+
 namespace script {
 
 void CQuarrelHost::SetFromResult(const game::SQuarrelResult& result) {
@@ -14,6 +17,21 @@ void CQuarrelHost::SetFromResult(const game::SQuarrelResult& result) {
 void CQuarrelHost::SetOpponentName(int player, int which) {
     if (player < 0 || player >= static_cast<int>(mState.names.size()) || !mSetDynamicText) return;
     mSetDynamicText(which, mState.names[player]);
+}
+
+// 0x821d53d0: the sound of the squad's winning streak, which starts at three wins, and its
+// length as dynamic text 1.
+void CQuarrelHost::SetNumSquadWins() {
+    static constexpr const char* kRampage[] = {"Rampage_01", "Rampage_02", "Rampage_03", "Rampage_04", "Rampage_05"};
+    const int wins = mState.numSquadWins;
+    if (wins >= 3 && mPlaySound) mPlaySound(kRampage[std::min(wins, 7) - 3]);
+    if (mSetDynamicText) mSetDynamicText(1, std::to_string(wins));
+}
+
+// 0x821d5858: the onlooker's word points, also as dynamic text 1.
+int CQuarrelHost::GetNonQuarrelWordPoints() {
+    if (mSetDynamicText) mSetDynamicText(1, std::to_string(mState.nonQuarrelWordPoints));
+    return mState.nonQuarrelWordPoints;
 }
 
 // 0x821d9960: dynamic text 2 becomes "ARE" when the winner is a local player

@@ -18,7 +18,8 @@ constexpr const char* kStateNames[] = {
     "ShowingStartCeremony", "Selecting", "Jumble", "BadWordEntered", "WaitForAllPlayers",
     "TransitionAfterBothWords", "DropAttackerCards", "DropDefenderCards", "ShowAttackerWord",
     "ShowDefenderWord", "ShowWinner", "Attack", "Death", "ZoomOutTransfer", "Transfer",
-    "Celebrate", "Total"};
+    "Celebrate", "PrisonerExchange", "Rewards", "ZoomOut",
+    "Finished", "TutorialSuspend"};
 
 // 0x82010fe0: length bonus, indexed [(attacker troops - 1) * 8 + (length - 1)].
 constexpr int kLengthBonus[8][8] = {
@@ -55,7 +56,7 @@ bool IsPluralOf(const std::string& a, const std::string& b) {
 
 const char* RetQuarrelStateName(EQuarrelState e) {
     int i = static_cast<int>(e);
-    if (i < 0 || i > static_cast<int>(EQuarrelState::Total)) return "";
+    if (i < 0 || i >= static_cast<int>(EQuarrelState::Total)) return "";
     return kStateNames[i];
 }
 
