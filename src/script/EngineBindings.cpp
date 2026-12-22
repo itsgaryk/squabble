@@ -12,7 +12,7 @@ namespace {
 // GameText.CreateText (0x821a0888): localised text in a Script text object.
 int GameTextCreateText(lua_State* L) {
     auto& manager = *XBJam::CLuaManager::FromState(L);
-    if (lua_gettop(L) == 4 && lua_isnumber(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isstring(L, 4)) {
+    if (lua_gettop(L) >= 4 && lua_isnumber(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isstring(L, 4)) {
         auto* host = static_cast<IGameTextHost*>(lua_touserdata(L, lua_upvalueindex(1)));
         const std::string text = host->RetText(lua_tostring(L, 4));
         XBJam::CLuaThread* thread = manager.GetLuaThread(L);

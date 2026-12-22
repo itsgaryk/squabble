@@ -138,8 +138,8 @@ void CAudioManager::Update() {
 }
 
 void CAudioManager::Update(double dt) {
-    mpEngine->DoWork(dt);
     for (SSoundBank& s : mSoundBanks) s.soundBank->Update();
+    mpEngine->DoWork(dt);
     if (!mDevice.IsOpen() && dt > 0) {
         // No device: consume the mixer at real rate so cues still end on time.
         const int frames = int(dt * mMixer.OutputRate());

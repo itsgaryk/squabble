@@ -8,6 +8,7 @@
 // and QuarrelHost.
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -123,7 +124,7 @@ private:
 };
 
 // GameText (0x827e4190) and the text lookups other tables use (CGameText,
-// CGlobals 0x8284b600). Dynamic text tokens are kept for the HUD lane.
+// CGlobals 0x8284b600).
 class CGameTextHost final : public IGameTextHost {
 public:
     CGameTextHost(const engine::data::StringTable* table, game::CRandom& random) : mpTable(table), mRandom(random) {}
@@ -134,14 +135,17 @@ public:
     int RetRandInt(int max) override;
     // 0x821a05c8
     void ClearDynamicText() override { mDynamicText.clear(); }
-    // 0x8219f5c8 CGameText::SetDynamicText
-    void SetDynamicText(int token, std::string text);
-    const std::vector<std::string>& RetDynamicText() const { return mDynamicText; }
+    // 0x8219f5c8 CGameText::SetDynamicText: queues text for the next "%s" a
+    // script text uses. Every caller here is a script binding, so there is one
+    // queue (the original has a second one for C++ screens). `which` is not
+    // used: values are consumed in the order they were queued.
+    void SetDynamicText(int which, std::string text);
+    const std::deque<std::string>& RetDynamicText() const { return mDynamicText; }
 
 private:
     const engine::data::StringTable* mpTable;
     game::CRandom& mRandom;
-    std::vector<std::string> mDynamicText;
+    std::deque<std::string> mDynamicText;
 };
 
 // EntityManager (0x827e3a70). Text entities belong to the HUD lane; this

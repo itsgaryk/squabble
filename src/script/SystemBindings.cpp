@@ -187,7 +187,8 @@ int RetArgumentInteger(lua_State* L) {
 int RetArgumentFloat(lua_State* L) {
     CLuaThread* thread = Manager(L).GetLuaThread(L);
     const int value = thread ? thread->RetArgument(ToInt(L, 1)) : 0;
-    lua_pushnumber(L, static_cast<float>(value) * (1.0f / 65536.0f));
+    // The original reads the value back as unsigned before converting.
+    lua_pushnumber(L, static_cast<float>(static_cast<uint32_t>(value)) * (1.0f / 65536.0f));
     return 1;
 }
 

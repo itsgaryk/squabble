@@ -275,3 +275,19 @@ TEST(LevelObjectMatrixSwapsYZ) {
     const XBJam::Vec4 r = app::CLevelView::ObjectMatrix(o) * XBJam::Vec4{1, 0, 0, 0};
     CHECK(Near(r.y, 0) && Near(std::fabs(r.z), 1));
 }
+
+TEST(DynamicTextFillsPlaceholdersInTheOrderItWasQueued) {
+    engine::data::StringTable table;
+    table.set("One", "%s");
+    table.set("Two", "%s of %s");
+    game::CRandom random;
+    script::CGameTextHost host(&table, random);
+    host.SetDynamicText(0, "first");
+    CHECK_EQ(host.RetText("One"), std::string("first"));
+    host.SetDynamicText(1, "3");
+    CHECK_EQ(host.RetText("Two"), std::string("3 of %s"));
+    host.SetDynamicText(1, "stale");
+    host.ClearDynamicText();
+    CHECK_EQ(host.RetText("One"), std::string("%s"));
+    CHECK_EQ(host.RetText("Missing"), std::string("Missing#"));
+}
