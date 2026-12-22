@@ -649,6 +649,34 @@ TEST(ChallengeSelectAndStart) {
     CHECK(sv.Played("World_Series_Level_Selected"));
 }
 
+TEST(UnlockRevealOnReturningFromAMatch) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("PlayerCupSelectScene.xur"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_A);  // select the first opponent
+    Key(fe, VK_PAD_A);  // confirm
+    Frames(fe, 5);
+    CHECK_EQ(fe.State().progressType, 1);
+
+    // The match is won, and the app comes back to the select.
+    sv.profile[XBJam::CStorage::kShowdownsBeaten] = 1;
+    CHECK(fe.NavigateFirst("PlayerCupSelectScene.xur"));
+    auto* scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK(scene != nullptr);
+    Frames(fe, 30);
+    CHECK(scene->RetIsRevealing());
+    CHECK(scene->RetList()->RetIsLocked(1));
+    Key(fe, VK_PAD_B);  // input waits for the reveal
+    CHECK(fe.RetCurrentScene() == scene);
+    Frames(fe, 6 * 60);
+    CHECK(!scene->RetIsRevealing());
+    CHECK(!scene->RetList()->RetIsLocked(1));
+    CHECK(sv.Played("World_Series_Level_Unlocked") || sv.Played("Showdown_Level_Unlocked") ||
+          sv.Played("Challenge_Level_Unlocked"));
+}
+
 TEST(CupProgressFromTheProfile) {
     TestServices sv;
     CFrontEnd fe(sv);
