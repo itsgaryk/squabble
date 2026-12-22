@@ -7,6 +7,7 @@
 // Drawn from the original's own art: HUD rings (Textures/HUD), Bubbles and the menu
 // font the ceremony texts use (the shout font has no digits). The original animates these inside CQuarrel
 // (0x821d86f4..); squabble keeps one small timeline per effect.
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,8 @@ class CTexture;
 }  // namespace XBJam
 
 namespace ui {
+
+class CInfoBar;
 
 struct SBubbleFx {
     bool winner = true;
@@ -47,7 +50,7 @@ struct SPlayerFx {
 
 class CCeremonyHud {
 public:
-    CCeremonyHud(XBJam::CRenderManager* renderManager, XBJam::CBitmapFont* bodyFont);
+    CCeremonyHud(XBJam::CRenderManager* renderManager, XBJam::CBitmapFont* body, XBJam::CBitmapFont* barFont = nullptr);
     ~CCeremonyHud();
     CCeremonyHud(const CCeremonyHud&) = delete;
     CCeremonyHud& operator=(const CCeremonyHud&) = delete;
@@ -64,6 +67,8 @@ public:
     // page of definitions at a time (LB previous / RB next).
     void ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages);
     void PageInfo(int delta);
+    void SetPageHints(const std::string& previous, const std::string& next);
+    void SetInfoColour(int owner);  // the bar takes a player's colour; -1 none
     bool RetInfoExpanded() const { return mInfoExpanded; }
     int RetInfoPage() const { return mInfoPage; }
     void Clear();                                            // all effects
@@ -128,25 +133,12 @@ private:
     std::vector<SBubble> mHiddenBubbles;  // cleared bubbles (their objects stay hidden)
     float mFlash = -1.0f;      // giant killer flash timeline
     XBJam::CSprite* mpFlash = nullptr;
-    XBJam::CBitmapText* mpInfo = nullptr;
-    XBJam::CSprite* mpInfoBack = nullptr;
+    std::unique_ptr<CInfoBar> mpInfo;
     std::string mInfoBar;
-    // Scrolling info bar (DECOMP-143).
-    struct SScrollLine {
-        XBJam::CBitmapText* text = nullptr;
-        std::string source;
-        float time = 0.0f;
-        float fullWidth = 0.0f;  // unscrolled width in screen pixels
-    };
-    void UpdateScroll(SScrollLine& line, const std::string& s, float y, float dt, bool show);
-    SScrollLine mScrollA, mScrollB;
-    XBJam::CBitmapText* mpInfoHintL = nullptr;
-    XBJam::CBitmapText* mpInfoHintR = nullptr;
     bool mInfoExpanded = false;
     std::string mInfoAnagram;
     std::vector<std::string> mInfoPages;
     int mInfoPage = 0;
-    float mInfoGrow = 0.0f;  // 0 collapsed .. 1 expanded (animated)
 };
 
 }  // namespace ui

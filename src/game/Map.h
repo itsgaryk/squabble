@@ -7,6 +7,7 @@
 // territory is an <Object> with a <TerritoryInfo Player=".." StartingPeople="..">
 // child holding <Join Territory=".." Attackable=".."/> links. A join whose
 // Attackable attribute is "false" gets link flags 1, every other join 3
+// 0x821f2b18
 // (0x821c1d20 -> 0x821f2b18); only links with flag 2 can be used to attack or
 // transfer (0x821f1c90 CTerritory::CanAttack).
 #include <cstdint>
@@ -70,6 +71,7 @@ public:
     void SetExhausted(bool b) { m_bExhausted = b; }
     // +0x5c: an artificial player's transfer level: 0 on the front line
     // (next to an enemy), n for n steps behind it, -1 for none
+    // 0x821ef680
     // (0x82738c60 / 0x821ef680). CMap::CalculateTroopNeeds and
     // RetTransferSources write it.
     int RetTransferLevel() const { return m_iTransferLevel; }
@@ -82,6 +84,7 @@ public:
     }
 
     // +0x64: the squad has transferred this turn and cannot be used again
+    // 0x821ef6b8
     // (set by CMap::TransferTroop via 0x821ef6b0, read via 0x821ef6b8,
     // cleared at the start of every turn by 0x821baf78).
     bool RetIsUsed() const { return m_bUsed; }

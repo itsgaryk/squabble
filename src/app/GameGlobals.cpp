@@ -36,6 +36,13 @@ namespace app {
 
 namespace {
 
+// Who the finished game was won by, or -1 while it runs and after a draw (CGame 0x8218e4a8).
+int RetShownWinner(const game::CGame& game) {
+    const game::EGameState state = game.RetState();
+    const bool over = state >= game::EGameState::GameOver && state <= game::EGameState::Finished;
+    return over ? game.RetGameWinner() : -1;
+}
+
 // Reads render assets through XBJam::CFile, so names match the imported
 // folder case-insensitively like the Xbox file system did.
 class CEngineAssetSource final : public XBJam::IAssetSource {
@@ -391,7 +398,7 @@ void UpdateLevelView(float dt) {
     if (s.littlePeople && s.game) {
         // During the level assemble ceremony people arrive by AddLittlePerson
         // and drop in (action 75).
-        s.littlePeople->Sync(s.game->RetMap(), s.gameHost->RetNumTerritoriesAdded() > 0);
+        s.littlePeople->Sync(s.game->RetMap(), s.gameHost->RetNumTerritoriesAdded() > 0, RetShownWinner(*s.game));
         s.littlePeople->Update(dt);
     }
 }
@@ -399,7 +406,11 @@ void UpdateLevelView(float dt) {
 void UpdateAfterEntities(float dt) {
     SState& s = S();
     // Territory colours follow the map's owners.
-    if (s.levelView && s.game) s.levelView->SyncOwners(s.game->RetMap());
+    if (s.levelView && s.game) {
+        const int winner = RetShownWinner(*s.game);
+        if (winner >= 0) s.levelView->SetAllOwners(winner);
+        else s.levelView->SyncOwners(s.game->RetMap());
+    }
     UpdateLevelView(dt);
     if (s.game) s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic);
     if (s.options.frontEnd) CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470

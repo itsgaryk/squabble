@@ -60,6 +60,9 @@ public:
     // 2 yellow, 3 green, otherwise neutral): the texture sets StartLoadExtra
     // preloads (0x827e4ae8, 0x827e4afc, 0x827e4b10).
     void SetTerritoryOwner(int territory, int owner);
+    // Every territory in one owner's colour: the winner's, once the game is over (0x821bae10).
+    // 0x821bae10
+    void SetAllOwners(int owner);
     // Applies every territory's current owner from the game map.
     void SyncOwners(const game::CMap& map);
     // What the territory shows (CMap sets the states). A territory dropping in, shaking or being
@@ -73,6 +76,7 @@ public:
     // fades them in over the two territories of a quarrel and out again afterwards (0x821efe30).
     void SetDecorations(int territory, bool shown);
     // While a match is being played an owner change is shown over a second (0x821f1c30).
+    // 0x821f1c30
     void SetAnimateCaptures(bool animate) { mbAnimateCaptures = animate; }
 
     // The footprints a winning streak leaves between its territories (0x821f1d88): a place on
@@ -86,13 +90,16 @@ public:
 
     // The troop flags (CTerritory 0x821ef970): three camera-facing quads over the territory's
     // <Home>. `zoom` is 1 at the strategic view and 0 close up (0x821efd90).
+    // 0x821efd90
     void SetTerritoryTroops(int territory, int troops) { mTerritories[territory].troops = troops; }
     // The torches in front of the flag, one for each reinforcement a winning streak has
     // banked on the territory (0x821845e8). Shown with the flags.
+    // 0x821845e8
     void SetTerritoryReinforcements(int territory, int count) { mTerritories[territory].reinforcements = count; }
     void SetFlags(bool shown, float zoom) { mbFlags = shown; mfFlagZoom = zoom; }
     // Takes the flag off its territory and stands it at `point`, smaller: the quarrel's two
     // flags (0x821efd20). Holds until ClearDetachedFlags.
+    // 0x821efd20
     void DetachFlag(int territory, XBJam::Vec3 point);
     void ClearDetachedFlags();
 

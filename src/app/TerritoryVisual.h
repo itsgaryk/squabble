@@ -21,6 +21,7 @@ public:
 
     static constexpr float kResting = 5.0f;  // every territory stands this far out of the board
 
+    // 0x821ef740
     // Where a territory in `state` comes to rest (0x821ef740; the vectors at 0x8284f71c).
     static float RetHeight(EState state, bool indicated);
 

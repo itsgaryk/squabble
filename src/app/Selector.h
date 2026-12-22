@@ -9,6 +9,7 @@
 
 namespace app {
 
+// 0x821e9ff8
 class CSelector {
 public:
     // +0x4 of the original.
