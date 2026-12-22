@@ -1,10 +1,12 @@
 #pragma once
 // The quarrel screen (CQuarrel): its states, word entry, the computer's answers and
 // the result. CMatchHost starts it and updates it while CGame waits in a quarrel state.
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "app/MatchInput.h"
+#include "app/SpeechBubble.h"
 #include "audio/GameSounds.h"
 #include "game/ArtificialController.h"
 #include "game/Quarrel.h"
@@ -55,6 +57,10 @@ struct SQuarrelUi {
     SQuarrelText wrongText, strikeText, noticeText;
     EQuarrelState state = EQuarrelState::NoState;
     float stateTime = 0.0f;
+    std::shared_ptr<CSpeechBubble> bubbles[2];  // +0x550, +0x554
+    float bubbleTime = 0.0f;   // +0x6c, since the shouting squad stopped or started again
+    bool bubbleStopped = false;  // the defender's shout is over
+    bool bubblesPopped = false;  // +0x589, the pop was looked at
     int thread = -1;           // the ceremony that runs (+0x74)
     float scriptTime = 0.0f;   // for how long
     std::vector<std::string> scripts;  // the ceremonies after it (+0x78)

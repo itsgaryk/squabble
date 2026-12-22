@@ -6,6 +6,7 @@ add_library(squabble_app STATIC
   GameGlobals.cpp
   LevelView.cpp
   LittlePeople.cpp
+  SpeechBubble.cpp
   GameCamera.cpp
   MatchAvatars.cpp
   MatchCeremony.cpp

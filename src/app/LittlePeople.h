@@ -159,6 +159,13 @@ public:
     void SetPersonLetter(int territory, int person, char letter);
     char RetPersonLetter(int territory, int person) const;
     int RetPersonAction(int territory, int person) const;
+    // A squad's shout stops at its widest frame, voice and all, until the quarrel lets it go
+    // (0x821ba478, 0x821ba480). True if anybody of the territory is stopped.
+    bool RetAnyFrozen(int territory) const;
+    void Unfreeze(int territory);
+    // Where the person's head is: a world point, and an offset from it across and up the screen
+    // (0x821b14a0, the "Head" part of the animation).
+    bool RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const;
     // People who only wait (idle, anxious or panicking) change to `action`; the others carry on.
     void SetWaitingAction(int territory, int action);
     // 0x8284b6a8: how far a letter that hits pushes its target.

@@ -877,14 +877,7 @@ void BuildQuarrelHud(ui::SHudModel& m) {
         for (size_t i = 0; i < q.sides.size(); ++i)
             m.rows.push_back(PlaceRow(ui::CCardRows::WordRow(q.sides[i].word, q.sides[i].owner, MultiRowY(i)), kSlotX,
                                       kMultiSpacing, kCardScales[2]));
-        return;
     }
-    // The words. Squabble shows them as cards until the speech bubbles are rebuilt.
-    // The result bubbles have them once the winner is named.
-    const bool defender = q.state == EQuarrelState::ShowDefenderWord;
-    const bool attacker = q.state == EQuarrelState::ShowAttackerWord || q.state == EQuarrelState::DropDefenderCards;
-    if (attacker || defender) m.rows.push_back(ui::CCardRows::WordRow(q.sides[0].word, q.sides[0].owner, 220.0f));
-    if (defender) m.rows.push_back(ui::CCardRows::WordRow(q.sides[1].word, q.sides[1].owner, 390.0f));
 }
 
 bool LocalCanWatch() {
