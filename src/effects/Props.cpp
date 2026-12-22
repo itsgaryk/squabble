@@ -25,6 +25,7 @@ void CFlyingLetter::CountDownPopups(float dt) {
     if (gPopupWait > 0.0f) gPopupWait -= dt;
 }
 
+// 0x82167f50
 CFlyingLetter::CFlyingLetter(Vec3 from, Vec3 to, int owner, char letter, EKind kind, float speed, THit onHit,
                              bool silentArrival)
     : CGroupEffect(3, from, textures::kCards), mvFrom(from), mvTo(to), mOnHit(std::move(onHit)), meKind(kind),
@@ -36,6 +37,22 @@ CFlyingLetter::CFlyingLetter(Vec3 from, Vec3 to, int owner, char letter, EKind k
     mfDuration = (kind == kQuick ? 0.25f : kind == kLob ? 1.0f : 0.5f) / speed;
 }
 
+// 0x82164978
+void CFlyingLetter::HandleMessage(void* message) {
+    CheckExists();
+    if (mpTarget && message == mpTarget) {
+        mpTarget = nullptr;
+        mOnHit = {};
+    }
+}
+
+// 0x821678c0
+void CFlyingLetter::Whiten() {
+    CheckExists();
+    SetColour({1.0f, 1.0f, 1.0f, 1.0f});
+}
+
+// 0x82167cd0
 void CFlyingLetter::Turn(float dt) {
     mfAngle += dt * 10.0f;
     const float alpha = mpGroup->mBillboards.empty() ? 1.0f : mpGroup->mBillboards.front().colour.w;
@@ -46,6 +63,7 @@ void CFlyingLetter::Turn(float dt) {
     }
 }
 
+// 0x82168198
 bool CFlyingLetter::Update(float dt) {
     CheckExists();
     mfTime += dt;
@@ -182,6 +200,7 @@ void CTreasureChest::SetLighting(float brightness, float alpha) {
     for (auto& g : mGlints) g->SetBrightness(brightness);
 }
 
+// 0x8216a4f0
 bool CTreasureChest::Update(float dt) {
     CheckExists();
     mfTime += dt;

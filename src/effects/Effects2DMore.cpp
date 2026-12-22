@@ -81,6 +81,7 @@ void CSprayEffect::Publish() {
 CSparkSpray::CSparkSpray(int depth)
     : CSprayEffect(10, "Particles/EffectSparkle.png", 20, depth, XBJam::EBlendMode::Additive) {}
 
+// 0x8216be58
 void CSparkSpray::Emit(Vec2 position, Vec2 direction, float size) {
     SRecord* r = Add(position);
     if (!r) return;
@@ -89,6 +90,7 @@ void CSparkSpray::Emit(Vec2 position, Vec2 direction, float size) {
     r->velocity = {direction.x * 30.0f, direction.y * 15.0f};
 }
 
+// 0x8216bf90
 bool CSparkSpray::Step(SRecord& r, float dt) {
     r.age += dt;
     if (r.age >= 0.8333333f) return false;
@@ -102,6 +104,7 @@ bool CSparkSpray::Step(SRecord& r, float dt) {
 CHitSpray::CHitSpray(int depth)
     : CSprayEffect(11, "Particles/HitEffect.png", 20, depth, XBJam::EBlendMode::Additive) {}
 
+// 0x8216dc58
 void CHitSpray::Emit(Vec2 position, Vec2 direction, float size) {
     SRecord* r = Add(position);
     if (!r) return;
@@ -110,6 +113,7 @@ void CHitSpray::Emit(Vec2 position, Vec2 direction, float size) {
     r->velocity = {direction.x * 15.0f, direction.y * 7.5f};
 }
 
+// 0x8216dd90
 bool CHitSpray::Step(SRecord& r, float dt) {
     r.age += dt;
     if (r.age >= 0.5f) return false;
@@ -121,6 +125,7 @@ bool CHitSpray::Step(SRecord& r, float dt) {
 CWhisperSpray::CWhisperSpray(int depth)
     : CSprayEffect(9, "Particles/SpeechBubbleWhisperCloud.png", 20, depth, XBJam::EBlendMode::Alpha) {}
 
+// 0x821701b8
 void CWhisperSpray::Emit(Vec2 position, Vec2 direction, float size) {
     SRecord* r = Add(position);
     if (!r) return;
@@ -130,6 +135,7 @@ void CWhisperSpray::Emit(Vec2 position, Vec2 direction, float size) {
     r->velocity = {vx, Rand(20.0f) * direction.y};
 }
 
+// 0x82170300
 bool CWhisperSpray::Step(SRecord& r, float dt) {
     r.age += dt;
     if (r.age >= 0.5f) return false;
@@ -143,6 +149,7 @@ bool CWhisperSpray::Step(SRecord& r, float dt) {
 CSparkleField::CSparkleField(int depth)
     : CSprayEffect(4, "Particles/EffectSparkle.png", 40, depth, XBJam::EBlendMode::Additive) {}
 
+// 0x8216e770
 void CSparkleField::Emit(Vec2 position, float size, int colour) {
     SRecord* r = Add(position);
     if (!r) return;
@@ -150,6 +157,7 @@ void CSparkleField::Emit(Vec2 position, float size, int colour) {
     r->colour = TableColour(colour);
 }
 
+// 0x8216e868
 bool CSparkleField::Step(SRecord& r, float dt) {
     r.age += dt;
     if (r.age >= 0.25f) return false;
@@ -173,6 +181,7 @@ CBubblePiece::CBubblePiece(Vec2 position, Vec2 direction, float size, int depth)
     mpSprite->SetScale({mfSize, mfSize * std::sin(mfPhase)});
 }
 
+// 0x8216e178
 bool CBubblePiece::Update(float dt) {
     CheckExists();
     mfTime += dt;
@@ -198,6 +207,7 @@ CThrownStar::CThrownStar(Vec2 centre, float radius, Colour colour, int depth)
     mfSpin = (Rand(0.1f) + 0.1f) * static_cast<float>(Sign());
 }
 
+// 0x8216e2d0
 bool CThrownStar::Update(float dt) {
     CheckExists();
     mfTime += dt;
@@ -221,6 +231,7 @@ CColourFlash::CColourFlash(int owner, XBJam::IRenderTree* tree)
     SetRenderTree(tree);
 }
 
+// 0x8216bc20
 bool CColourFlash::Update(float dt) {
     CheckExists();
     mfTime += dt;
@@ -246,6 +257,7 @@ bool CShotPuff::Update(float dt) {
     return true;
 }
 
+// 0x8216c4e0
 CShotCloud::CShotCloud(Vec2 position, Vec2 direction)
     : CSpriteEffect(7, Sum(position, Mul(direction, 30.0f)), textures::kBillboards, 0, 0x4d),
       mvDrift(Mul(direction, 3.0f)) {

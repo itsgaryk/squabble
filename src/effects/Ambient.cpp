@@ -87,6 +87,7 @@ void CAmbientEffects::AddParticleEmitter(int type, Vec3 position, float scale) {
     mEmitters.back()->AddToRenderTree();
 }
 
+// 0x82171fc0
 void CAmbientEffects::Reset() {
     mEmitters.clear();
     for (int i = 0; i < kEffects; ++i) {

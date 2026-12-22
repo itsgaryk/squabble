@@ -9,6 +9,7 @@ float Rand(float range) { return Random().RandFloat(range); }
 
 // The blend state the original's particle pass used has not been read (it
 // belongs to the renderer): flames and sparkles are added, smoke is blended.
+// 0x82168778
 CParticleEffect::CParticleEffect(int type, Vec3 source, const char* texture, int max, XBJam::EBlendMode blend)
     : CEffect3D(type, source, Context().renderer->CreateParticles3D(nullptr, Texture(texture)), false),
       miMax(max) {

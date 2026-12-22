@@ -41,6 +41,7 @@ CSpriteEffect::CSpriteEffect(int type, Vec2 position, XBJam::CRenderManager* ren
     mpSprite->SetDepth(depth);
 }
 
+// 0x8216ed08
 CSpriteEffect::~CSpriteEffect() {
     RemoveFromRenderTree();
     mpRenderer->DestroySprite(mpSprite);

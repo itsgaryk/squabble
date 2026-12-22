@@ -26,6 +26,11 @@ public:
     CFlyingLetter(Vec3 from, Vec3 to, int owner, char letter, EKind kind, float speed = 1.0f, THit onHit = {},
                   bool silentArrival = false);
     bool Update(float dt) override;
+    // The little person aimed at. Broadcasting it (as it dies) makes the letter
+    // forget it and hit nothing.
+    void SetTarget(const void* target) { mpTarget = target; }
+    void HandleMessage(void* message) override; // 0x82164978
+    void Whiten();                              // 0x821678c0
 
     // 0x8284b6ac: past eight of these in a quarrel, shots tumble as they fly.
     static void SetQuarrelThrows(int throws);
@@ -40,6 +45,7 @@ private:
 
     Vec3 mvFrom, mvTo;
     THit mOnHit;
+    const void* mpTarget = nullptr;
     EKind meKind;
     int miOwner;
     char mcLetter;
