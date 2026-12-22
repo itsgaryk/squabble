@@ -35,9 +35,13 @@ int LetterFrame(char c) {
 
 namespace {
 
-// ESTIMATE: the scales here, and the offsets of the letter and the score in Sync (0x821b0980).
-constexpr float kCardScale = 1.0f;
-constexpr float kLetterScale = 0.8f;
+// Where the letter and the score sit on a card (0x821aee20, 0x821adbf0), in the card's pixels.
+// Both are drawn at their own size, but for the Q, whose tail needs a little more room.
+constexpr float kLetterY = -10.0f;
+constexpr float kScoreX = 30.0f;
+constexpr float kScoreY = 40.0f;
+constexpr float kWideScoreShift = -6.0f;  // two-figure scores (table 0x827e42a8)
+constexpr float kQScoreScale = 0.9f;
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
@@ -96,24 +100,28 @@ void CCardRows::Sync(const SHudModel& m) {
             if (c.face) {
                 c.face->SetFrame(cards::FaceForOwner(row->owner));
                 c.face->SetPosition(XBJam::Vec2{x, row->y});
-                c.face->SetScale(XBJam::Vec2{kCardScale * scale, kCardScale * scale});
+                c.face->SetScale(XBJam::Vec2{scale, scale});
                 c.face->SetOpacity(alpha);
                 c.face->SetVisible(true);
             }
+            const bool q = std::toupper(static_cast<unsigned char>(letter)) == 'Q';
             if (c.letter) {
                 const int f = cards::LetterFrame(letter);
                 c.letter->SetVisible(f >= 0);
                 if (f >= 0) c.letter->SetFrame(f);
-                c.letter->SetPosition(XBJam::Vec2{x, row->y - 4.0f * scale});
-                c.letter->SetScale(XBJam::Vec2{kLetterScale * scale, kLetterScale * scale});
+                c.letter->SetPosition(XBJam::Vec2{x, row->y + (kLetterY - (q ? 1.0f : 0.0f)) * scale});
+                c.letter->SetScale(XBJam::Vec2{scale, scale});
                 c.letter->SetOpacity(alpha);
             }
             if (c.score) {
-                const int f = cards::ScoreFrame(game::CWordList::RetScoreForLetter(letter));
+                const int score = game::CWordList::RetScoreForLetter(letter);
+                const int f = cards::ScoreFrame(score);
                 c.score->SetVisible(f >= 0);
                 if (f >= 0) c.score->SetFrame(f);
-                c.score->SetPosition(XBJam::Vec2{x + 32.0f * scale, row->y + 44.0f * scale});
-                c.score->SetScale(XBJam::Vec2{0.6f * scale, 0.6f * scale});
+                const float right = kScoreX + (score >= 10 ? kWideScoreShift : 0.0f);
+                c.score->SetPosition(XBJam::Vec2{x + right * scale, row->y + (kScoreY + (q ? 1.0f : 0.0f)) * scale});
+                const float size = scale * (q ? kQScoreScale : 1.0f);
+                c.score->SetScale(XBJam::Vec2{size, size});
                 c.score->SetOpacity(alpha);
             }
             if (static_cast<int>(i) == row->cursor && mpCardCursor) {
