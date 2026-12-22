@@ -742,6 +742,10 @@ int LowestTier(const std::vector<int>& medals) {
 // up for 1.5 s, or, when every level has now reached a new tier, the mode's
 // banner shows for 3.5 s and the rings change 3.25 s later. The console also
 // cheered with the players' avatars here.
+// 0x8214a5a8
+// 0x8214a6d8
+// 0x8214c1a8
+// 0x8214c5f0
 void CChallengeSelectScene::ShowReturn() {
     SFrontEndState& state = FrontEnd().State();
     if (state.progressType != miChallengeType) return;

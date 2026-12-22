@@ -109,6 +109,7 @@ bool CFrontEnd::NavigateFirst(const std::string& sceneFile) {
     return true;
 }
 
+// 0x82146d58: the loading scene pops itself, down to the scene that started the match.
 bool CFrontEnd::ReturnFromMatch() {
     const std::vector<std::string> chain = mReturnChain;
     mReturnChain.clear();

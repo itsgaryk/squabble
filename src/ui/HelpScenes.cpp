@@ -18,21 +18,21 @@ const SButtonDef kBackButtons[1] = {
 constexpr float kFooterScale = 0.7f;                                            // 0x82006f74
 
 // The text panel of HowToPlay and Legals: a node at (540, 360), scale 1.05.
-constexpr float kPanelX = 540.0f;      // at 0x82150ce4
-constexpr float kPanelY = 360.0f;      // at 0x82150ce8
-constexpr float kPanelScale = 1.05f;   // at 0x82150d04
+constexpr float kPanelX = 540.0f;      // 0x82007ec8
+constexpr float kPanelY = 360.0f;      // 0x82006f04
+constexpr float kPanelScale = 1.05f;   // 0x82006d30
 constexpr int kPanelDepth = 0x21;
 
-constexpr int kHowToPages = 19;  // 0x827e1340 (headers) / 0x827e13a0 (bodies)
-constexpr int kLegalPages = 4;   // 0x827e1578 / 0x827e1588
+constexpr int kHowToPages = 19;  // the tables at 0x827e1340 (headers) and 0x827e13a0 (bodies)
+constexpr int kLegalPages = 4;   // the tables at 0x827e1578 and 0x827e1588
 constexpr int kControlPages = 3;
 
 const char* const kControlTitles[kControlPages] = {  // 0x827e09f0
     "Title_Controls_MakingWords", "Title_Controls_Transferring", "Title_Controls_StrategicPlay"};
 constexpr int kControlFrames[kControlPages] = {0x34, 0x36, 0x35};  // 0x827e09fc
 constexpr int kControllerFrame = 0x33;
-constexpr float kControllerX = 640.0f;  // at 0x8214e43c
-constexpr float kControllerY = 390.0f;  // at 0x8214e438
+constexpr float kControllerX = 640.0f;  // 0x8200252c
+constexpr float kControllerY = 390.0f;  // 0x82007a9c
 
 // 0x827e0930: the label on each part of the controller, per page, as an offset
 // from the picture's centre.
@@ -121,6 +121,11 @@ XBJam::CBitmapText* CHelpPageScene::AddText(XBJam::CBitmapFont* font, const std:
     return t;
 }
 
+// 0x82150c38 HowToPlay.
+// 0x8214e320 Controls.
+// 0x82151680 Legals.
+// 0x821442a0 Credits.
+// 0x82153538 PlayerStatistics.
 void CHelpPageScene::OnInit() {
     CXuiScene::OnInit();
     const char* title = meKind == Page_HowToPlay  ? "Title_HowToPlay"
@@ -143,7 +148,7 @@ void CHelpPageScene::OnInit() {
             int frame, align;
             float x, y;
         };
-        static const SPiece kPieces[] = {{0x60, 8, -321, -132},  // 0x82150d60: (-321, -132)
+        static const SPiece kPieces[] = {{0x60, 8, -321, -132},  // the offsets: 0x82007ec4 to 0x82007eb8
                                          {0x5c, 0, -321, 132},
                                          {0x5e, 2, -321, -200},
                                          {0x5f, 0, 321, -200},
@@ -152,21 +157,21 @@ void CHelpPageScene::OnInit() {
             const bool fill = p.frame == 0x5d;
             XBJam::CSprite* s = AddSprite(p.frame, kPanelX + p.x * kPanelScale, kPanelY + p.y * kPanelScale, p.align,
                                           kPanelDepth + (fill ? 1 : 0));
-            s->SetScale(XBJam::Vec2{(fill ? 642.0f : 1.0f) * kPanelScale, kPanelScale});  // at 0x82150f88
+            s->SetScale(XBJam::Vec2{(fill ? 642.0f : 1.0f) * kPanelScale, kPanelScale});  // 642: 0x82007eb4
         }
         const char* stem = meKind == Page_HowToPlay ? "Help_HowToPlay_Header_" : "Help_Legals_Header_";
         XBJam::CBitmapFont* headerFont = Services().RetBlackFont();
-        mpcHeader = AddText(headerFont ? headerFont : menuFont, PageKey(stem, 0), kPanelX, 250.0f /* at 0x82151048 */, 5,
-                            0.4f /* at 0x82151070 */, 0x16);
-        mpcHeader->SetColour(XBJam::Colour{1.0f, 1.0f, 1.0f, 0.6f});  // at 0x82151080
+        mpcHeader = AddText(headerFont ? headerFont : menuFont, PageKey(stem, 0), kPanelX, 250.0f /* 0x82006d20 */, 5,
+                            0.4f /* 0x82002534 */, 0x16);
+        mpcHeader->SetColour(XBJam::Colour{1.0f, 1.0f, 1.0f, 0.6f});  // 0x82006d3c
     }
     if (meKind == Page_Legals) {
-        mPageSprites.push_back(AddSprite(0x53, 330.0f, 400.0f, 5, 0x17));  // at 0x82151984
+        mPageSprites.push_back(AddSprite(0x53, 330.0f, 400.0f, 5, 0x17));
         mPageSprites.push_back(AddSprite(0x56, 660.0f, 380.0f, 5, 0x17));
         mPageSprites.back()->SetScale(XBJam::Vec2{0.6f, 0.6f});
     }
     if (meKind == Page_Credits) {  // the credits are two pictures
-        AddSprite(0x53, 365.0f, 360.0f, 5, 0x16);  // at 0x82144318
+        AddSprite(0x53, 365.0f, 360.0f, 5, 0x16);  // 0x82007108, 0x82007104
         AddSprite(0x56, 665.0f, 360.0f, 5, 0x16)->SetScale(XBJam::Vec2{1.25f, 1.25f});
     }
     if (meKind == Page_Controls) {
@@ -175,15 +180,16 @@ void CHelpPageScene::OnInit() {
             mPageSprites.push_back(AddSprite(frame, kControllerX, kControllerY, 5, 0x16));
         for (const SLabel& l : kLabels)
             mLabels.push_back(AddText(menuFont, l.key[0], kControllerX + l.x, kControllerY + l.y, l.align,
-                                      0.3f /* at 0x8214e50c */, 0x11));
+                                      0.3f /* 0x82002530 */, 0x11));
     }
     if (meKind == Page_HowToPlay || meKind == Page_Legals || meKind == Page_Controls)
-        AddText(menuFont, "Option_NavigateHelp", 120.0f, 657.0f, 4, 0.315f /* at 0x82151000 */, 0);
+        AddText(menuFont, "Option_NavigateHelp", 120.0f, 657.0f, 4, 0.315f /* 0x82007aa0 */, 0);
     if (meKind == Page_Statistics)
-        AddText(menuFont, "Help_PlayerStatistics", 50.0f, 350.0f, 4, 0.4f /* at 0x821535e0 */, 0x11);
+        AddText(menuFont, "Help_PlayerStatistics", 50.0f, 350.0f, 4, 0.4f /* 0x82002534 */, 0x11);
     ShowPage();
 }
 
+// 0x82151d68 (the legals' page change).
 void CHelpPageScene::ShowPage() {
     XBJam::CBitmapText* title = RetTitleText();
     if (title && (meKind == Page_HowToPlay || meKind == Page_Legals))
@@ -203,7 +209,7 @@ void CHelpPageScene::ShowPage() {
     mpcHeader->SetText(
         Services().RetGameText(PageKey(howTo ? "Help_HowToPlay_Header_" : "Help_Legals_Header_", miPage)));
     mpcBody = std::make_unique<CEntityText>(
-        Services().RetRenderManager(), Services().RetMenuFont(), XBJam::CVector2{kPanelX, 290.0f /* at 0x821510f4 */},
+        Services().RetRenderManager(), Services().RetMenuFont(), XBJam::CVector2{kPanelX, 290.0f /* 0x82006d2c */},
         Services().RetGameText(PageKey(howTo ? "Help_HowToPlay_Body_" : "Help_Legals_Body_", miPage)),
         0.4f, 0, false, &mRandom);
     mpcBody->SetRenderTree(FrontEnd().RetTree());
