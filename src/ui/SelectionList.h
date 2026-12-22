@@ -86,6 +86,7 @@ public:
     void SetState(int state) { miState = state; }
     // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
     void Select();
+    void Wobble(); // 0x8215ecd8: the current entry shakes once
     void Unselect() { miState = State_Browsing; }  // 0x8215ea20
     void SetIndex(int index);
     // 0x8215edc0: turns the wheel to an entry instead of jumping to it.

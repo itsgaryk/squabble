@@ -830,6 +830,11 @@ void CChallengeSelectScene::Update(float dt) {
     }
     if (mpcList) {
         mpcList->Update(dt);
+        if (mbWobbleWhenSettled && !mpcList->RetIsScrolling() &&
+            mpcList->RetState() == CSelectionList::State_Browsing) {
+            mbWobbleWhenSettled = false;
+            mpcList->Wobble();
+        }
         if (mpcList->RetState() == CSelectionList::State_Selected && !mbConfirmed) {
             if (mfAutoStart <= 0.0f) {
                 Services().PlaySound(SelectedCue(miChallengeType));
@@ -925,6 +930,7 @@ void CChallengeSelectScene::ShowProgress() {
     for (int i = 0; focus < 0 && i < count; ++i)
         if (open[i] && !done[i]) focus = i;
     mpcList->TurnTo(focus >= 0 ? focus : std::max(played, 0));
+    mbWobbleWhenSettled = true; // +0xb6 (0x82159320, 0x8215a618)
 }
 
 // 0x821580c0 (challenge) / 0x82157568 (cup) and the player cup's: the

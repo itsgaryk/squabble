@@ -298,6 +298,9 @@ void CSelectionList::TurnTo(int index) {
 }
 
 // 0x8215ecd8 -> 0x82160ba8
+void CSelectionList::Wobble() { mfWobble = kWobbleTime; }
+
+// 0x8215ed20
 void CSelectionList::Select() {
     miState = State_Selected;
     mfWobble = kWobbleTime;
