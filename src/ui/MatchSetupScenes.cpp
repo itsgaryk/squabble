@@ -574,6 +574,12 @@ void CGameReadyScene::Update(float dt) {
 // quick match. The pad cannot move the focus off "Confirm"; the mouse can
 // (CXuiScene::OnPointer), and then A is the button under the pointer.
 void CGameReadyScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    // Nothing is taken while the players are still sliding (0x821568a0).
+    for (int i = 0; i < miPlayers; ++i) {
+        if (maPlayers[i].slide.x == maPlayers[i].slide.toX) continue;
+        *handled = true;
+        return;
+    }
     const bool quick = FrontEnd().State().rankedMatch;
     const bool press = IsPress(vk);
     const int focused = press ? RetButtonIndex(RetFocusedButton()) : -1;
