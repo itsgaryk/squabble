@@ -228,15 +228,16 @@ bool CEntityText::Update(float dt) {
                 mfTimer += dt * kFramesPerSecond;
                 if (mfTimer >= mfDelay) {
                     mfTimer -= mfDelay;
-                    bool stop = false;
+                    // Style 2 starts a word at a time, style 3 everything, others a letter.
+                    bool more = false;
                     do {
                         SLetter& l = mLetters[miCurrent];
                         l.animating = true;
                         if (l.text) l.text->SetVisible(true);
                         const char32_t c = msText[miCurrent];
-                        if ((miStyle == 2 && c != U' ' && c != U'\n') || miStyle == 3) stop = true;
+                        more = (miStyle == 2 && c != U' ' && c != U'\n') || miStyle == 3;
                         ++miCurrent;
-                    } while (!stop && miCurrent != count);
+                    } while (more && miCurrent != count);
                 }
             }
             for (size_t i = 0; i < count; ++i) {
@@ -282,15 +283,14 @@ bool CEntityText::Update(float dt) {
                 mfTimer += dt * kFramesPerSecond;
                 if (mfTimer >= mfDelay) {
                     mfTimer = 0.0f;
-                    bool stop = false;
+                    bool more = false;  // the same rhythm
                     do {
                         mLetters[miCurrent].animating = true;
                         ++miCurrent;
                         if (miCurrent == count) break;
                         const char32_t c = msText[miCurrent];
-                        if (!mLetters[miCurrent].text || (miStyle == 2 && c != U' ' && c != U'\n') || miStyle == 3)
-                            stop = true;
-                    } while (!stop);
+                        more = !mLetters[miCurrent].text || (miStyle == 2 && c != U' ' && c != U'\n') || miStyle == 3;
+                    } while (more);
                 }
             }
             for (size_t i = 0; i < count; ++i) {

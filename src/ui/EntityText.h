@@ -15,8 +15,8 @@
 //
 // States (+0x2c, set with 0x8216f080, run by Update 0x8216f260):
 //   0 appear: every `delay` frames (+0x3c: 10 for style 2, else 2.5) the next
-//     letters start: style 1 all at once, style 2 one non-blank letter at a
-//     time, style 3 one letter at a time. A started letter shrinks from scale
+//     letters start: style 1 one letter at a time, style 2 one word at a
+//     time, style 3 all at once. A started letter shrinks from scale
 //     4 to 1 at 30/s; when the last one lands the entity goes to state 1.
 //   1 idle: with the wobble flag (+0x38) every letter jumps to home ±7.5 px
 //     once a frame; the sparkle flag (+0x39) spawns sparkles.

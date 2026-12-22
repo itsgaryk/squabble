@@ -26,6 +26,7 @@
 #include "engine/System.h"
 #include "input/TactileFeedback.h"
 #include "platform/Platform.h"
+#include "effects/Context.h"
 #include "game/ArtificialController.h"
 #include "game/PlayerArtificial.h"
 #include "script/CLuaManager.h"
@@ -467,6 +468,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);
     CGameGlobals::RetQuarrelHost().RetState().numPlayers = setup.numPlayers;
     h.active = true;
+    effects::SetGameCreated();
     h.quarrel = SQuarrelUi{};
     h.playAgainOpened = false;
     h.delay = 0.0f;

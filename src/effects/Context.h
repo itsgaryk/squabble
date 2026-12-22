@@ -29,6 +29,7 @@ struct SContext {
     XBJam::CRenderTree* tree2D = nullptr;
     CEntityManager* entities = nullptr;
     std::function<void(std::string_view)> playSound;
+    std::function<void(std::string_view, float)> setVolume;  // a cue's "Volume", 0..100
     std::function<SCamera()> camera;
 };
 
@@ -49,6 +50,12 @@ XBJam::CTexture* Texture(const char* name);
 // it, 0x821dda78 clears it). Some effects end as soon as it is cleared.
 bool QuarrelEffectsRunning();
 void SetQuarrelEffectsRunning(bool running);
+
+// 0x8284b650: the pointer to the game object, set when the first match is made
+// and never cleared (0x8218bbe8). The levels' fire pits stop throwing lava
+// once it is set.
+bool GameCreated();
+void SetGameCreated(bool created = true);
 
 // Player colours in turn order, then white (the tables filled by the static
 // initialisers: red, blue, yellow, green).
