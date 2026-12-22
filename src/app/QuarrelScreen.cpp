@@ -580,7 +580,7 @@ void HandleWordEntry(SInput& in, float dt) {
         WordChanged("Word_Clear");
     }
     if (in.rb && !h.setup.tutorial) {  // 0x821e6350
-        e.Jumble(CGameGlobals::RetRandom());
+        q.jumbled = 0;
         WordChanged("Letter_Shuffle");
         ShuffleAction(q.localSide);
         EnterQuarrelState(EQuarrelState::Jumble);
@@ -912,8 +912,12 @@ void UpdateQuarrel(SInput& in, float dt) {
     case EQuarrelState::Selecting:
         UpdateSelecting(in, dt);
         break;
-    case EQuarrelState::Jumble:
-        EnterQuarrelState(EQuarrelState::Selecting);
+    case EQuarrelState::Jumble:  // a quarter of a second
+        while (q.jumbled < ui::CWordEntry::kJumbleSteps && static_cast<float>(q.jumbled) < q.stateTime * 60.0f) {
+            q.entry.Jumble(CGameGlobals::RetRandom(), CGameGlobals::RetWordList());
+            ++q.jumbled;
+        }
+        if (q.jumbled >= ui::CWordEntry::kJumbleSteps) EnterQuarrelState(EQuarrelState::Selecting);
         break;
     case EQuarrelState::BadWordEntered:
         if (q.stateTime <= q.badWordTime && !(q.timed && TimeIsUp())) break;

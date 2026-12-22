@@ -73,6 +73,7 @@ Vec2 CBitmapText::RetTextSize() {
 //     (half the line height + spacing.y + 5 with the half-line flag, +0x165);
 //   * the text size is (widest line - spacing.x, lines * line height +
 //     (lines - 1) * spacing.y);
+//   * (a '>' on its own is not drawn there; no text here has one but the info bar's)
 //   * <b> and <i> switch to the bold / italic font (+0x128 / +0x124) and
 //     </b> </i> back; glyph indices always come from the main font's table.
 const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
@@ -84,12 +85,12 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
 
     enum { Regular, Italic, Bold } style = Regular;
     const float lineHeight = float(mpcFont->RetSize());
-    const Vec2 baseSpacing = mpcFont->RetSpacing();
+    Vec2 spacing = mpcFont->RetSpacing();  // of the font of the last glyph
     float x = 0, y = 0;
     float height = lineHeight;
     size_t lineStart = 0;
     auto finishLine = [&]() {
-        const float lineWidth = x - baseSpacing.x;
+        const float lineWidth = x - spacing.x;
         mvSize.x = std::max(mvSize.x, lineWidth);
         if (mbCentred)
             for (size_t i = lineStart; i < mGlyphs.size(); ++i) {
@@ -110,8 +111,8 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
         if (c == U'\n') {
             finishLine();
             x = 0;
-            y += mbHalfLines ? std::floor(lineHeight * 0.5f) + baseSpacing.y + 5.0f : lineHeight + baseSpacing.y;
-            height += lineHeight + baseSpacing.y + float(miLineSpacing);
+            y += mbHalfLines ? std::floor(lineHeight * 0.5f) + spacing.y + 5.0f : lineHeight + spacing.y;
+            height += lineHeight + spacing.y + float(miLineSpacing);
             y += float(miLineSpacing);
             continue;
         }
@@ -131,7 +132,8 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
         q.y1 = y + float(im->height);
         q.u0 = im->u0; q.v0 = im->v0; q.u1 = im->u1; q.v1 = im->v1;
         if (c != U' ') mGlyphs.push_back(q); // the space image is blank
-        x += float(im->width) + font->RetSpacing().x;
+        spacing = font->RetSpacing();
+        x += float(im->width) + spacing.x;
     }
     finishLine();
     mvSize.y = height;

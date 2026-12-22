@@ -412,8 +412,12 @@ void UpdateMapPresentation(float dt) {
             const XBJam::Vec3 a = JoinPoint(objects, h.moveFrom, h.moveTo);
             const XBJam::Vec3 b = JoinPoint(objects, h.moveTo, h.moveFrom);
             const bool alongZ = std::abs(a.z - b.z) <= std::abs(a.x - b.x);
-            people->LineUp(h.moveFrom, a, alongZ);
-            people->LineUp(h.moveTo, b, alongZ);
+            // The row that the camera sees from the front starts on its left (0x821b7510).
+            const bool local = IsLocal(h.moveAttacker) || IsLocal(h.moveDefender), swap = IsLocal(h.moveDefender);
+            const XBJam::Vec3 first = swap ? b : a, second = swap ? a : b;
+            const bool reversed = alongZ ? first.x < second.x : local && second.z < first.z;
+            people->LineUp(h.moveFrom, a, b, alongZ, reversed);
+            people->LineUp(h.moveTo, b, a, alongZ, reversed);
         } else {
             people->StandDown();
         }
@@ -456,7 +460,8 @@ void UpdateMapPresentation(float dt) {
         }
         const bool fighting = h.quarrel.active && (h.quarrel.state == EQuarrelState::Attack ||
                                                    h.quarrel.state == EQuarrelState::Death);
-        people->SetZoom(camera && h.focused ? camera->RetZoom(h.focusHeight) : 1.0f, fighting);
+        people->SetZoom(camera && h.focused ? camera->RetZoom(h.focusHeight) : 1.0f, fighting,
+                        camera ? camera->RetView() : XBJam::Vec3{0.0f, 0.0f, 1.0f});
     }
 
     // The selector arrow.

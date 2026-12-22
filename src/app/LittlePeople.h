@@ -87,6 +87,7 @@ constexpr int kReactLightning = 51;
 constexpr int kCharred = 52;
 constexpr int kAngel = 53;             // died in a quarrel
 constexpr int kDistraught = 54;
+constexpr int kWalk = 61;              // 0x3d: to a new place
 constexpr int kCelebrateQuarrel = 58;
 constexpr int kVictory = 62;           // 0x3e
 constexpr int kCelebrateKnockOut = 65;
@@ -164,8 +165,9 @@ public:
     void Sync(const game::CMap& map, bool dropIn, int winner = -1);
     void Update(float dt);
     // For a quarrel of two, a squad walks to its side of the join with the other one and stands
-    // in a row along it (0x821b7510); `alongZ` when the squads face each other along x.
-    void LineUp(int territory, XBJam::Vec3 join, bool alongZ);
+    // in a row along it (0x821b7510); `alongZ` when the squads face each other along x. `opposite` is
+    // the other squad's end of the join; `reversed` fills the row from its other end.
+    void LineUp(int territory, XBJam::Vec3 join, XBJam::Vec3 opposite, bool alongZ, bool reversed);
     // Lined up squads walk back to their places.
     void StandDown();
     // Territories bounce as people leave them and land on them (0x821efe80).
@@ -229,8 +231,10 @@ public:
     float RetPersonScale() const { return mfScale; }
     // People are drawn at the level's scale only from far off: they shrink as the camera comes
     // down (0x821b2518). `zoom` is CGameCamera::RetZoom of the territory looked at, 1 at the
-    // strategic view; `fighting` while a quarrel's attack and deaths play (0x8284b6b2).
-    void SetZoom(float zoom, bool fighting) {
+    // strategic view; `fighting` while a quarrel's attack and deaths play (0x8284b6b2). `view` is
+    // where the camera looks, one unit long.
+    void SetZoom(float zoom, bool fighting, XBJam::Vec3 view = {0.0f, 0.0f, 1.0f}) {
+        mView = view;
         mfZoom = zoom;
         mbFighting = fighting;
     }
@@ -253,12 +257,16 @@ private:
         bool linedUp = false;
         XBJam::Vec3 join;
         bool alongZ = false;
+        bool reversed = false;
+        XBJam::Vec3 retreat;  // away from the other squad
         int streak = 0;  // attacks its squad has won this turn: they sparkle (0x821b81e8)
     };
 
     SAnimation* RetAnimation(ELittleSkin skin, int animation);
     void StartAction(SGuy& guy, int action, bool withDelay);
-    void StartAnimation(SGuy& guy, int animation, bool loop, bool randomFrame, bool randomSpeed);
+    void StartAnimation(SGuy& guy, int animation, bool loop, bool randomFrame, bool randomSpeed, int next);
+    static ELittleSkin RetShownSkin(const SGuy& guy);
+    void Walk(SGuy& guy, float dt);
     void PickAnimation(SGuy& guy);
     void UpdateGuy(SGuy& guy, float dt);
     void BuildBillboards(SGuy& guy);
@@ -289,6 +297,7 @@ private:
     std::map<std::string, std::unique_ptr<SAnimation>> mAnimations;
     float mfScale = 0.17f;
     float mfZoom = 1.0f;
+    XBJam::Vec3 mView{0.0f, 0.0f, 1.0f};
     bool mbFighting = false;
     float mfSpacing = 9.0f;
     float mfHitForce = 0.0f;

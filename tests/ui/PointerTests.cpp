@@ -6,6 +6,8 @@
 #include "ui/AvatarHud.h"
 #include "ui/PointerHit.h"
 #include "ui/SlidingPrompt.h"
+#include "game/Random.h"
+#include "game/WordList.h"
 #include "ui/WordEntry.h"
 
 using namespace ui;
@@ -133,6 +135,27 @@ TEST(WordEntryRemoveAt) {
     CHECK(!e.RemoveAt(5));
     CHECK(e.RemoveAt(0));
     CHECK_EQ(e.RetWord(), std::string("T"));
+}
+
+// 0x821af790: only the cards that are not in the word change places.
+TEST(WordEntryJumble) {
+    game::CWordList words;
+    game::CRandom rng(5);
+    CWordEntry e;
+    e.Reset("CATSDOGS", 8);
+    e.AddCard(1);
+    e.AddCard(0);  // AC
+    std::string before = e.RetRack();
+    for (int i = 0; i < CWordEntry::kJumbleSteps; ++i) {
+        e.Jumble(rng, words);
+        int moved = 0;
+        for (int c = 0; c < 8; ++c) moved += e.RetRack()[c] != before[c];
+        CHECK(moved == 2 || moved == 0);  // 0: the two S cards
+        before = e.RetRack();
+    }
+    CHECK_EQ(e.RetWord(), std::string("AC"));
+    CHECK_EQ(before.substr(0, 2), std::string("CA"));
+    CHECK(before != "CATSDOGS");
 }
 
 // docs/DIFFERENCES.md, unit-portraits: each unit type has its own head and face.

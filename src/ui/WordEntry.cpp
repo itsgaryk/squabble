@@ -1,9 +1,11 @@
 #include "ui/WordEntry.h"
 
+#include <algorithm>
 #include <cctype>
 #include <utility>
 
 #include "game/Random.h"
+#include "game/WordList.h"
 
 namespace ui {
 
@@ -67,24 +69,23 @@ void CWordEntry::Clear() {
     }
 }
 
-void CWordEntry::Jumble(game::CRandom& rng) {
+// 0x821af790 (its other half, the cards jumping, is in CCardRows::Sync)
+void CWordEntry::Jumble(game::CRandom& rng, const game::CWordList& words) {
     const int n = RetNumCards();
-    if (n < 2) return;
-    // Same pass as CQuarrel::ShuffleLetters: swap(s[RandInt(n-1)], s[i]).
-    std::vector<int> perm(n);
-    for (int i = 0; i < n; ++i) perm[i] = i;
-    for (int i = 0; i < n; ++i) std::swap(perm[rng.RetRandInt(n - 1)], perm[i]);
-    std::string rack(n, ' ');
-    std::vector<bool> used(n);
-    std::vector<int> where(n);
-    for (int i = 0; i < n; ++i) {
-        rack[i] = msRack[perm[i]];
-        used[i] = mabUsed[perm[i]];
-        where[perm[i]] = i;
+    if (std::count(mabUsed.begin(), mabUsed.end(), false) < 2) return;
+    const auto rude = [&] {
+        if (words.ContainsOffensiveWord(msRack, n)) return true;
+        std::string left;
+        for (int i = 0; i < n; ++i)
+            if (!mabUsed[i]) left += msRack[i];
+        return words.ContainsOffensiveWord(left, static_cast<int>(left.size()));
+    };
+    for (int tries = 0; tries < 200; ++tries) {
+        const int a = rng.RetRandInt(n - 1), b = rng.RetRandInt(n - 1);
+        if (a == b || mabUsed[a] || mabUsed[b]) continue;
+        std::swap(msRack[a], msRack[b]);
+        if (!rude()) return;
     }
-    for (int& card : maiWordCards) card = where[card];
-    msRack = std::move(rack);
-    mabUsed = std::move(used);
 }
 
 }  // namespace ui

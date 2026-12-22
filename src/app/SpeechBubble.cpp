@@ -34,6 +34,7 @@ constexpr float kWordScale = 1.1f;
 constexpr float kBodyWidth = 550.0f;       // the word that the body image holds
 constexpr float kMinBodyScale = 0.85f;
 constexpr float kPointsY = 110.0f;
+constexpr float kSmallWordY = -35.0f;      // makes room for the points in a small bubble
 constexpr float kTailSpread = 0.7f;
 constexpr float kTailStep = 0.3f;
 constexpr float kTailWidth = 1.25f;
@@ -142,11 +143,11 @@ void CSpeechBubble::Build() {
         mpPoints->SetDepth(depth.text);
         mpPoints->SetVisible(false);
         float y = kPointsY;
-        if (mDesc.score > 0) y = 100.0f - (mLayout.scale - 0.25f) * 30.0f;
         if (mDesc.score < 5) {
             y = 100.0f;
-            if (mpWord) mpWord->SetPosition(Vec2{0.0f, -17.5f});
+            if (mpWord) mpWord->SetPosition(Vec2{0.0f, kSmallWordY});
         }
+        if (mDesc.score > 0) y = 100.0f - (mLayout.scale - 0.25f) * 30.0f;
         mpPoints->SetPosition(Vec2{0.0f, y});
     }
 
@@ -191,6 +192,7 @@ void CSpeechBubble::SetNodes(Vec2 position) {
 }
 
 void CSpeechBubble::SetNodeScale(float scale) {
+    mfNodeScale = scale;
     for (XBJam::CRenderTree* node : mapNode)
         if (node) node->SetScale(Vec2{scale, scale});
 }
@@ -287,10 +289,12 @@ void CSpeechBubble::Pop() {
     mbPopped = true;
     if (!mpRM) return;
     if (mpOutline) mpOutline->SetVisible(false);
-    const Vec2 size = RetImageSize(kBody[mDesc.style]) * (mfBodyScale * mfScale);
+    const Vec2 size = RetImageSize(kBody[mDesc.style]) * mfNodeScale;  // however long the word is
     const Vec2 half = size * 0.5f;
     for (XBJam::CSprite* s : mTails) s->SetVisible(false);
-    for (XBJam::CSprite* s : mTailOutlines) s->SetVisible(false);
+    // (A whisper's tails keep their thin outline in the original.)
+    if (mDesc.style != 0)
+        for (XBJam::CSprite* s : mTailOutlines) s->SetVisible(false);
 
     // A whisper drifts off in little clouds and fades.
     if (mDesc.style == 0) {

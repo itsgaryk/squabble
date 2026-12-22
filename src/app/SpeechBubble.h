@@ -78,6 +78,7 @@ private:
     float mfBodyScale = 1.0f;
     XBJam::Vec2 mvPosition;
     float mfScale = 0.0f;  // grows to the layout's
+    float mfNodeScale = 0.0f;  // with its wobble
     float mfTail = 0.0f, mfTailTarget = 0.0f;
     bool mbWobble = false, mbFirstSwing = true;
     float mfWobblePhase = 0.0f, mfWobble = 0.25f;

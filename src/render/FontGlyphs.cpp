@@ -124,6 +124,7 @@ std::string ExpandGameTextTags(std::string_view s) {
         {"RB", 0x2165}, {"RT", 0x2166}, {"RS", 0x2168},
         {"ID", 0x2169}, {"IR", 0x216A}, {"PL", 0x216B}, {"PR", 0x216C},
     };
+    if (s.find('<') == std::string_view::npos) return std::string(s);
     std::string out;
     out.reserve(s.size());
     for (size_t i = 0; i < s.size(); ++i) {
