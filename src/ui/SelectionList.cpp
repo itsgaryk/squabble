@@ -181,6 +181,16 @@ float CSelectionList::RetOpenFactor() const {
     return std::clamp((mfOpen - kOpenDelay) / kOpenTime, 0.0f, 1.0f);
 }
 
+bool CSelectionList::RetIsOpen() const { return mfOpen >= kOpenDelay + kOpenTime; }
+
+// 0x8215eaa0, 0x8215eb38
+void CSelectionList::SetShown(bool shown) {
+    mbShown = shown;
+    if (shown) return;  // the next Update puts it back
+    for (XBJam::CRenderTree* tree : {mpcTree, mpcMiddle, mpcMode})
+        if (tree) tree->SetVisible(false);
+}
+
 bool CSelectionList::RetIsScrolling() const {
     return mfMove < mfMoveTime ||
            (RetIsLevelWheel() && miState != State_Selected && mfOpen < kOpenDelay + kOpenTime);
@@ -393,7 +403,7 @@ void CSelectionList::Update(float dt) {
     mfPulse = std::fmod(mfPulse + dt * kPulseSpeed, 6.2831853f);
     mfWobble = std::max(mfWobble - dt, 0.0f);
     mfGlow = std::min(mfGlow + dt * 5.0f, 1.8f);
-    if (mpcTree) mpcTree->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
+    if (mpcTree) mpcTree->SetVisible(mbShown && miState != State_Hidden && mfOpen >= kOpenDelay);
     UpdatePanel(dt);
     Draw();
     DrawStars(dt);
@@ -459,7 +469,7 @@ void CSelectionList::UpdatePanel(float dt) {
         if (!tree) continue;
         tree->SetPosition(XBJam::Vec2{mPanel.x, mPanel.y});
         tree->SetScale(XBJam::Vec2{mPanel.scale, mPanel.scale});
-        tree->SetVisible(miState != State_Hidden && mPanel.state != SBadgeFlight::Hidden);
+        tree->SetVisible(mbShown && miState != State_Hidden && mPanel.state != SBadgeFlight::Hidden);
     }
     for (SPiece& piece : mPieces) {
         if (piece.fading <= 0.0f) continue;

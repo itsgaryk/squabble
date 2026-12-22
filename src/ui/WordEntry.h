@@ -42,9 +42,10 @@ public:
     const std::vector<int>& RetWordCards() const { return maiWordCards; }
     int RetMaxLetters() const { return miMaxLetters; }
 
-    // Card cursor (d-pad left/right on the rack). Wraps.
+    // Card cursor (d-pad left/right on the rack). Wraps, and passes over the cards that are in the
+    // word (0x821b0158). False if they all are: it stays where it is.
     int RetCursor() const { return miCursor; }
-    void MoveCursor(int iDelta);
+    bool MoveCursor(int iDelta);
     void SetCursor(int iCard);
 
     EAdd AddCard(int iCard);

@@ -422,6 +422,18 @@ void CHudIndicator::SetColour(int colour) {
     mpRing->SetFrame(kRingFrames[miColour]);
 }
 
+void CHudIndicator::SetOwnScale(float scale) {
+    mfScale = scale;
+    mpGroup->SetScale({scale * mfParentScale, scale * mfParentScale});
+}
+
+void CHudIndicator::Follow(Vec2 position, float scale) {
+    CheckExists();
+    SetPosition(position);
+    mfParentScale = scale;
+    SetOwnScale(mfScale);
+}
+
 void CHudIndicator::AddTo(XBJam::IRenderTree* tree) {
     CheckExists();
     if (mbAdded) return;
@@ -442,7 +454,7 @@ void CHudIndicator::SetState(EState state) {
     if (state == kBounce) SetVisible(true);
     meState = state;
     mfTime = 0.0f;
-    if (state == kBounce || state == kAppear) mpGroup->SetScale({0.0f, 0.0f});
+    if (state == kBounce || state == kAppear) SetOwnScale(0.0f);
     if (state == kAppear) {
         mpRing->SetVisible(true);
         mfPulseTime = 0.0f;
@@ -459,7 +471,7 @@ void CHudIndicator::Pulse(float dt) {
 bool CHudIndicator::Update(float dt) {
     CheckExists();
     mfTime += dt;
-    const auto scale = [this](float s) { mpGroup->SetScale({s, s}); };
+    const auto scale = [this](float s) { SetOwnScale(s); };
     switch (meState) {
     case kBlink:
         if (mfTime >= 1.0f) mfTime -= 1.0f;

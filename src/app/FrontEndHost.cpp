@@ -26,6 +26,7 @@
 #include "game/AIData.h"
 #include "game/ChallengeData.h"
 #include "input/FrontEndInput.h"
+#include "input/TactileFeedback.h"
 #include "render/RenderManager.h"
 #include "ui/FrontEnd.h"
 #include "ui/LuaHosts.h"
@@ -61,6 +62,14 @@ public:
     }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
+    void StopSound(std::string_view cue) override {
+        if (XBJam::CSoundBank* bank = audio::CGameSounds::RetBank()) bank->StopSound(cue, true);
+    }
+    void Rumble(int pattern) override {
+        // The option may just have been turned on: the profile has to know first.
+        if (ui::CFrontEnd* frontEnd = CFrontEndHost::RetFrontEnd()) CPlayerProfile::Collect(frontEnd->State());
+        CGameGlobals::RetTactileFeedback().SetPattern(pattern);
+    }
     void SetSoundPitch(std::string_view cue, float cents) override {
         audio::CGameSounds::RetBank()->SetPitch(cue, cents);
     }

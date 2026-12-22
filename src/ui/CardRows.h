@@ -44,15 +44,28 @@ public:
 private:
     struct SCard {
         XBJam::CSprite* face = nullptr;
-        XBJam::CSprite* letter = nullptr;
+        XBJam::CSprite* letterSprite = nullptr;
         XBJam::CSprite* score = nullptr;
         float x = 0.0f;
+        float tilt = 0.0f;      // how it lies when nothing holds it upright, in radians
+        float angle = 0.0f;     // now
         float size = 0.0f;      // of the row's scale: 0 hidden, 1.3 under the cursor
         float wait = 0.0f;      // before it is dealt
         float pop = 0.0f;       // just shuffled
         float wobble = 0.0f, wobblePhase = 0.0f;  // just back from the word
         bool used = false;
+        bool out = false;       // shown, or on its way
+        char letter = 0;
     };
+    // A row as it was last time.
+    struct SRow {
+        std::vector<SCard> cards;
+        std::string letters;
+        float y = 0.0f, scale = 1.0f;
+        int owner = -1;
+        bool shaken = false;
+    };
+    void Draw(const SRow& row, SCard& card, float dt);
     // The thought bubble (0x821f2e90): a big cloud and two little ones towards the squad.
     struct SPuff {
         XBJam::CSprite* sprite = nullptr;
@@ -73,12 +86,12 @@ private:
         std::array<XBJam::CSprite*, 5> sprites{};
         XBJam::CSprite* letter = nullptr;  // on the card itself
         XBJam::Vec2 from, to;
-        float time = 0.0f, fromScale = 1.0f;
+        float time = 0.0f, fromScale = 1.0f, angle = 0.0f;
         bool tossed = false, toPerson = false;
     };
     struct SWordCard {
         XBJam::Vec2 place;
-        float scale = 1.0f;
+        float scale = 1.0f, angle = 0.0f;
         int owner = -1;
         char letter = 0;
     };
@@ -89,13 +102,12 @@ private:
     std::vector<SFlight> mFlights;
     std::array<std::vector<XBJam::CSprite*>, 6> mSpare;  // the sprites of finished flights
     std::vector<SWordCard> mWordCards;  // the word row as it was last drawn
-    bool mbTossed = false, mbBadWord = false;
+    bool mbTossed = false;
 
     CHudCanvas& mCanvas;
     XBJam::CTexture* mpCards;
     XBJam::CSprite* mpCardCursor = nullptr;
-    std::vector<std::vector<SCard>> mRows;
-    std::vector<std::string> mLetters;  // of each row, last time
+    std::vector<SRow> mRows;
     float mfCursorTime = 0.0f, mfCursorBump = 0.0f;
     bool mbCursorUp = false;
 };

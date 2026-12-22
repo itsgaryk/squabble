@@ -22,10 +22,12 @@ bool CWordEntry::RetUsed(int iCard) const {
     return iCard >= 0 && iCard < static_cast<int>(mabUsed.size()) && mabUsed[iCard];
 }
 
-void CWordEntry::MoveCursor(int iDelta) {
+bool CWordEntry::MoveCursor(int iDelta) {
     const int n = RetNumCards();
-    if (n == 0) return;
-    miCursor = ((miCursor + iDelta) % n + n) % n;
+    if (static_cast<int>(msWord.size()) >= n) return false;
+    do miCursor = ((miCursor + iDelta) % n + n) % n;
+    while (mabUsed[miCursor]);
+    return true;
 }
 
 void CWordEntry::SetCursor(int iCard) {

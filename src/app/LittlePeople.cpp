@@ -47,7 +47,6 @@ constexpr float kDustGap = 1.0f / 12.0f;           // between two puffs
 constexpr float kDustZoom = 0.9f;                  // only seen from nearer than this
 constexpr float kRetreatSpeed = 5.0f;              // of a loser stepping back
 constexpr int kShuffleReact = 17;                  // the one animation that starts again on itself
-constexpr int kBackupFall = 0x1a;                  // a backup troop joins a quarrel
 
 // 0x827e5800 (index 9 is the charred Alien).
 constexpr std::array<const char*, 10> kSkinTextures = {
@@ -302,6 +301,9 @@ constexpr float kFightSize = 0.05f;
 
 bool IsThrow(int action) { return action >= little_action::kThrowShot && action <= little_action::kThrowLob; }
 
+// 0x821b18d0 and 0x821b3338: seconds between two sparkles of a person whose squad has won `streak` times.
+float RetSparkleGap(int streak) { return std::max(0.5f / static_cast<float>(streak), 0.125f); }
+
 // Part of 0x821b3548: the action that follows when the time of this one is over, or kNone.
 int RetActionAfterWait(int action) {
     switch (action) {
@@ -393,7 +395,7 @@ struct CLittlePeopleView::SGuy {
     float dust = 0;                // +0x244 until the next puff
     float jumpTime = -1;           // >= 0 while jumping to another territory
     float speed = 1.0f;            // +0x94 of the animation
-    float sparkle = 0;             // +0x250 towards the next sparkle
+    float sparkle = 0;             // +0x250 until the next sparkle
     bool landed = false;           // the drop-in has shaken its territory
     float height = 0;              // above the territory's resting height
     float fallDelay = 0, fallSpeed = 0;
@@ -659,7 +661,7 @@ void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     }
     guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
     // 0x821b2018
-    if (action == little_action::kGameStartFall || action == kBackupFall || action == little_action::kDropIn)
+    if (action == little_action::kGameStartFall || action == little_action::kBackupFall || action == little_action::kDropIn)
         guy.landed = false;
     if (action == kDropCardQuiet || action == little_action::kLoseCard) DropCard(guy);
     if (IsThrow(action) || action == little_action::kJumpBack) guy.thrown = false;
@@ -813,7 +815,7 @@ void CLittlePeopleView::Throw(SGuy& guy) {
     const SGuy* target = PickTarget();
     if (!target) return;
     const auto at = [this](const SGuy& g, float height) {
-        return g.position + XBJam::Vec3{0.0f, mTerritories[g.territory].raise + height * g.size, 0.0f};
+        return g.position + XBJam::Vec3{0.0f, g.height + height * g.size, 0.0f};
     };
     using ELetter = effects::CFlyingLetter;
     const ELetter::EKind kind = guy.action == little_action::kThrowShot    ? ELetter::kShot
@@ -839,18 +841,18 @@ void CLittlePeopleView::HitPerson(int id, int kind, XBJam::Vec3 direction) {
     if (guy->action != kCower && guy->action != reaction) return;
     StartAction(*guy, reaction, true);
     if (kind != ELetter::kShot) return;
-    // 0x821b2748: straight back, along the axis that the squads face each other on.
+    // 0x821b2748: straight back, along the axis that the squads face each other on (+0x270).
     const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
     if (length <= 0.0f) return;
-    guy->push = std::fabs(direction.x) > std::fabs(direction.z) ? XBJam::Vec3{direction.x / length, 0.0f, 0.0f}
-                                                                : XBJam::Vec3{0.0f, 0.0f, direction.z / length};
+    guy->push = mTerritories[guy->territory].alongZ ? XBJam::Vec3{direction.x / length, 0.0f, 0.0f}
+                                                    : XBJam::Vec3{0.0f, 0.0f, direction.z / length};
     guy->pushForce = mfHitForce;
 }
 
 // Part of 0x821b2018
 void CLittlePeopleView::DropCard(const SGuy& guy) {
     if (!effects::Installed()) return;
-    const XBJam::Vec3 height{0.0f, mTerritories[guy.territory].raise + kHeadHeight * guy.size, 0.0f};
+    const XBJam::Vec3 height{0.0f, guy.height + kHeadHeight * guy.size, 0.0f};
     effects::Spawn<effects::CCardHop>(guy.position + height, guy.owner, ' ');
     effects::PlayCue("Letter_Attack");
 }
@@ -895,7 +897,7 @@ void CLittlePeopleView::Fall(SGuy& guy, float ground, float dt) {
 void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
     // An angel trails sparkles across its body, square to where the camera looks (part of 0x821b3548).
     if (guy.action == little_action::kAngel && !guy.finished && effects::Installed()) {
-        XBJam::Vec3 body = guy.position + XBJam::Vec3{0.0f, mTerritories[guy.territory].raise, 0.0f};
+        XBJam::Vec3 body = guy.position + XBJam::Vec3{0.0f, guy.height, 0.0f};
         if (guy.data && !guy.data->bodies.empty()) {  // 0x821b1578
             const int frame = std::clamp(static_cast<int>(guy.frame), 0, static_cast<int>(guy.data->bodies.size()) - 1);
             body.y += guy.data->bodies[static_cast<size_t>(frame)] * guy.size;
@@ -907,11 +909,9 @@ void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
     }
     const int streak = mTerritories[guy.territory].streak;
     if (streak <= 0 || !effects::Installed()) return;
-    const float gap = std::max(0.5f / static_cast<float>(streak), 0.125f);
-    for (guy.sparkle += dt; guy.sparkle >= gap; guy.sparkle -= gap) {
+    for (guy.sparkle -= dt; guy.sparkle <= 0.0f; guy.sparkle += RetSparkleGap(streak)) {
         const float x = RandFloat(40.0f) - 20.0f, y = RandFloat(80.0f), z = RandFloat(40.0f) - 20.0f;
-        const XBJam::Vec3 at = guy.position + XBJam::Vec3{x * guy.size, mTerritories[guy.territory].raise + y * guy.size,
-                                                         z * guy.size};
+        const XBJam::Vec3 at = guy.position + XBJam::Vec3{x * guy.size, guy.height + y * guy.size, z * guy.size};
         effects::Spawn<effects::CPopSparkle>(guy.size * 80.0f, at);
     }
 }
@@ -923,7 +923,7 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
     Resize(guy);
     Sparkle(guy, dt);
     if ((guy.action == little_action::kDropIn || guy.action == little_action::kGameStartFall ||
-         guy.action == kBackupFall) &&
+         guy.action == little_action::kBackupFall) &&
         !guy.landed && static_cast<int>(guy.frame) >= kLandFrame) {
         guy.landed = true;
         if (mBounce) mBounce(guy.territory, !mTerritories[guy.territory].linedUp);  // lighter in a quarrel
@@ -952,7 +952,7 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
         StartAction(guy, next, true);
     // 0x821b1958
     if (guy.charred && effects::Installed() && (guy.smoke -= dt) < 0.0f) {
-        effects::Spawn<effects::CRisingSmoke>(kSmokeTime, guy.position + XBJam::Vec3{0.0f, kSmokeHeight, 0.0f});
+        effects::Spawn<effects::CRisingSmoke>(kSmokeTime, guy.position + XBJam::Vec3{0.0f, guy.height + kSmokeHeight, 0.0f});
         guy.smoke = kSmokeTime;
     }
     if (guy.charred && !guy.blinked && static_cast<int>(guy.frame) >= kBlinkFrame) {
@@ -1021,7 +1021,7 @@ void CLittlePeopleView::Walk(SGuy& guy, float dt) {
     if (!guy.dusty || mfZoom >= kDustZoom || (guy.dust -= dt) > 0.0f) return;
     guy.dust = kDustGap;
     if (effects::Installed())
-        effects::Spawn<effects::CDustPuff>(guy.position + XBJam::Vec3{0.0f, mTerritories[guy.territory].raise, 0.0f},
+        effects::Spawn<effects::CDustPuff>(guy.position + XBJam::Vec3{0.0f, guy.height, 0.0f},
                                            (guy.walkTo - guy.walkFrom) * (1.0f / kWalkSeconds));
 }
 
@@ -1029,7 +1029,7 @@ void CLittlePeopleView::Walk(SGuy& guy, float dt) {
 // 0x821b2b60: or walk there
 // 0x821b7e60: lay a squad out
 // 0x821b2b08: and stand
-void CLittlePeopleView::LayOut(STerritory& territory) {
+void CLittlePeopleView::LayOut(STerritory& territory, bool atOnce) {
     const std::vector<XBJam::Vec3> slots = Layout(static_cast<int>(territory.guys.size()), mfSpacing);
     const float count = static_cast<float>(territory.guys.size());
     for (size_t i = 0; i < territory.guys.size() && i < slots.size(); ++i) {
@@ -1047,10 +1047,12 @@ void CLittlePeopleView::LayOut(STerritory& territory) {
         }
         if (guy.walkTime < 0.0f && guy.position.x == target.x && guy.position.z == target.z) continue;
         if (guy.action == little_action::kDropIn || guy.action == little_action::kGameStartFall ||
-            guy.action == kBackupFall) {
+            guy.action == little_action::kBackupFall || atOnce) {
             // Still falling in: just move (0x821b0e00).
             guy.position = target;
             guy.group->SetWorldMatrix(XBJam::Mat4::Translation(target));
+            guy.walkTime = -1.0f;
+            if (guy.action == little_action::kWalk) StartAction(guy, little_action::kStand, false);
             continue;
         }
         // Walk to the new place (0x821b2b60, action 0x3d).
@@ -1062,6 +1064,19 @@ void CLittlePeopleView::LayOut(STerritory& territory) {
         guy.dust = 0.0f;
         StartAction(guy, little_action::kWalk, false);
     }
+}
+
+// 0x821b7e60 at the end of 0x821bb900, a transfer that is taken back.
+void CLittlePeopleView::StandAtOnce(int territory) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    STerritory& t = mTerritories[territory];
+    for (auto& guy : t.guys) {
+        if (guy->jumpTime < 0.0f) continue;
+        guy->jumpTime = -1.0f;
+        guy->position = guy->walkTo;
+        StartAction(*guy, little_action::kStand, false);
+    }
+    LayOut(t, true);
 }
 
 // 0x821b7510: line a squad up
@@ -1119,10 +1134,8 @@ void CLittlePeopleView::UpdateJump(SGuy& guy, float dt) {
         const float step = std::floor(guy.jumpTime / kJumpSeconds * kJumpSteps);
         guy.position = guy.walkFrom + (guy.walkTo - guy.walkFrom) * (step / kJumpSteps);
         guy.position.y = guy.walkFrom.y + step * 5.0f - step * (step - 1.0f) / 6.0f;
-        if (guy.data && !guy.data->frames.empty()) {
-            guy.frame = std::min(guy.frame + guy.data->fps * guy.speed * dt,
-                                 static_cast<float>(guy.data->RetNumFrames() - 1));
-            guy.shownFrame = static_cast<int>(guy.frame);
+        if (guy.shownFrame != 0) {  // one picture all the way (0x821b2df0)
+            guy.shownFrame = 0;
             BuildBillboards(guy);
         }
     }
@@ -1148,6 +1161,22 @@ void CLittlePeopleView::Join(SGuy& guy, int owner) {
     guy.owner = owner;
     guy.captor = maSkins[static_cast<size_t>(owner)] == guy.skin ? -1 : static_cast<int>(maSkins[static_cast<size_t>(owner)]);
     guy.shownFrame = -1;
+}
+
+// 0x821b81e8, 0x821b18d0: the squad's people do not sparkle in step.
+void CLittlePeopleView::SetStreak(STerritory& territory, int wins) {
+    territory.streak = std::max(wins, 0);
+    if (territory.streak == 0) return;
+    for (auto& guy : territory.guys) guy->sparkle = RandFloat(RetSparkleGap(territory.streak));
+}
+
+void CLittlePeopleView::ClearStreak(int territory) {
+    if (territory >= 0 && territory < RetNumTerritories()) SetStreak(mTerritories[territory], 0);
+}
+
+// 0x821be238
+void CLittlePeopleView::ClearStreaks() {
+    for (STerritory& t : mTerritories) SetStreak(t, 0);
 }
 
 // The people in 0x821bec60 (the attacker won) and 0x821be3d0: who is beaten goes, who is left over
@@ -1190,7 +1219,7 @@ void CLittlePeopleView::ShowBattle(const game::CMap::SBattle& battle) {
 // 0x821b8788: people taken away
 // 0x821b8978: people moved
 // 0x821b0db0: to another territory
-void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
+void CLittlePeopleView::Sync(const game::CMap& map, int arrival, int winner) {
     const int count = std::min(RetNumTerritories(), map.RetNumTerritories());
     const auto troopsOf = [&](int i) {
         const game::CTerritory& territory = map.RetTerritory(i);
@@ -1199,8 +1228,11 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
     if (const game::CMap::SBattle& battle = map.RetLastBattle(); battle.iNumber != miBattle) {
         if (battle.iNumber == miBattle + 1) ShowBattle(battle);
         miBattle = battle.iNumber;
+        ClearStreak(battle.iFrom);
+        if (battle.iTo >= 0 && battle.iTo < count)
+            SetStreak(mTerritories[battle.iTo], battle.bAttackerWon ? map.RetSquadWins(battle.iTo) : 0);
     }
-    std::vector<bool> changed(static_cast<size_t>(count), false);
+    std::vector<bool> changed(static_cast<size_t>(count), false), joined = changed;
     std::vector<std::unique_ptr<SGuy>> leaving;
     for (int i = 0; i < count; ++i) {
         STerritory& t = mTerritories[i];
@@ -1224,22 +1256,22 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
             // Troops moved across the map jump there (0x821b0db0).
             const auto mover = std::find_if(leaving.begin(), leaving.end(),
                                             [&](const auto& guy) { return guy && guy->owner == t.owner; });
-            if (!dropIn && winner < 0 && mover != leaving.end()) {
+            if (winner < 0 && mover != leaving.end()) {
                 Jump(**mover, i);
                 t.guys.push_back(std::move(*mover));
                 continue;
             }
             const std::vector<XBJam::Vec3> slots = Layout(static_cast<int>(t.guys.size()) + 1, mfSpacing);
             auto guy = CreateGuy(i, t.owner, t.home + slots.back());
-            StartAction(*guy, dropIn ? little_action::kDropIn : little_action::kTerritoryIdle, !dropIn);
+            StartAction(*guy, arrival, arrival == little_action::kTerritoryIdle);
             t.guys.push_back(std::move(guy));
+            joined[i] = arrival != little_action::kBackupFall;  // 0x821bbe68 leaves the others to walk
         }
     }
     for (auto& guy : leaving)
         if (guy) DestroyGuy(*guy);
     for (int i = 0; i < count; ++i) {
-        if (changed[i]) LayOut(mTerritories[i]);
-        mTerritories[i].streak = std::max(map.RetSquadWins(i), 0);
+        if (changed[i]) LayOut(mTerritories[i], joined[i]);
     }
 }
 
@@ -1259,7 +1291,7 @@ void CLittlePeopleView::SetTerritoryHoldingCards(int territory, bool holding) {
     if (territory < 0 || territory >= RetNumTerritories()) return;
     for (auto& guy : mTerritories[territory].guys) {
         SetHolding(*guy, holding);
-        if (!holding) guy->letter = 0;
+        guy->letter = 0;
     }
 }
 
@@ -1341,7 +1373,7 @@ float CLittlePeopleView::RetPersonSize(int territory, int person) const {
 bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
     const SGuy* guy = RetPerson(territory, person);
     if (!guy) return false;
-    *origin = guy->position + XBJam::Vec3{0.0f, mTerritories[territory].raise, 0.0f};
+    *origin = guy->position + XBJam::Vec3{0.0f, guy->height, 0.0f};
     *offset = {};
     if (guy->data && !guy->data->heads.empty()) {
         const int frame = std::clamp(static_cast<int>(guy->frame), 0, static_cast<int>(guy->data->heads.size()) - 1);
@@ -1352,13 +1384,16 @@ bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, 
 
 // 0x821b0cf0: where the card is
 // 0x821b6048: for one person
-bool CLittlePeopleView::RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
+bool CLittlePeopleView::RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) {
     const SGuy* guy = RetPerson(territory, person);
-    if (!guy || !guy->data || guy->data->frames.empty()) return false;
-    const int frame = std::clamp(static_cast<int>(guy->frame), 0, guy->data->RetNumFrames() - 1);
-    for (const SAnimation::SPart& p : guy->data->frames[static_cast<size_t>(frame)]) {
+    if (!guy || guy->action == little_action::kNone) return false;
+    // Where it is as they take it, also for somebody without one yet.
+    const SAnimation* data =
+        guy->holding ? guy->data : RetAnimation(RetShownSkin(*guy), RetLittleAction(guy->action, true).animation);
+    if (!data || data->frames.empty()) return false;
+    for (const SAnimation::SPart& p : data->frames.front()) {
         if (p.image >= 0) continue;  // only the card has no picture of its own
-        *origin = guy->position + XBJam::Vec3{0.0f, mTerritories[territory].raise, 0.0f};
+        *origin = guy->position + XBJam::Vec3{0.0f, guy->height, 0.0f};
         *offset = XBJam::Vec2{p.x, p.y} * guy->size;
         return true;
     }
@@ -1393,9 +1428,11 @@ void CLittlePeopleView::SetTerritoryColour(int territory, XBJam::Colour colour) 
         if (guy->group) guy->group->SetColour(colour);
 }
 
-// 0x821b5c40: everyone's action
-void CLittlePeopleView::PlayAllAction(int action) {
-    for (int i = 0; i < RetNumTerritories(); ++i) PlayTerritoryAction(i, action);
+// 0x821b5c40
+void CLittlePeopleView::PlayOwnerAction(int owner, int action) {
+    for (STerritory& t : mTerritories)
+        for (auto& guy : t.guys)
+            if (guy->owner == owner) StartAction(*guy, action, true);
 }
 
 // 0x821bcbe8

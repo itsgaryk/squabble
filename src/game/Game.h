@@ -93,16 +93,16 @@ struct SChallengeResult {
     EMedal eMedal = EMedal::None;
 };
 
-// Per-owner tallies the original reports as profile statistics
-// (FUN_821ba328 ids 0x43, 0x44, 0x41, 0x54, 0x29, 0x4c).
-struct SOwnerTally {
-    int iTurnsGained = 0;       // 0x43: ended a turn with more territories
-    int iTurnsNotGained = 0;    // 0x44
-    int iPlayersWipedOut = 0;   // 0x41
-    int iGamesWon = 0;          // 0x54
-    int iGamesDrawn = 0;        // 0x29
-    int iSuddenDeaths = 0;      // 0x4c
-};
+// What all the little people of a player do at some moments of the match (0x821ba328; the actions of
+// app/LittlePeople.h).
+namespace people_action {
+constexpr int kDraw = 0x29;             // nobody won
+constexpr int kWipedOut = 0x41;         // they wiped a player out
+constexpr int kTurnGained = 0x43;       // the turn ends with more territories
+constexpr int kTurnNotGained = 0x44;
+constexpr int kSuddenDeath = 0x4c;
+constexpr int kGameWon = 0x54;
+}  // namespace people_action
 
 class CGame {
 public:
@@ -169,6 +169,9 @@ public:
     // those layers listen here (app/GameAudio.h for the sounds).
     using StateListener = std::function<void(const CGame& game, EGameState eFrom, EGameState eTo)>;
     void SetStateListener(StateListener listener) { m_stateListener = std::move(listener); }
+    // 0x821ba328: all the people of iOwner play an action.
+    using PeopleListener = std::function<void(int iOwner, int iAction)>;
+    void SetPeopleListener(PeopleListener listener) { m_peopleListener = std::move(listener); }
 
     int RetNumPlayers() const { return static_cast<int>(m_aiOrder.size()); }  // +0x1f4
     // 0x821a36b0: an owner is out once it holds no territory.
@@ -182,11 +185,8 @@ public:
     const std::array<int, kMaxOwners>& RetSuddenDeathPlaces() const { return m_aiPlaces; }
     int RetDefender() const { return m_iDefenderOwner; }  // +0x278
     int RetGameWinner() const { return m_iGameWinner; }
-    const SOwnerTally& RetTally(int iOwner) const { return m_aTally[iOwner]; }
     // Game.SuddenDeath 0x821898d8
-    void CountSuddenDeath() {
-        if (RetCurrentPlayer() != kNoOwner) m_aTally[RetCurrentPlayer()].iSuddenDeaths += 1;
-    }
+    void PlaySuddenDeathAction() const { TellPeople(RetCurrentPlayer(), people_action::kSuddenDeath); }
     int RetNumQuarrels() const { return m_iQuarrels; }  // +0x294 + +0x298
     // Ceremony flags of the last quarrel the local player won as attacker.
     const SQuarrelHistoryFlags& RetHistoryFlags() const { return m_historyFlags; }
@@ -253,6 +253,7 @@ private:
     void ApplyQuarrel(IGameController& controller);
     void DetermineOrder();
     void NextPlayer();
+    void TellPeople(int iOwner, int iAction) const;
     void SuddenDeathResults();
     void ForceWinner(IGameController& controller);
     void ScoreMatch();
@@ -275,6 +276,7 @@ private:
     CRandom* m_pRandom = nullptr;
     EGameState m_eState = EGameState::NoState;
     StateListener m_stateListener;
+    PeopleListener m_peopleListener;
     int m_iTerritoriesAtTurnStart = 0;  // +0x2a4
     bool m_bNoQuarrelThisTurn = true;   // +0x23b
     bool m_bSuddenDeathPlayed = false;  // +0x23a
@@ -295,7 +297,6 @@ private:
     int m_iGameWinner = kNoOwner;
     int m_iQuarrels = 0;
     float m_fElapsed = 0.0f;
-    SOwnerTally m_aTally[kMaxOwners];
     SQuarrelHistoryFlags m_historyFlags;
     SQuarrelResult m_lastQuarrel;
     SPlayerMove m_move;  // the current player's decision

@@ -156,6 +156,15 @@ std::string LevelNameForMap(int value, int players) {
     return std::string(kNames[value]) + std::to_string(players) + "Player";
 }
 
+namespace {
+// 0x8215eaa0: the wheel shows and the play pal says the line of the entry in front.
+void ShowWheel(IFrontEndServices& services, CSelectionList& list) {
+    list.SetShown(true);
+    const std::string line = list.RetPlayPal(list.RetIndex());
+    if (!line.empty()) services.PlayPal(line);
+}
+}  // namespace
+
 // ---- COpponentSelectScene -------------------------------------------------------
 
 COpponentSelectScene::~COpponentSelectScene() { mpcList.reset(); }
@@ -177,10 +186,20 @@ void COpponentSelectScene::OnInit() {
     for (int& pick : maiPicks) pick = -1;
 }
 
-// 0x82149cb0: the option itself is the wheel; its button stays out of sight.
+// 0x82149cb0: the option itself is the wheel; its button stays out of sight. Coming back from the
+// map takes the last opponent back. The new avatars it also made are the match's here.
+// 0x82149de0: leaving puts the wheel away and lets the scene take input when it is next shown.
 void COpponentSelectScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
+    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) {
+        mbDone = false;
+        mpcList->SetShown(false);
+        return;
+    }
+    UndoOpponent(false);
     RetButton(0)->SetIsVisible(false);
+    Services().CrossfadeMusic(1.0f, "Product_Ambience");  // 0x82006eb4
+    ShowWheel(Services(), *mpcList);
 }
 
 // 0x82149ad0
@@ -305,9 +324,17 @@ void CMapSelectScene::OnInit() {
 }
 
 // 0x8214a0c8: the option itself is the wheel; its button stays out of sight.
+// 0x8214a198: leaving puts the wheel away and lets the scene take input when it is next shown.
 void CMapSelectScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
+    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) {
+        mbChosen = false;
+        mpcList->SetShown(false);
+        return;
+    }
     RetButton(0)->SetIsVisible(false);
+    Services().CrossfadeMusic(1.0f, "Product_Ambience");  // 0x82006eb4
+    ShowWheel(Services(), *mpcList);
 }
 
 // 0x8214a060
@@ -692,6 +719,11 @@ void CChallengeSelectScene::OnInit() {
 // 0x82143818: player cup
 // 0x82143910: challenges
 void CChallengeSelectScene::OnDestroy() {
+    static constexpr const char* kStopped[3] = {
+        "Challenge_Mode_Complete",       // 0x82007028
+        "Showdown_Mode_Complete",        // 0x82007010
+        "World_Series_Level_Unlocked"};  // 0x82006f84
+    Services().StopSound(kStopped[miChallengeType]);
     DestroyBanners();
     HidePreview();
     mpcList.reset();
@@ -708,8 +740,10 @@ void CChallengeSelectScene::OnTransitionStart(int type) {
     if (type != TRANSITION_TO && type != TRANSITION_BACKTO) {
         DestroyBanners();
         HidePreview();
+        mpcList->SetShown(false);  // 0x8215eb38
         return;
     }
+    mpcList->SetShown(true);
     if (mbConfirmed) {  // back from the connect scene (0x8215eaa0)
         mpcList->Unselect();
         RetButton(0)->SetTextKey("Option_Select");
@@ -778,6 +812,17 @@ void CChallengeSelectScene::ShowReturn() {
                      (before[level] == CSelectionList::Medal_Available ||
                       (before[level] < now[level]));
     if (!won) return;
+    if (now[level] == CSelectionList::Medal_Bronze) {
+        // A first bronze is only shown for a result good enough for it.
+        using XBJam::CStorage;
+        const int bestAt = miChallengeType == 2   ? CStorage::kDominationBest
+                           : miChallengeType == 1 ? CStorage::kShowdownBest
+                                                  : CStorage::kChallengeBest;
+        const int best = Services().RetProfileValue(bestAt + level);
+        const int bronze = Services().RetChallengeThreshold(miChallengeType, level, 0);
+        const bool shown = miChallengeType == 2 ? best > bronze : miChallengeType == 1 ? best != 0 : best >= bronze;
+        if (!shown) return;
+    }
     SetRings(before);
     mpcList->SetIndex(level);
     Services().PlayPalLeave();  // 0x821d29d8
@@ -877,7 +922,7 @@ void CChallengeSelectScene::Update(float dt) {
         DestroyBanners();
         mfReveal = 3.25f;  // at 0x8214a5f4
         mpcList->ShowPanel();
-    } else if (mfReveal > 0.0f && (mfReveal -= dt) <= 0.0f) {
+    } else if (mfReveal > 0.0f && mpcList->RetIsOpen() && (mfReveal -= dt) <= 0.0f) {
         mfReveal = 0.0f;
         ShowProgress(true);  // 0x821433d8
         RetButton(0)->MoveTo(kPromptX, 662.0f, 0.15f, 0.0f, false, false);
@@ -1135,7 +1180,7 @@ void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     if (button == RetButton(0)) {
         mbVibration = !mbVibration;
         s.vibration = mbVibration;
-        // Turning it on gave a short rumble (0x821ef2a0(3)).
+        if (mbVibration) Services().Rumble(3);  // 0x821ef2a0
         RetButton(0)->SetIconPressed(mbVibration);
     }
     if (s.inGameMenus && button == RetButton(1)) {
@@ -1167,11 +1212,17 @@ void CGameConnectScene::OnInit() {
     Services().PlayPal(LoadingPal(Services().RetRandInt(6)), false);
 }
 
-// 0x821445a0: Back cancels (the console left the QNet session).
+// 0x821445a0: Back cancels (the console left the QNet session, which took a moment).
 void CGameConnectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;
-    if (button == RetButton(0) && !mbStarted) NavigateBack();
+    if (button == RetButton(0) && !mbStarted) {
+        RetButton(0)->SetIsActive(false);
+        RetButton(0)->SetIsVisible(false);
+        SetTitle("Title_PleaseWait");  // 0x8200711c
+        Services().PlayPal(LoadingPal(Services().RetRandInt(6)), false);
+        NavigateBack();
+    }
     *handled = true;
 }
 

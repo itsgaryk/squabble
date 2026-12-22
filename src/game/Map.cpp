@@ -570,6 +570,7 @@ void CMap::ApplyReinforcements(int iOwner) {
         t.m_iTroops += iAdd;
         t.m_iReinforcements = 0;
     }
+    m_playerData.ClearSquadWins();
 }
 
 // 0x821be758

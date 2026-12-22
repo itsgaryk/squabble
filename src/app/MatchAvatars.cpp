@@ -53,7 +53,10 @@ struct SAvatarUi : SBadgeFlight {
     bool named = true;
     bool inTurn = false;  // +0x268
     effects::CStarGlow* glow = nullptr;  // +0x2d0
+    effects::CStarGlow* fading = nullptr;  // the same once it is on its way out: it still follows
+    float fadeLeft = 0;
     effects::CHudIndicator* light = nullptr;  // +0x174, the light behind the badge
+    bool lightFollows = false;  // 0x8216b648: from the badge's first turn on
     float flares = 0, nextFlare = 0;     // +0x2f8, +0x2fc
 };
 SAvatarUi gAvatars[4];
@@ -84,6 +87,7 @@ void Step(SAvatarUi& a, float dt) {
             const float out = Turned(std::atan2(corner[1] - kCentreY, corner[0] - kCentreX) - 1.5714285f);
             if (Turned(a.drawn) < out && out < Turned(angle)) {
                 Move(a, corner[0], corner[1], 1.0f, kFlyTime);
+                a.grows = false;  // 0x82174270: not out of the circle
                 a.badge = badge::kLanding;
                 a.leaveSlot = -1;
                 return;
@@ -102,6 +106,7 @@ constexpr float kTurnY = 250.0f;                               // 0x82006d20
 constexpr float kWinnerScale = 2.2f;                           // 0x8200a0e0
 constexpr float kGlowScale = 1.0f, kGameWinnerGlowScale = 2.3f;  // the latter 0x8200a0dc
 constexpr float kGlowGrowTime = 0.2f;                          // 0x82006f6c
+constexpr float kGlowFadeTime = 0.3f;                          // a little less than CStarGlow takes to go
 constexpr float kFaceOffX[2] = {400.0f, 880.0f};               // 0x8200804c, 0x820085b4
 constexpr float kFaceOffY = 345.0f;                            // 0x82006f44
 constexpr float kAwayLeft = -200.0f, kAwayRight = 1480.0f;     // at 0x82176a30, at 0x82176a44
@@ -132,15 +137,17 @@ int SlotOf(int owner) {
 }
 
 void NewGlow(SAvatarUi& a, int owner, float scale) {
-    if (a.glow) a.glow->FadeOut();
+    if (a.glow) a.glow->Kill();
     a.glow = effects::Installed() ? effects::Spawn<effects::CStarGlow>(XBJam::Vec2{a.x, a.y}, scale,
                                                                        effects::PlayerColour(owner), kGlowDepth)
                                   : nullptr;
 }
 
 void DropGlow(SAvatarUi& a) {
-    if (a.glow) a.glow->FadeOut();
-    a.glow = nullptr;
+    if (!a.glow) return;
+    a.glow->FadeOut();
+    a.fading = std::exchange(a.glow, nullptr);
+    a.fadeLeft = kGlowFadeTime;
 }
 
 // Off the screen at the same height, without the spring.
@@ -212,6 +219,9 @@ void ShowPlacing(int i) {
 }
 
 void UpdateGlow(SAvatarUi& a, int owner, float dt) {
+    if (a.light && a.lightFollows) a.light->Follow(XBJam::Vec2{a.x, a.y}, a.scale);
+    if (a.fading && (a.fadeLeft -= dt) <= 0.0f) a.fading = nullptr;
+    if (a.fading) a.fading->MoveTo(XBJam::Vec2{a.x, a.y});
     if (a.glow) {
         a.glow->MoveTo(XBJam::Vec2{a.x, a.y});
         if (a.badge == badge::kWinnerHome && a.state == SAvatarUi::Moving)  // part of 0x82177ff0
@@ -240,13 +250,13 @@ void SetBadge(int owner, int state) {
     const bool glowed = a.badge == badge::kWinner || a.badge == badge::kGlowGrows || a.badge == badge::kWinnerHome;
     if (glowed && !(a.badge == badge::kWinner && state == badge::kGlowGrows)) DropGlow(a);
     if (a.badge == badge::kLanding && a.light) a.light->SetState(effects::CHudIndicator::kLeave);
-    if (state == badge::kLeaveSideways || state == badge::kLeave || state == badge::kLeaveLeft) PutOutLight(a);
+    if (state == badge::kLeave || state == badge::kLeaveLeft) PutOutLight(a);
     const int before = a.badge;
     a.leaveSlot = -1;
     a.badge = state;
     HideBadgeText(owner);
     if (state == badge::kHome) {
-        if (before != badge::kLanding && before != badge::kLandingQuick) ShowBadgePowerups(owner, true);
+        if (before != badge::kLanding) ShowBadgePowerups(owner, true);
     } else if ((state >= badge::kReview && state < badge::kReview + 4) ||
                (state >= badge::kSuddenDeathRow && state <= badge::kGameWinner)) {
         ShowBadgePowerups(owner, false);
@@ -385,6 +395,7 @@ void MoveBadgesForState(game::EGameState prev, game::EGameState next) {
             }
             a.inTurn = true;
             Light(a, owner, a.x, a.y, effects::CHudIndicator::kBounce);
+            a.lightFollows = true;
             FlareBadge(owner);
         }
     }

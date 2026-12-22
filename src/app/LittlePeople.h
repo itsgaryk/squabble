@@ -74,6 +74,7 @@ constexpr int kSelectBouncePositive = 20;  // valid target
 constexpr int kSelectBounceNegative = 21;  // invalid target
 constexpr int kMovement = 24;
 constexpr int kSpeechless = 41;
+constexpr int kBackupFall = 26;        // 0x1a: a backup troop joins a quarrel
 constexpr int kGrabCard = 27;          // a letter card lands in the hands
 constexpr int kReleaseCard = 28;
 constexpr int kLoseCard = 39;          // the card hops away
@@ -164,10 +165,10 @@ public:
     void SetRandomSeed(uint32_t seed);
 
     // Adds and removes people so each territory shows its troops in its
-    // owner's skin, then lays the changed territories out (0x821b7018). With
-    // `dropIn` new people fall in (action kDropIn) instead of standing.
+    // owner's skin, then lays the changed territories out (0x821b7018). New people
+    // start with the action `arrival`.
     // With a `winner`, everyone else's people are taken away (0x821bd5b0).
-    void Sync(const game::CMap& map, bool dropIn, int winner = -1);
+    void Sync(const game::CMap& map, int arrival, int winner = -1);
     void Update(float dt);
     // For a quarrel of two, a squad walks to its side of the join with the other one and stands
     // in a row along it (0x821b7510); `alongZ` when the squads face each other along x. `opposite` is
@@ -204,15 +205,20 @@ public:
     bool RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const;
     // Where the card in the person's hands is, in the same terms (0x821b0cf0). False if the
     // animation has no card.
-    bool RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const;
+    bool RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset);
     // People who only wait (idle, anxious or panicking) change to `action`; the others carry on.
     void SetWaitingAction(int territory, int action);
     // 0x8284b6a8: how far a letter that hits pushes its target.
     void SetHitForce(float force) { mfHitForce = force; }
     // Selection highlight: bounce and wave while selected, stand otherwise.
     void SetTerritoryHighlight(int territory, bool highlighted);
-    // Plays an action on everyone (Game.WaveLittlePeople 0x821ba328: kWaving).
-    void PlayAllAction(int action);
+    // Plays an action on all of an owner's people (0x821ba328).
+    void PlayOwnerAction(int owner, int action);
+    // The people of `territory` are at their places at once, standing (0x821b7e60).
+    void StandAtOnce(int territory);
+    // The squads that have won stop sparkling.
+    void ClearStreak(int territory);
+    void ClearStreaks();
     // A tenth of an owner's people, at least one, picked at random, play action 0x11
     // (CMap, 0x821bcbe8).
     void Fidget(int owner);
@@ -284,7 +290,8 @@ private:
     void DropCard(const SGuy& guy);
     void HitPerson(int id, int kind, XBJam::Vec3 direction);
     void PlayVoice(const SGuy& guy);
-    void LayOut(STerritory& territory);
+    void LayOut(STerritory& territory, bool atOnce = false);
+    void SetStreak(STerritory& territory, int wins);
     void Jump(SGuy& guy, int territory);
     void UpdateJump(SGuy& guy, float dt);
     void Sparkle(SGuy& guy, float dt);

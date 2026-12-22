@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/AIData.h"
@@ -21,6 +22,14 @@
 using namespace game;
 
 using namespace gametest;
+
+namespace {
+using Actions = std::vector<std::pair<int, int>>;
+// What the little people were told to do.
+void Record(CGame& game, Actions& actions) {
+    game.SetPeopleListener([&actions](int owner, int action) { actions.emplace_back(owner, action); });
+}
+}  // namespace
 
 TEST(PlayerDataSquadsBankStreakReinforcements) {
     // 0 -- 1 -- 2 -- 3 (owners 0 0 1 1)
@@ -164,6 +173,8 @@ TEST(GameStateMachineWipeOutEndsGame) {
     CScriptedController c;
     c.moves = {Attack(0, 1)};
     c.winners = {EQuarrelWinner::Attacker};
+    Actions actions;
+    Record(game, actions);
     game.StartGame();
     CHECK(game.RetState() == EGameState::StartGame);
     std::vector<EGameState> seen;
@@ -179,8 +190,7 @@ TEST(GameStateMachineWipeOutEndsGame) {
     CHECK_EQ(game.RetGameWinner(), 0);
     CHECK_EQ(game.RetFinalOrder()[0], 0);
     CHECK_EQ(game.RetFinalOrder()[1], 1);
-    CHECK_EQ(game.RetTally(0).iGamesWon, 1);
-    CHECK_EQ(game.RetTally(0).iPlayersWipedOut, 1);
+    CHECK(actions == Actions({{0, people_action::kWipedOut}, {0, people_action::kGameWon}}));
     CHECK_EQ(c.started.size(), size_t(1));
     // New troops only arrive when a turn ends, so 3 attackers met 3.
     CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 2);
@@ -207,6 +217,8 @@ TEST(GameStateMachineRampageEndedAndTurnPassing) {
     // Player 0: 1 takes 2, then 2 (now 3 troops) attacks 3 and loses.
     c.moves = {Attack(1, 2), Attack(2, 3), SPlayerMove{}};
     c.winners = {EQuarrelWinner::Attacker, EQuarrelWinner::Defender};
+    Actions actions;
+    Record(game, actions);
     game.StartGame();
     std::vector<EGameState> seen;
     for (int i = 0; i < 40 && game.RetCurrentPlayer() == 0; ++i) seen.push_back(game.Update(c));
@@ -214,8 +226,7 @@ TEST(GameStateMachineRampageEndedAndTurnPassing) {
     // The banked troop from the first win was lost with the rampage.
     CHECK_EQ(game.RetMap().RetTerritory(1).RetReinforcements(), 0);
     CHECK_EQ(game.RetCurrentPlayer(), 1);
-    CHECK_EQ(game.RetTally(0).iTurnsGained, 1);
-    CHECK_EQ(game.RetTally(0).iTurnsNotGained, 0);
+    CHECK(actions == Actions({{0, people_action::kTurnGained}}));
 }
 
 TEST(GameStateMachineLocalPlayerOutEndsSinglePlayerGame) {
@@ -284,6 +295,8 @@ TEST(GameStateMachineSuddenDeath) {
         CHECK(g.UpdateVotes(0.75f));
     };
     CScriptedController c;  // no words at all: a draw
+    Actions actions;
+    Record(game, actions);
     game.StartGame();
     vote(game, c);
     std::vector<EGameState> seen;
@@ -293,7 +306,7 @@ TEST(GameStateMachineSuddenDeath) {
     CHECK(game.RetState() == EGameState::Finished);
     CHECK(game.RetIsDraw());
     CHECK_EQ(game.RetGameWinner(), kNoOwner);
-    CHECK_EQ(game.RetTally(0).iGamesDrawn, 1);
+    CHECK(std::count(actions.begin(), actions.end(), std::pair{0, people_action::kDraw}) == 1);
 
     // One player answers: it leads the sudden death and wins.
     struct CWordController : CScriptedController {

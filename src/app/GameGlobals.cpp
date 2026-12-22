@@ -187,7 +187,8 @@ struct SState {
         };
         services.cameraFinished = [this] { return !levelCamera || levelCamera->RetFinished(); };
         services.waveLittlePeople = [this] {
-            if (littlePeople) littlePeople->PlayAllAction(little_action::kGameStartWave);
+            for (int owner = 0; littlePeople && owner < 4; ++owner)
+                littlePeople->PlayOwnerAction(owner, little_action::kGameStartWave);
         };
         services.setDynamicText = [this](int token, std::string_view text) {
             gameTextHost->SetDynamicText(token, std::string(text));
@@ -392,8 +393,35 @@ int RetCameraStateFor(game::EGameState previous, game::EGameState state) {
     }
 }
 
+// How new people come onto the map (0x821b8630).
+int RetArrival(game::EGameState state) {
+    using E = game::EGameState;
+    if (state < E::StartTurn) return little_action::kDropIn;                           // 0x821ba948
+    if (state >= E::ZoomToFormation && state <= E::Quarrel) return little_action::kBackupFall;  // 0x821bbe68
+    return little_action::kGameStartFall;                                              // 0x821bbc50, 0x821bbd40
+}
+
+// The match has left the state `previous`.
+void SettlePeople(CLittlePeopleView& people, const game::CGame& game, game::EGameState previous) {
+    using E = game::EGameState;
+    if (previous == E::Transfer)
+        for (int territory : {game.RetMoveFrom(), game.RetMoveTo()}) {
+            if (territory < 0 || territory >= game.RetMap().RetNumTerritories()) continue;
+            if (game.RetMap().RetTerritory(territory).RetIsUsed()) people.ClearStreak(territory);  // 0x821be340
+            else people.StandAtOnce(territory);                                                    // 0x821bb900
+        }
+    switch (game.RetState()) {
+    case E::SuddenDeathCeremony: case E::StartTurn: case E::Reinforcements: case E::PlayerWipedOut: case E::GameOver:
+        people.ClearStreaks();
+        break;
+    default: break;
+    }
+}
+
 void UpdateLevelView(float dt) {
     SState& s = S();
+    const game::EGameState previous = s.lastGameState;
+    const bool changed = s.game && s.game->RetState() != previous;
     if (s.game && s.levelCamera) {
         const game::EGameState state = s.game->RetState();
         if (state != s.lastGameState) {
@@ -420,9 +448,8 @@ void UpdateLevelView(float dt) {
     }
     if (s.levelView) s.levelView->Update(dt);
     if (s.littlePeople && s.game) {
-        // During the level assemble ceremony people arrive by AddLittlePerson
-        // and drop in (action 75).
-        s.littlePeople->Sync(s.game->RetMap(), s.gameHost->RetNumTerritoriesAdded() > 0, RetShownWinner(*s.game));
+        s.littlePeople->Sync(s.game->RetMap(), RetArrival(s.game->RetState()), RetShownWinner(*s.game));
+        if (changed) SettlePeople(*s.littlePeople, *s.game, previous);
         s.littlePeople->Update(dt);
     }
 }
@@ -715,7 +742,10 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
             if (CLevelView* view = CGameGlobals::RetLevelView())
                 if (territory >= 0 && territory < view->RetNumTerritories()) view->BounceTerritory(territory, big);
         });
-        s.littlePeople->Sync(s.game->RetMap(), false);
+        s.littlePeople->Sync(s.game->RetMap(), little_action::kTerritoryIdle);
+        s.game->SetPeopleListener([](int owner, int action) {
+            if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) people->PlayOwnerAction(owner, action);
+        });
     }
     return true;
 }

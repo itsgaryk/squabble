@@ -66,6 +66,9 @@ constexpr float kStripSpeed = kStripStep * 60.0f;
 constexpr float kCursorDelay = 1.0f / 6.0f, kCursorRate = 1.0f / 12.0f;
 constexpr float kDeleteDelay = 0.5f, kDeleteRate = 0.05f;
 constexpr float kCornerFade = 0.15f;            // 0x82007840
+constexpr float kSubmittedScale = 0.7f;         // at 0x821e66f8
+constexpr int kRackDealt = 3;                   // Quarrel.SetRackState: 0 to 2 are the puffs
+constexpr float kHeldCardHalfSize = 24.0f;      // what the mouse can click
 constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 0x827e42f0
 
 // Little people actions a quarrel uses (table 0x827e6300).
@@ -519,6 +522,16 @@ void AddLetter(ui::CWordEntry::EAdd added) {
     }
 }
 
+// KEEP(mouse): the letter of the word that the pointer is on, in the hands of the squad, or -1.
+int HitHeldCard(const ui::SHudModel& m, float x, float y) {
+    if (m.rows.size() < 2 || !m.rows[1].held) return -1;
+    const size_t count = std::min(m.rows[1].letters.size(), m.cardTargets.size());
+    for (size_t i = 0; i < count; ++i)
+        if (std::fabs(m.cardTargets[i].x - x) <= kHeldCardHalfSize && std::fabs(m.cardTargets[i].y - y) <= kHeldCardHalfSize)
+            return static_cast<int>(i);
+    return -1;
+}
+
 // Mouse: hover a rack card to move the cursor; click a rack card to add it, a placed letter
 // to take it out, a prompt for its button.
 void HandlePointer(SInput& in) {
@@ -528,8 +541,11 @@ void HandlePointer(SInput& in) {
     const ui::pointer::SCardHit hit = ui::pointer::HitCard(h.model.rows, in.px, in.py);
     if (hit.row == 0) e.SetCursor(hit.card);
     if (!in.click) return;
+    const int held = HitHeldCard(h.model, in.px, in.py);
     if (hit.row == 0) {
         in.a = true;
+    } else if (held >= 0) {
+        if (e.RemoveAt(held)) WordChanged("Letter_Deleted");
     } else if (hit.row == 1) {
         if (e.RemoveAt(hit.card)) WordChanged("Letter_Deleted");
     } else {
@@ -572,8 +588,7 @@ void HandleWordEntry(SInput& in, float dt) {
     for (char c : in.typed) AddLetter(e.AddLetter(c));
     HandlePointer(in);
     if (HeldAgain(q.cursorRepeat, in.dx != 0, in.heldX != 0, kCursorDelay, kCursorRate, dt)) {
-        e.MoveCursor(in.dx ? in.dx : in.heldX);
-        CGameGlobals::PlaySound("Letter_Indicated");
+        if (e.MoveCursor(in.dx ? in.dx : in.heldX)) CGameGlobals::PlaySound("Letter_Indicated");
     }
     if (in.a) AddLetter(e.AddAtCursor());
     if (HeldAgain(q.deleteRepeat, in.b || in.backspace, in.deleteHeld, kDeleteDelay, kDeleteRate, dt) && e.Backspace())
@@ -960,9 +975,13 @@ void BuildEntryRows(ui::SHudModel& m) {
     const SQuarrelUi& q = H().quarrel;
     const bool onlooking = q.onlookerOwner >= 0;
     const int typist = onlooking ? q.onlookerOwner : q.sides[q.localSide].owner;
-    ui::SHudCardRow rack = ui::CCardRows::RackRow(q.entry, typist, q.multi ? kMultiRackY : onlooking ? kOnlookerRackY : kRackY,
+    ui::CWordEntry dealt;
+    if (!IsAnswering(q.state)) dealt.Reset(q.rack, game::kMaxTroops);  // the cards come before the words
+    ui::SHudCardRow rack = ui::CCardRows::RackRow(IsAnswering(q.state) ? q.entry : dealt, typist,
+                                                  q.multi ? kMultiRackY : onlooking ? kOnlookerRackY : kRackY,
                                                   q.state == EQuarrelState::Selecting);
     rack.puffs = !q.multi && !onlooking;
+    rack.dealt = !q.multi;
     ui::SHudCardRow word = ui::CCardRows::WordRow(q.entry.RetWord(), typist, q.multi ? MultiRowY(q.localSide) : kWordY);
     if (q.multi) {
         m.rows.push_back(PlaceRow(rack, kSlotX, kMultiSpacing, kCardScales[2]));
@@ -970,6 +989,8 @@ void BuildEntryRows(ui::SHudModel& m) {
     } else {
         m.rows.push_back(onlooking ? PlaceRow(rack, kSlotX, kSlotSpacing, kCardScales[1])
                                    : PlaceRow(rack, kRackX, kRackSpacing, kCardScales[0]));
+        word.held = !onlooking;  // by the squad
+        word.shaken = q.state == EQuarrelState::BadWordEntered;
         m.rows.push_back(PlaceRow(word, kSlotX, kSlotSpacing, kCardScales[1]));
     }
 }
@@ -980,7 +1001,7 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     const SQuarrelUi& q = H().quarrel;
     if (!q.active || q.done) return;
     m.quarrel = true;
-    m.wordTossed = q.submitted;
+    m.wordTossed = q.onlookerDone && !q.onlookerWord.empty();  // 0x821ae280
     m.banner.clear();
     m.promptBackup = BackupAvailable();
     m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
@@ -989,6 +1010,11 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.promptJumble = !Game()->RetOptions().bTutorial;
     m.promptSubmit = !Game()->RetOptions().bTutorial || IsTutorialWord(q.entry.RetWord());
     m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial && RetConcedeKnown();
+    // 0x821af3a0: a fighter's thought bubble opens as the quarrel starts, and then the cards are dealt.
+    const int rackState = CGameGlobals::RetQuarrelHost().RetState().rackState;
+    const bool opening = q.state == EQuarrelState::ShowingStartCeremony && !q.multi && q.localSide >= 0;
+    if (opening) m.thought = rackState;
+    if (opening && rackState >= kRackDealt) BuildEntryRows(m);
     if (LocalTyping() && IsAnswering(q.state)) {
         BuildEntryRows(m);
         // In a quarrel of two the squad holds the word: picked cards fly to their hands.
@@ -1008,7 +1034,7 @@ void BuildQuarrelHud(ui::SHudModel& m) {
         }
         // Only the rack of a fighter in a quarrel of two has the thought bubble.
         if (!q.multi && q.localSide >= 0 && q.onlookerOwner < 0)
-            m.thought = CGameGlobals::RetQuarrelHost().RetState().rackState;
+            m.thought = rackState;
         m.thoughtShaken = q.state == EQuarrelState::BadWordEntered;
         m.quarrelPrompts = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::Jumble;
         m.timer = q.timed && q.localSide >= 0 ? std::max(0.0f, q.timer.RetTimeLeft()) : -1.0f;
@@ -1022,10 +1048,18 @@ void BuildQuarrelHud(ui::SHudModel& m) {
             m.strips.push_back({kMultiRackY, -1});
             for (size_t i = 0; i < q.sides.size(); ++i) m.strips.push_back({MultiRowY(i), q.sides[i].owner});
         }
-        if (q.state != EQuarrelState::ShowAttackerWord && q.state != EQuarrelState::ShowWinner) return;
-        for (size_t i = 0; i < q.sides.size(); ++i)
+        // The local player's own word stays where it was made, a little larger, until everybody has one.
+        const bool results = q.state == EQuarrelState::ShowAttackerWord || q.state == EQuarrelState::ShowWinner;
+        const auto add = [&m, &q](size_t i, float scale) {
             m.rows.push_back(PlaceRow(ui::CCardRows::WordRow(q.sides[i].word, q.sides[i].owner, MultiRowY(i)), kSlotX,
-                                      kMultiSpacing, kCardScales[2]));
+                                      kMultiSpacing, scale));
+        };
+        const bool played = q.localSide >= 0 && q.submitted;
+        if (!played && !results) return;
+        m.rows.emplace_back();  // the rack is away
+        if (played) add(static_cast<size_t>(q.localSide), kSubmittedScale);
+        for (size_t i = 0; results && i < q.sides.size(); ++i)
+            if (!played || static_cast<int>(i) != q.localSide) add(i, kCardScales[2]);
     }
 }
 

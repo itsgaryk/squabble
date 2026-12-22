@@ -92,6 +92,7 @@ struct SPanel {
     XBJam::CBitmapText* number;     // +0x104
     XBJam::CBitmapText* name;       // +0x160: the level's, as the cup screen left it
     XBJam::CSprite* back;           // +0xf8
+    float modeY = 0.0f;             // +0xfc
     SBadgeFlight flight;
     effects::CStarGlow* glow = nullptr;  // +0x2d0
     float glowTime = 0.0f;               // +0x368
@@ -136,7 +137,7 @@ void SetPicture(SPanel& p) {
 
 // 0x821756d8: white stars behind it.
 void Glow(SPanel& p, float time, bool spins) {
-    if (p.glow) p.glow->FadeOut();
+    if (p.glow) p.glow->Kill();
     p.glow = effects::Spawn<effects::CStarGlow>(XBJam::Vec2{p.flight.x, p.flight.y}, 0.0f, XBJam::Colour{1, 1, 1, 1},
                                                 kGlowDepth);
     if (spins) p.glow->Spin();
@@ -170,7 +171,7 @@ void Create() {
     SPanel& p = *gPanel;
     const int type = static_cast<int>(Game()->RetChallengeType());
     p.back->SetFrame(kMode[type]);
-    p.back->SetPosition(XBJam::Vec2{0.0f, kModeY[type]});
+    p.modeY = kModeY[type];
     SetPicture(p);
     p.flight.x = kX;
     p.flight.y = kAwayY;
@@ -223,10 +224,9 @@ void UpdateLevelPanel(float dt) {
     if (!now.shown && before.shown) Move(p.flight, kX, kAwayY, kScale, kFlyTime);
     StepFlight(p.flight, dt);
     const float scale = p.flight.scale + Wobble(p, dt);
-    for (XBJam::CRenderTree* tree : {p.group, p.mode}) {
-        tree->SetPosition(XBJam::Vec2{p.flight.x, p.flight.y});
-        tree->SetScale(XBJam::Vec2{scale, scale});
-    }
+    p.group->SetPosition(XBJam::Vec2{p.flight.x, p.flight.y});
+    p.mode->SetPosition(XBJam::Vec2{p.flight.x, p.flight.y + p.modeY});  // the distance does not grow with it
+    for (XBJam::CRenderTree* tree : {p.group, p.mode}) tree->SetScale(XBJam::Vec2{scale, scale});
     if (p.glow) {
         p.glow->MoveTo(XBJam::Vec2{p.flight.x, p.flight.y});
         if ((p.glowTime -= dt) <= 0.0f) {

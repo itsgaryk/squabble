@@ -198,12 +198,15 @@ public:
     void SetVisible(bool visible);           // 0x8216b568
     void SetColour(int colour);              // 0x8216b5d8
     void AddTo(XBJam::IRenderTree* tree);    // 0x8216b648
+    // The original makes it a child of the badge; here it is told where the badge is.
+    void Follow(XBJam::Vec2 position, float scale);
     void SetState(EState state);             // 0x8216b6a0
     EState RetState() const { return meState; }
 
 private:
     CHudIndicator(XBJam::CRenderManager* renderer, XBJam::CRenderTree* group);
     void Pulse(float dt);                    // 0x8216b830
+    void SetOwnScale(float scale);
 
     XBJam::CRenderManager* mpRenderer;
     XBJam::CRenderTree* mpGroup;
@@ -213,6 +216,8 @@ private:
     int miColour = 0;
     float mfTime = 0.0f;
     float mfPulseTime = 0.0f;
+    float mfScale = 1.0f;
+    float mfParentScale = 1.0f;
     bool mbAdded = false;
 };
 
