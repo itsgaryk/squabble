@@ -1,4 +1,5 @@
 #include "effects/Ambient.h"
+#include "effects/Props.h"
 
 #include <algorithm>
 #include <cmath>
@@ -86,6 +87,7 @@ void CAmbientEffects::AddParticleEmitter(int type, Vec3 position, float scale) {
     mEmitters.back()->AddToRenderTree();
 }
 
+// 0x82171fc0
 void CAmbientEffects::Reset() {
     mEmitters.clear();
     for (int i = 0; i < kEffects; ++i) {
@@ -126,6 +128,7 @@ bool CAmbientEffects::RetEnabled(int effect) const {
 
 void CAmbientEffects::Update(float dt, int cameraState) {
     if (!Installed()) return;
+    CFlyingLetter::CountDownPopups(dt);
     const bool quarrel = IsQuarrelView(cameraState);
     const bool changed = quarrel != mbQuarrelView;
     mbQuarrelView = quarrel;

@@ -143,6 +143,47 @@ void CEntityText::SetVisible(bool visible) {
         if (l.text) l.text->SetVisible(visible);
 }
 
+// 0x8216edc0
+void CEntityText::SetColour(XBJam::Colour colour) {
+    CheckExists();
+    for (SLetter& l : mLetters)
+        if (l.text) l.text->SetColour(colour);
+}
+
+// 0x8216efc0
+bool CEntityText::RetAllVisible() const {
+    CheckExists();
+    for (const SLetter& l : mLetters)
+        if (l.text && !l.text->RetVisible()) return false;
+    return !mLetters.empty();
+}
+
+namespace {
+CEntityText::TSparkle gSparkle;
+}
+void CEntityText::SetSparkleSpawner(TSparkle spawner) { gSparkle = std::move(spawner); }
+
+// 0x8216f260: one sparkle somewhere over a random letter.
+void CEntityText::SpawnSparkle() {
+    if (!gSparkle || !mpcRandom || !mpcTree || mLetters.empty()) return;
+    const int count = static_cast<int>(mLetters.size());
+    // The original draws again until it hits a letter with an image.
+    const SLetter* letter = nullptr;
+    for (int tries = 0; tries < 16 && !letter; ++tries) {
+        const SLetter& l = mLetters[mpcRandom->RetRandInt(count - 1)];
+        if (l.text) letter = &l;
+    }
+    if (!letter) return;
+    const XBJam::Vec2 letterScale = letter->text->RetScale();
+    const XBJam::Vec2 natural = letter->text->RetTextSize();
+    const XBJam::Vec2 size{natural.x * letterScale.x, natural.y * letterScale.y};
+    const auto origin = mpcTree->RetPosition();
+    const auto scale = mpcTree->RetScale();
+    const float x = origin.x + letter->home.x * scale.x + mpcRandom->RetRandFloat(size.x) - size.x * 0.5f;
+    const float y = origin.y + letter->home.y * scale.y + mpcRandom->RetRandFloat(size.y) - size.y * 0.5f;
+    gSparkle(letterScale.x * 2.5f, Vec(x, y), std::max(letter->text->RetDepth() - 1, 0));
+}
+
 // 0x8216ee28
 void CEntityText::SetDepth(int depth) {
     CheckExists();
@@ -227,11 +268,12 @@ bool CEntityText::Update(float dt) {
                     }
                 }
             }
-            // Sparkles (CSparkle entity 0x8216ea08 at a random letter) are not
-            // rebuilt yet; the timer runs as in the original.
             if (mbSparkle && mfSparkleInterval != 0.0f) {
                 mfSparkleTimer += dt;
-                while (mfSparkleTimer > mfSparkleInterval) mfSparkleTimer -= mfSparkleInterval;
+                while (mfSparkleTimer > mfSparkleInterval) {
+                    mfSparkleTimer -= mfSparkleInterval;
+                    SpawnSparkle();
+                }
             }
             return true;
         }

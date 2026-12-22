@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "engine/Entity.h"
+#include "render/RenderMath.h"
 #include "script/hosts/IEntityManagerHost.h"
 
 namespace XBJam {
@@ -64,6 +65,16 @@ public:
     bool RetSparkle() const { return mbSparkle; }
     void SetVisible(bool visible);   // 0x8216ef58
 
+    void SetColour(XBJam::Colour colour);        // 0x8216edc0: every letter
+    void SetStyle(int style) { miStyle = style; } // 0x8216ee98 (+0x34)
+    void SetWobble(bool on) { mbWobble = on; }    // 0x8216eed8 (+0x38)
+    bool RetAllVisible() const;                   // 0x8216efc0
+
+    // What draws the sparkles of a sparkling text (the game's 0x8216ea08,
+    // white). The application sets it to the effects' sparkle.
+    using TSparkle = std::function<void(float scale, XBJam::CVector2 position, int depth)>;
+    static void SetSparkleSpawner(TSparkle spawner);
+
     // Called from the destructor (the host forgets the handle).
     std::function<void(CEntityText*)> onDestroyed;
 
@@ -80,6 +91,7 @@ private:
     void SetText(const std::string& text);  // 0x8216f9d8
     void SetLetterScale(SLetter& l, float s);
     void SetAlpha(float a);
+    void SpawnSparkle();
 
     XBJam::CRenderManager* mpcManager;
     XBJam::CRenderTree* mpcTree;     // +0x04 (the entity's render object)

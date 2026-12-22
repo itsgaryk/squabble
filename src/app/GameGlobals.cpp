@@ -18,6 +18,7 @@
 #include "audio/MusicManager.h"
 #include "audio/SoundBank.h"
 #include "effects/Ambient.h"
+#include "effects/Effects2D.h"
 #include "engine/Debug.h"
 #include "engine/Entity.h"
 #include "engine/File.h"
@@ -264,6 +265,9 @@ void InstallEffects(SState& s) {
         return camera;
     };
     effects::Install(std::move(context));
+    ui::CEntityText::SetSparkleSpawner([](float scale, XBJam::CVector2 at, int depth) {
+        effects::Spawn<effects::CRainbowSparkle>(scale, XBJam::Vec2{at.x, at.y}, depth, 7);
+    });
 }
 
 // CGlobals::Init step 4.
@@ -297,6 +301,7 @@ void DestroyGameObjects() {
     // Entities and effects hold render objects in the trees destroyed below.
     s.ambient.Reset();
     if (CEntityManager* entities = CGlobals::RetEntityManager()) entities->RemoveAll();
+    ui::CEntityText::SetSparkleSpawner({});
     effects::Uninstall();
     s.scriptAudio.SetBank(nullptr);
     s.littlePeople.reset();
