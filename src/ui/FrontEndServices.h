@@ -55,6 +55,13 @@ public:
     virtual void PlayPal(std::string_view textKey) { (void)textKey; }
     // 0x821d29d8: the play pal leaves.
     virtual void PlayPalLeave() {}
+    // 0x821a8648: the info bar's line on the main menu and its definition.
+    // False when there is no word list.
+    virtual bool RetWordOfTheDay(std::string* title, std::string* definition) {
+        (void)title;
+        (void)definition;
+        return false;
+    }
     // One sparkle over the title logo (the console kept a CSparkleField for these).
     virtual void LogoSparkle(float x, float y) { (void)x; (void)y; }
     // Reads an imported asset (UI/<Scene>.json). False if missing.

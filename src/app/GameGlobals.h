@@ -65,6 +65,7 @@ class CLittlePeopleView;
 class CScriptRenderer;
 
 struct SStartupOptions {
+    bool intro = false;         // the start-up logos before the first scene
     bool headless = false;      // no render manager (the engine's no-op one runs)
     bool audioDevice = true;    // open an SDL audio device
     std::string language = "English";  // Text/GameText/GameText<language>.json

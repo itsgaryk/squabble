@@ -1,5 +1,7 @@
 #include "app/FrontEndHost.h"
 
+#include <ctime>
+#include <cctype>
 #include <algorithm>
 #include <array>
 #include <iterator>
@@ -8,11 +10,14 @@
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
+#include "game/Random.h"
+#include "game/WordList.h"
 #include "script/hosts/GameHost.h"
 #include "effects/Context.h"
 #include "effects/Effects2D.h"
 #include "app/MatchHost.h"
 #include "app/PlayPalView.h"
+#include "app/QuarrelCeremony.h"
 #include "app/PlayerProfile.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
@@ -66,6 +71,7 @@ public:
     }
     void OnAction(ui::EFrontEndAction action) override;
     void PlayPal(std::string_view textKey) override { CGameGlobals::RetGameHost().RetPlayPalTips().Talk(textKey); }
+    bool RetWordOfTheDay(std::string* title, std::string* definition) override;
     void PlayPalLeave() override { CGameGlobals::RetGameHost().RetPlayPalTips().Disappear(); }
     int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
@@ -77,6 +83,40 @@ public:
                                                                        levelId, tier);
     }
 };
+
+// 0x821a8648: the date picks an eight-letter word, then the best short word in
+// it that scores enough (0x8200d4f8).
+bool CAppFrontEndServices::RetWordOfTheDay(std::string* title, std::string* definition) {
+    static std::string word;
+    static int score = 0;
+    if (word.empty()) {
+        static constexpr int kEnough[] = {6, 9, 12, 15, 18};  // by length, 2..6 letters
+        const std::time_t now = std::time(nullptr);
+        const std::tm* day = std::localtime(&now);
+        game::CWordList& words = CGameGlobals::RetWordList();
+        game::CRandom rng(day ? static_cast<uint32_t>(day->tm_year + 1900 + day->tm_mday + (day->tm_mon + 1) * 31)
+                              : 0u);
+        for (int tries = 0; tries < 50; ++tries) {
+            const std::string letters = words.RetRandomAnagram(3.0f, 8, 10, rng);
+            const int length = rng.RetRandInt(4) + 2;
+            score = 0;
+            for (const std::string& w : words.RetWordsFromLetters(3.0f, letters, length)) {
+                const int s = game::CWordList::RetScoreForWord(w);
+                if (s > score) score = s, word = w;
+            }
+            if (score >= kEnough[length - 2]) break;
+        }
+    }
+    if (word.empty()) return false;
+    std::string upper = word;
+    for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    *title = CGameGlobals::RetGameText().get("InfoBar_WordOfTheDay");
+    for (const std::string& value : {upper, std::to_string(score)})
+        if (const size_t at = title->find("%s"); at != std::string::npos) title->replace(at, 2, value);
+    *definition = upper + match::RetDefinitionLine(word);
+    return true;
+}
+
 
 struct SHost {
     CAppFrontEndServices services;

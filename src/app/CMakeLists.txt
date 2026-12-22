@@ -19,6 +19,7 @@ add_library(squabble_app STATIC
   MatchState.cpp
   MatchTurn.cpp
   PlayerProfile.cpp
+  IntroView.cpp
   PlayPalView.cpp
   QuarrelCeremony.cpp
   QuarrelResult.cpp
