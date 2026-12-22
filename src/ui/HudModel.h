@@ -47,6 +47,7 @@ struct SHudCardRow {
     float firstX = 0.0f;       // centre of the first card
     float spacing = hud::kCardSpacing;
     float scale = 1.0f;
+    bool puffs = false;        // a letter that comes back to the row throws up four puffs
 };
 
 // The centre of card `i` of a row.

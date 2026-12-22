@@ -217,6 +217,16 @@ public:
     // +0x48: territory taken by the last attack, -1 after a lost attack.
     int RetLastConquered() const { return m_iLastConquered; }
 
+    // The last quarrel fought out, as the squads stood before it: the people on the map act on it.
+    struct SBattle {
+        int iNumber = 0;  // quarrels so far in this match
+        int iFrom = -1, iTo = -1;
+        int iAttackers = 0, iDefenders = 0;
+        int iDamage = 0;  // the winner's
+        bool bAttackerWon = false;
+    };
+    const SBattle& RetLastBattle() const { return m_lastBattle; }
+
     // 0x821bbef8
     int RetNumTerritories(int iOwner) const;
     // 0x821bb758
@@ -275,6 +285,7 @@ private:
     CPlayerData m_playerData;
     int m_aiOwnerDifficulty[kMaxOwners] = {};
     int m_iLastConquered = -1;
+    SBattle m_lastBattle;
     bool m_bChallengeMode = false;
     int m_iReinforceOwner = kNoOwner;  // +0x7c
     int m_iReinforceCursor = 0;        // +0x80

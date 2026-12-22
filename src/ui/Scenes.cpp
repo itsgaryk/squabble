@@ -288,6 +288,8 @@ void CHelpOptionsScene::OnInit() {
     SetCues(RetButton(1), nullptr, "Product_Option_Indicated_Multiplayer");
     SetCues(RetButton(2), nullptr, "Product_Option_Indicated_Leaderboards");
     SetCues(RetButton(3), nullptr, "Product_Option_Indicated_Achievements");
+    ScaleTexts(*this, 0, 5, 0.8f);
+    ScaleTexts(*this, 4, 5, 0.7f);
 }
 
 // 0x82146410
@@ -313,6 +315,8 @@ void CSinglePlayerScene::OnInit() {
     SetCues(RetButton(0), "Product_Option_Selected", "Product_Option_Indicated_Single_Player");
     SetCues(RetButton(1), "Product_Option_Selected", "Product_Option_Indicated_Multiplayer");
     SetCues(RetButton(2), "Product_Option_Selected", "Product_Option_Indicated_Leaderboards");
+    ScaleTexts(*this, 0, 4, 0.8f);
+    ScaleTexts(*this, 3, 4, 0.7f);
 }
 
 // 0x82154b98 (the offline branch; the network branch started a QNet
@@ -343,6 +347,8 @@ void CSinglePlayerScene::OnButtonPressed(CButton* button, int user, bool* handle
 void CMatchTypeScene::OnInit() {
     CXuiScene::OnInit();
     CreateBasicSetup("Title_MatchType", 8, kMatchTypeButtons, 7);
+    ScaleTexts(*this, 0, 7, 0.8f);
+    ScaleTexts(*this, 6, 7, 0.7f);
 }
 
 // 0x82155560. The tutorial creates a local QNet session on the console and

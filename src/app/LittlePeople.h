@@ -127,10 +127,12 @@ struct SLittleAnimation {
         float x, y, sx, sy, rotation;
         int image;  // image in `texture`, or -1 for the owner's card back
         const XBJam::CTexture* texture;
+        bool body = false;  // the part called "Plane02"
     };
     float fps = 30;
     std::vector<std::vector<SPart>> frames;
     std::vector<XBJam::Vec2> heads;  // per frame, the part called "Head"
+    std::vector<float> bodies;       // per frame, the height of the part called "Plane02"
     int RetNumFrames() const { return static_cast<int>(frames.size()); }
 };
 
@@ -156,6 +158,9 @@ public:
     // match default (0x821a2ff0) gives each player a different random skin.
     void SetSkin(int owner, ELittleSkin skin);
     ELittleSkin RetSkin(int owner) const { return maSkins[owner & 3]; }
+    // +0x08: the skin of the squad that holds a person prisoner, whose clothes it wears; -1 for none.
+    int RetCaptor(int territory, int person) const;
+    ELittleSkin RetPersonSkin(int territory, int person) const;
     void SetRandomSeed(uint32_t seed);
 
     // Adds and removes people so each territory shows its troops in its
@@ -286,6 +291,9 @@ private:
     void Fall(SGuy& guy, float ground, float dt);
     std::unique_ptr<SGuy> CreateGuy(int territory, int owner, XBJam::Vec3 position);
     void DestroyGuy(SGuy& guy);
+    std::unique_ptr<SGuy> TakePerson(STerritory& territory, bool keepOwn);
+    void Join(SGuy& guy, int owner);
+    void ShowBattle(const game::CMap::SBattle& battle);
     float RandFloat(float max);
     int RandInt(int max);  // 0..max-1
 
@@ -302,6 +310,7 @@ private:
     float mfSpacing = 9.0f;
     float mfHitForce = 0.0f;
     int miNextId = 1;
+    int miBattle = 0;  // the last quarrel shown on the map
     std::minstd_rand mRandom{0x5157};
     std::function<void(std::string_view)> mPlaySound;
     std::function<void(int, bool)> mBounce;
