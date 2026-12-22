@@ -157,7 +157,8 @@ struct CPlayPalView::SImpl {
         else Start(action == EAction::Leave ? EAction::Gone : EAction::Idle);
     }
 
-    // 0x821d2958: it still counts as there in the first half of its way out (0x821b4f08).
+    // 0x821b4f08: how far through it is.
+    // 0x821d2958: it still counts as there in the first half of its way out.
     bool RetIsLeaving() const {
         const int i = static_cast<int>(EAction::Leave);
         return action == EAction::Leave && frame <= 0.5f * static_cast<float>(animations[i].RetNumFrames());
