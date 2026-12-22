@@ -410,6 +410,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     CGameGlobals::RetGameHost().ResetHud();
     CGameGlobals::RetGameHost().SetEndTurnActive(!setup.tutorial);
     CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);
+    CGameGlobals::RetQuarrelHost().RetState().numPlayers = setup.numPlayers;
     h.active = true;
     h.quarrel = SQuarrelUi{};
     h.playAgainOpened = false;
