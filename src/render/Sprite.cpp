@@ -6,6 +6,7 @@
 
 namespace XBJam {
 
+// 0x82208478
 void CSprite::BuildQuad(SBatchVertex out[4]) {
     const Mat4& w = RetWorldMatrix();
     const uint32_t c = PackColour(RetWorldColour());
@@ -25,8 +26,6 @@ void CSprite::BuildQuad(SBatchVertex out[4]) {
             if (mbInsetUVs) {
                 const STexturePage* page = mpcTexture->RetPage(im->page);
                 if (page && page->width > 0 && page->height > 0) {
-                    u0 += 1.0f / float(page->width);
-                    v0 += 1.0f / float(page->height);
                     u1 -= 1.0f / float(page->width);
                     v1 -= 1.0f / float(page->height);
                 }
@@ -48,6 +47,7 @@ void CSprite::BuildQuad(SBatchVertex out[4]) {
     }
 }
 
+// 0x82208a60
 void CSprite::Render(CRenderContext& ctx) {
     if (!mpcTexture) return;
     SBatchVertex quad[4];

@@ -34,7 +34,10 @@ public:
     bool RetIndicated() const { return mbIndicated; }
     float RetOffset() const { return mfOffset; }          // height out of the board
     float RetBrightness() const { return mfBrightness; }  // diffuse colour
-    float RetGlow() const { return mfGlow * 0.5f; }       // added ambient light
+    float RetGlow() const { return mfGlow * 0.5f; }       // the grey of its glow
+    // The picture laid over the top, growing from the middle: the highlight (+0x118, up to 0.7) or,
+    // while it is Captured, the new owner's colour. The part of the territory it covers; 0 hides it.
+    float RetOverlay() const;
 
 private:
     float RetRest() const { return RetHeight(meState, mbIndicated); }
@@ -48,6 +51,7 @@ private:
     float mfMoveBy = 0.0f;
     float mfBrightness = 1.0f;
     float mfBrightnessTarget = 1.0f;
+    float mfHighlight = 0.0f;  // +0x118
     float mfGlow = 0.0f;
     float mfGlowTarget = 0.0f;
     float mfFall = 0.0f;  // DropIn: speed, world units per 1/60 s

@@ -3,6 +3,7 @@
 #include <SDL3/SDL_log.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "platform/Platform.h"
 #include "render/FontGlyphs.h"
@@ -220,34 +221,59 @@ void CRenderManager::DrawRenderTrees() {
 // Step 5: 0x821fa7b0 present.
 void CRenderManager::Present() { PresentFrame(); }
 
+void CRenderManager::SetFog(bool enabled, float start, float range, Colour colour) {
+    mScene.fogNear = enabled ? start : 100000.0f;
+    mScene.fogRange = enabled ? range : 1.0f;
+    mScene.fogColour = colour;
+}
+
+void CRenderManager::SetDepthOfField(float nearStart, float nearRange, float farStart, float farRange) {
+    mScene.nearBlurPlaneStart = nearStart;
+    mScene.nearBlurPlaneRange = nearRange;
+    mScene.farBlurPlaneStart = farStart;
+    mScene.farBlurPlaneRange = farRange;
+}
+
+namespace {
+// 0x821fc0a0: nothing until the camera looks down by 0.85 radians, then up to 30 at 1.25.
+float BillboardZBias(const CCamera& camera) {
+    constexpr float kFrom = 0.85f;  // 0x827e6ea4
+    constexpr float kTo = 1.25f;    // 0x827e6ea8
+    constexpr float kMost = 30.0f;  // 0x827e6eac
+    const Vec3 view = camera.RetLookAt() - camera.RetPosition();
+    const float pitch = std::atan2(view.y, std::sqrt(view.x * view.x + view.z * view.z));
+    if (pitch >= -kFrom) return 0.0f;
+    return -(std::min(-pitch, kTo) - kFrom) / (kTo - kFrom) * kMost;
+}
+} // namespace
+
+// 0x821fcae8 up to the post-processing.
 void CRenderManager::Render3D() {
     bool any = false;
     const Colour clearShadow{1, 1, 1, 1};
-    const Colour clearBlur{0, 0, 0, 1}; // alpha 1: background counts as "far" (most blurred)
+    const Colour clearBlur{0, 0, 0, 0};  // 0x821f9958: no glow, and as blurred as the nearest things
+    const Colour clearScene{1, 1, 1, 0}; // 0x821fc4d0
     const float one = 1.0f;
-    mDevice.SetRenderTarget(mPost.RetSceneTarget());
-    mDevice.Clear(&mConfig.clearColour, &one, nullptr);
-    mDevice.SetRenderTarget(mPost.RetBlurTarget());
-    mDevice.Clear(&clearBlur, &one, nullptr);
 
     for (auto& tree : mRenderTree3Ds) {
         CCamera* cam = tree->RetCamera();
         if (!tree->RetVisible() || !cam) continue;
-        any = true;
         tree->Sort(*cam);
         mScene.view = cam->RetViewMatrix();
         mScene.projection = cam->RetProjectionMatrix();
         mScene.viewProj = mScene.projection * mScene.view;
         mScene.time = mfTime;
+        mScene.billboardZBias = BillboardZBias(*cam);
 
         CCamera shadowCam;
         shadowCam.SetPosition(mvShadowEye);
-        shadowCam.SetLookAt(mvShadowAt);
-        shadowCam.SetUp({0, 0, 1});
-        shadowCam.SetOrthographic(40.0f, 40.0f, 1.0f, 2000.0f); // 0x8284f930/34/38
+        shadowCam.SetLookAt(mvShadowEye + mScene.lightDirection * mfShadowDepth);
+        shadowCam.SetUp({0, 1, 0.0001f}); // 0x821fb800
+        shadowCam.SetOrthographic(mfShadowWidth, mfShadowHeight, 1.0f, mfShadowDepth);
         mScene.shadowViewProj = shadowCam.RetViewProjectionMatrix();
         mScene.shadowsEnabled = mConfig.shadows && mPost.RetShadowTarget() != 0;
         mScene.shadowMap = mPost.RetShadowTexture();
+        mScene.shadowCopies = mConfig.varianceShadows ? mPost.RetShadowCopies() : 0;
 
         if (mScene.shadowsEnabled) {
             SScene3D shadowScene = mScene;
@@ -259,15 +285,21 @@ void CRenderManager::Render3D() {
             tree->Render(sctx);
             if (mConfig.varianceShadows) mPost.BlurShadowMap();
         }
+
         CRenderContext3D ctx(mDevice, mTextures, *cam, mScene);
-        if (mConfig.depthOfField) {
-            ctx.mePass = ERenderPass3D::GlowAndBlur;
-            mDevice.SetRenderTarget(mPost.RetBlurTarget());
-            tree->Render(ctx);
-        }
+        ctx.mePass = ERenderPass3D::GlowAndBlur;
+        mDevice.SetRenderTarget(mPost.RetBlurTarget());
+        mDevice.Clear(any ? nullptr : &clearBlur, &one, nullptr);
+        tree->Render(ctx);
+        mPost.ScaleGlow();
+
         ctx.mePass = ERenderPass3D::Main;
         mDevice.SetRenderTarget(mPost.RetSceneTarget());
-        tree->Render(ctx);
+        mDevice.Clear(any ? nullptr : &clearScene, &one, nullptr);
+        tree->RenderOpaque(ctx);
+        mPost.ApplyGlow();
+        tree->RenderTransparent(ctx);
+        any = true;
     }
 
     if (any) {
@@ -278,6 +310,7 @@ void CRenderManager::Render3D() {
     }
 }
 
+// 0x821fcbb8
 void CRenderManager::Render2D() {
     mDevice.SetRenderTarget(mPost.RetFinalTarget());
     CRenderContext ctx(mDevice, mTextures, mBatch);

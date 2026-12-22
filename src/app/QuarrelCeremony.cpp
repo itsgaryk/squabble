@@ -6,6 +6,7 @@
 #include <string>
 
 #include "app/GameGlobals.h"
+#include "app/LevelView.h"
 #include "app/LittlePeople.h"
 #include "app/MatchAvatars.h"
 #include "app/MatchHost.h"
@@ -119,7 +120,24 @@ void SpinGiantKiller() {
 
 }  // namespace
 
+// 0x821d6168: the start ceremonies turn the light down (Quarrel.SetLighting) and the winner's turns
+// it up again; the two squads and their territories stay as bright as they were.
+static void UpdateLighting() {
+    CLevelView* view = CGameGlobals::RetLevelView();
+    if (!view) return;
+    const SHost& h = H();
+    const SQuarrelUi& q = h.quarrel;
+    const bool running = q.active && !q.done;
+    if (!running) view->SetLight(true);
+    else if (q.multi) view->SetLight(CGameGlobals::RetQuarrelHost().RetState().lighting);
+    else view->SetLight(CGameGlobals::RetQuarrelHost().RetState().lighting, h.moveFrom, h.moveTo);
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople())
+        for (int i = 0; i < people->RetNumTerritories(); ++i)
+            people->SetTerritoryColour(i, view->RetLightCompensation(i));
+}
+
 void UpdateCeremonyFx(float dt) {
+    UpdateLighting();
     SHost& h = H();
     if (!h.fx) return;
     UpdateLightRays();

@@ -8,9 +8,11 @@
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
+#include "script/hosts/GameHost.h"
 #include "effects/Context.h"
 #include "effects/Effects2D.h"
 #include "app/MatchHost.h"
+#include "app/PlayPalView.h"
 #include "app/PlayerProfile.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
@@ -63,6 +65,8 @@ public:
         return true;
     }
     void OnAction(ui::EFrontEndAction action) override;
+    void PlayPal(std::string_view textKey) override { CGameGlobals::RetGameHost().RetPlayPalTips().Talk(textKey); }
+    void PlayPalLeave() override { CGameGlobals::RetGameHost().RetPlayPalTips().Disappear(); }
     int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
     void SetUpQuickMatch(ui::SFrontEndState& state) override;
@@ -108,12 +112,15 @@ int PlayersInSetup(const ui::SFrontEndState& s) {
 void CAppFrontEndServices::OnAction(ui::EFrontEndAction action) {
     SHost& h = H();
     switch (action) {
-        case ui::EFrontEndAction::StartGame: h.startGamePending = true; break;
+        case ui::EFrontEndAction::StartGame:
+            PlayPalLeave();
+            h.startGamePending = true;
+            break;
         case ui::EFrontEndAction::ExitToDashboard:
             Log("Exit to dashboard");
             if (h.quit) h.quit();
             break;
-        case ui::EFrontEndAction::ResumeGame: break;
+        case ui::EFrontEndAction::ResumeGame: PlayPalLeave(); break;  // 0x82147aa8
         case ui::EFrontEndAction::ShowAchievements: Log("Achievements: no local UI yet"); break;
         case ui::EFrontEndAction::ShowMarketplace: Log("Marketplace: not offered (full game)"); break;
     }
@@ -329,12 +336,14 @@ void CFrontEndHost::Update(float dt) {
         h.startGamePending = false;
         StartLocalGame();
     }
+    UpdatePlayPal(dt);
     CMatchHost::Update(dt);  // the running match (CGame::Update, HUD)
 }
 
 void CFrontEndHost::Destroy() {
     SHost& h = H();
     // Lua threads are killed before this, so nothing calls the hosts after.
+    DestroyPlayPal();
     h.sceneHost.reset();
     h.buttonHost.reset();
     h.frontEnd.reset();

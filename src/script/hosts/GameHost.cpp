@@ -366,7 +366,6 @@ void CGameHost::Update(float dt) {
         mfDarken = mfDarkenFrom + (mfDarkenTo - mfDarkenFrom) * (1.0f - mfDarkenTime / kDarkenTime);
     }
     if (mSpotLight.time > 0.0f) mSpotLight.time = mSpotLight.time > dt ? mSpotLight.time - dt : 0.0f;
-    mPlayPal.Update(dt);
 }
 
 void CGameHost::ResetHud() {

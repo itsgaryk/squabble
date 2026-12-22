@@ -56,8 +56,8 @@ private:
     float mfMoveTime = 0.0f, mfMoveDuration = 0.0f;
     float mfFovY = kPi / 4.0f;
     float mfNear = 1.0f;
-    float mfFar = 2000.0f; // CRenderManager default far plane (0x8284f938 = 2000.0)
-    float mfOrthoW = 40.0f, mfOrthoH = 40.0f; // 0x8284f930/34: shadow ortho size
+    float mfFar = 6500.0f; // 0x82016450
+    float mfOrthoW = 40.0f, mfOrthoH = 40.0f;
     bool mbOrtho = false;
 };
 

@@ -364,6 +364,7 @@ void SubmitOnlooker(const std::string& word) {
     SQuarrelUi& q = H().quarrel;
     q.onlookerWord = word;
     q.onlookerDone = true;
+    FocusCamera(true);  // 0x821e2dd8
     for (SQuarrelSideUi& s : q.sides)
         if (!s.answered) s.answer.Hurry();
     if (word.empty()) return;
@@ -416,6 +417,7 @@ void SubmitFighter(const std::string& word) {
     s.answered = true;
     if (!word.empty()) ShowLettersOnSquad();
     q.submitted = true;
+    FocusCamera(true);  // 0x821e39d0
     if (!word.empty()) {
         static constexpr const char* kQuick[] = {"Script_Quarrel_MakingWords_Quick_01", "Script_Quarrel_MakingWords_Quick_02",
                                                  "Script_Quarrel_MakingWords_Quick_03"};
@@ -707,6 +709,10 @@ void RumbleFighter(int pattern) {
     if (q.localSide >= 0 && !q.multi) CGameGlobals::RetTactileFeedback().SetPattern(pattern);
 }
 
+void FocusCamera(bool focused) {
+    if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->SetFocused(focused);
+}
+
 void EnterQuarrelState(EQuarrelState state) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
@@ -715,6 +721,7 @@ void EnterQuarrelState(EQuarrelState state) {
     q.stateTime = 0.0f;
     switch (state) {
     case EQuarrelState::ShowingFaceOffCeremony:
+        if (q.onlookerOwner >= 0) FocusCamera(false);  // until their own word is made
         SetFaceOffState();
         OpenBackupWindow();
         RunScripts({"Ceremony_AvatarFaceOff"});
@@ -762,6 +769,7 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
                                           g->RetAnagramOptions(), &q.anagram);
     if (h.fx) h.fx->Clear();
+    CGameGlobals::RetQuarrelHost().RetState().lighting = true;  // 0x821db988
     BindCeremonyCalls();
     if (multi) {
         // In the players' order, not that of play, as the badges beside the words (0x821db988).

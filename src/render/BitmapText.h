@@ -53,6 +53,7 @@ class CBitmapText : public CRenderObject {
 public:
     explicit CBitmapText(CBitmapFont* font) : mpcFont(font) {}
 
+    // 0x82208dd0
     void SetFont(CBitmapFont* font) { mpcFont = font; mbVertsDirty = true; }
     void SetStyleFonts(CBitmapFont* italic, CBitmapFont* bold) { mpcItalic = italic; mpcBold = bold; mbVertsDirty = true; }
     void SetText(const std::string& utf8);

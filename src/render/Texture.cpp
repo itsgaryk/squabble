@@ -64,11 +64,14 @@ CTextureManager::~CTextureManager() {
     mDevice.DestroyTexture(mWhite);
 }
 
-TextureHandle CTextureManager::UploadPage(const DecodedImage& img) {
+TextureHandle CTextureManager::UploadPage(const DecodedImage& img, bool atlas) {
     TextureDesc d;
     d.width = img.width;
     d.height = img.height;
-    d.filter = ETextureFilter::Linear;
+    // A picture of its own (model textures) repeats and has smaller copies; the pages of a pack
+    // hold many images side by side, whose smaller copies would run into each other.
+    d.filter = atlas ? ETextureFilter::Linear : ETextureFilter::LinearMipmap;
+    d.wrap = atlas ? ETextureWrap::Clamp : ETextureWrap::Repeat;
     return mDevice.CreateTexture(d, img.rgba.data());
 }
 
@@ -97,7 +100,7 @@ CTexture* CTextureManager::LoadTexture(const std::string& name) {
         return nullptr;
     }
     auto tex = std::make_unique<CTexture>(name, false);
-    tex->mPages.push_back({UploadPage(img), img.width, img.height});
+    tex->mPages.push_back({UploadPage(img, false), img.width, img.height});
     STextureImage im;
     im.width = img.width;
     im.height = img.height;
@@ -125,7 +128,7 @@ CTexture* CTextureManager::LoadAtlas(const std::string& name, const std::string&
         if (mAssets.ReadFile(directory + p["file"].string(), &png) && mDecoder.Decode(png, &img)) {
             page.width = img.width;
             page.height = img.height;
-            page.handle = UploadPage(img);
+            page.handle = UploadPage(img, true);
         } else {
             SDL_Log("CTextureManager: Failed to load JamPack page '%s' of '%s'", p["file"].string().c_str(),
                     name.c_str());

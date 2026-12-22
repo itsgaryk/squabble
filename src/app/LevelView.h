@@ -109,6 +109,12 @@ public:
     CSelector& RetSelector() { return mSelector; }
     void SetSelectorOwner(int owner);
 
+    // The light over the board (0x821d6168): it dims behind the words of a quarrel, turning blue,
+    // while the two territories of the quarrel keep theirs. `on` false dims it; -1 for no quarrel.
+    void SetLight(bool on, int attacker = -1, int defender = -1);
+    // What makes up for the dimmed light on the territory, for everything drawn there.
+    XBJam::Colour RetLightCompensation(int territory) const;
+
     // Steps the territories, their flags and the selector.
     void Update(float dt);
 
@@ -136,11 +142,16 @@ private:
         int owner = -2;                          // last owner shown
         int takenBy = -2;                        // the owner shown once the capture is over
         bool visible = true;
+        int overlay = -2;                        // whose picture lies over it, and which
+        bool overlayCapture = false;
     };
     void AddObject(const engine::data::LevelObject& object, int territory);
     void ApplyOwner(STerritory& t, int owner);
     void RecolourDecoration(XBJam::CModel3D& model, int owner);
     void UpdateTerritory(STerritory& t, float dt);
+    void UpdateLight(float dt);
+    XBJam::Colour TerritoryColour(const STerritory& t, float alpha) const;
+    void UpdateOverlay(STerritory& t);
     void UpdateDecorations(STerritory& t, float dt);
     void UpdateFlag(STerritory& t);
     void UpdateTokens(STerritory& t);
@@ -162,6 +173,9 @@ private:
     bool mbFlags = false;
     float mfFlagZoom = 1.0f;
     bool mbAnimateCaptures = false;
+    bool mbLightOn = true;
+    float mfLight = 1.0f;       // +0x578 of CQuarrel
+    int miLitTerritories[2] = {-1, -1};
     int miMissing = 0;
 };
 

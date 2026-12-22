@@ -117,6 +117,26 @@ const SLittleAction& RetLittleAction(int action, bool holdingCard = false);
 // Animation names (without "LittlePeople/" and ".txt") for a skin.
 const char* RetLittleAnimationName(ELittleSkin skin, int animation);
 
+// An animation resolved for one skin: per frame, the parts back to front. The
+// front end's play pal draws the same ones flat.
+struct SLittleAnimation {
+    struct SPart {
+        float x, y, sx, sy, rotation;
+        int image;  // image in `texture`, or -1 for the owner's card back
+        const XBJam::CTexture* texture;
+    };
+    float fps = 30;
+    std::vector<std::vector<SPart>> frames;
+    std::vector<XBJam::Vec2> heads;  // per frame, the part called "Head"
+    int RetNumFrames() const { return static_cast<int>(frames.size()); }
+};
+
+// CLittlePeopleAnimationManager (0x821b98d8): loads animation `animation` of
+// a skin. Without `cards`, parts showing the held card are left out. An
+// animation that cannot be read is left with no frames.
+void LoadLittleAnimation(XBJam::CTextureManager& textures, const XBJam::CTexture* cards, ELittleSkin skin,
+                         int animation, SLittleAnimation& out);
+
 class CLittlePeopleView {
 public:
     CLittlePeopleView(XBJam::CRenderManager& manager, XBJam::CRenderTree3D& tree);
@@ -193,6 +213,9 @@ public:
     void SetTerritoryRaise(int territory, float height) {
         if (territory >= 0 && territory < RetNumTerritories()) mTerritories[territory].raise = height;
     }
+    // 0x821ba470 and 0x821b7f48: the colour a territory's people are drawn in, which makes up for the
+    // dimmed light of a quarrel.
+    void SetTerritoryColour(int territory, XBJam::Colour colour);
     // World position of a territory's gathering point.
     XBJam::Vec3 RetHome(int territory) const;
     // Current action of a territory's first person, or kNone.
@@ -218,7 +241,7 @@ public:
     static std::vector<XBJam::Vec3> Layout(int count, float spacing);
 
 private:
-    struct SAnimation;
+    using SAnimation = SLittleAnimation;
     struct SGuy;
     struct STerritory {
         XBJam::Vec3 home;

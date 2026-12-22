@@ -52,6 +52,9 @@ public:
     bool RetIsLoaded() const { return mbIsLoaded; }
     // Creates buffers and loads textures.
     void Upload(IRenderDevice& device, CTextureManager& textures);
+    // 0x82224a88: gives each mesh second texture coordinates that lay a picture flat over it, from
+    // corner to corner of its bounding box seen from above (the territory highlight).
+    void AddFlatSecondCoordinates();
     void Release();
 
 private:
@@ -91,21 +94,29 @@ public:
     explicit CModel3D(CModelData* data) : mpcData(data) {}
     void SetModelData(CModelData* data) { mpcData = data; }
     CModelData* RetModelData() const { return mpcData; }
-    // Forces a technique for the main pass (otherwise lit/shadowed/fogged is chosen).
+    // Forces a technique for the main pass (otherwise lit and shadowed).
     void SetTechnique(ETechnique t) { meTechnique = t; mbForceTechnique = true; }
-    void SetFogged(bool fog) { mbFog = fog; }
-    // Light the object adds to the scene's ambient (0x8220b958, through 0x82203fa0): the glow of a
-    // selected territory and of the selector arrow.
-    void SetAmbient(Colour c) { mcAmbient = c; }
-    Colour RetAmbient() const { return mcAmbient; }
+    // 0x8220b958, through 0x82203fa0: the colour the object has in the glow pass, which is blurred
+    // and added to the picture (a selected territory, the selector arrow, <Glow> in the levels).
+    void SetGlowColour(Colour c) { mcGlow = c; }
+    Colour RetGlowColour() const { return mcGlow; }
+    // A picture blended over the model's own texture by its alpha (0x82224788, sampler 3), with
+    // technique DefaultShadowTexturedLit2Tex. Null: the one of the model file, if any.
+    void SetSecondTexture(CTexture* t) { mpcSecond = t; }
+    CTexture* RetSecondTexture() const { return mpcSecond; }
+    // 0x8220c008: where the picture lies: coordinates are scaled, turned and moved. It is not
+    // repeated outside 0..1.
+    void SetSecondTextureMatrix(Vec2 move, float turn, Vec2 scale);
+    const Mat4& RetSecondTextureMatrix() const { return mSecondMatrix; }
     void Render(CRenderContext3D& ctx) override;
 
 private:
     CModelData* mpcData;
     ETechnique meTechnique = ETechnique::DefaultTexturedLit;
     bool mbForceTechnique = false;
-    bool mbFog = false;
-    Colour mcAmbient{0, 0, 0, 0};
+    Colour mcGlow{0, 0, 0, 0};
+    CTexture* mpcSecond = nullptr;
+    Mat4 mSecondMatrix;
 };
 
 } // namespace XBJam

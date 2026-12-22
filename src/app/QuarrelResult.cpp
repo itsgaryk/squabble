@@ -641,6 +641,7 @@ void EnterResultState(EQuarrelState state) {
         CGameGlobals::PlaySound(q.multi ? "Sudden_Death_Results_Drama" : "Results_Drama");
         if (q.multi) break;
         SetCamera(CGameCamera::kQuarrelKick);
+        if (H().quarrel.onlookerOwner >= 0) FocusCamera(true);
         HoldSpareCards();
         for (int side = 0; side < 2; ++side) {
             SquadAction(side, kListenAction);
@@ -663,6 +664,8 @@ void EnterResultState(EQuarrelState state) {
         ShoutWord(1);
         break;
     case EQuarrelState::ShowWinner:
+        CGameGlobals::RetQuarrelHost().RetState().lighting = true;
+        if (H().quarrel.onlookerOwner >= 0) FocusCamera(true);
         RecordStatistics();
         ShowWinner();
         break;

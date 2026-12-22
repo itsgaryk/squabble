@@ -134,7 +134,7 @@ public:
     void EndSpotLight() override;                                // 0x82188170
     bool RetSpotLightScaling() override { return mSpotLight.time > 0.0f; }  // 0x821881c0
     bool RetMalikPlaying() override { return false; }            // 0x8218a450 (no Malik voice locally)
-    void StartMalikTip() override {}                             // 0x82188280
+    void StartMalikTip() override { mPlayPal.Once(21); }         // 0x82188280
     void PlayPalTalk(std::string_view textKey) override { mPlayPal.Talk(textKey); }  // 0x821882b0
     void PlayPalTip(const std::vector<std::string>& textKeys) override { mPlayPal.Tip(textKeys); }  // 0x821882e8
     void PlayPalAppear() override { mPlayPal.Appear(); }  // 0x821883c0
@@ -148,6 +148,7 @@ public:
     // A pressed while a waiting tip shows: next tip.
     void ConfirmPlayPalTip() { mPlayPal.Confirm(); }
     const SPlayPal& RetPlayPal() const { return mPlayPal.RetState(); }
+    CPlayPalTips& RetPlayPalTips() { return mPlayPal; }  // the menus share it
     const SSpotLight& RetSpotLight() const { return mSpotLight; }
     bool RetTerritoryFlashing(int territory) const;
     // CTerritory +0x131: the tutorial lets its player choose this territory.

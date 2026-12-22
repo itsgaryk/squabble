@@ -138,6 +138,7 @@ const std::vector<CBitmapText::SGlyphQuad>& CBitmapText::UpdateVerts() {
     return mGlyphs;
 }
 
+// 0x82209920
 void CBitmapText::Render(CRenderContext& ctx) {
     const auto& glyphs = UpdateVerts();
     if (glyphs.empty()) return;

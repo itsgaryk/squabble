@@ -7,6 +7,7 @@
 
 namespace XBJam {
 
+// 0x8220aad8
 void CParticles::Render(CRenderContext& ctx) {
     if (mParticles.empty()) return;
     const Mat4& w = RetWorldMatrix();
