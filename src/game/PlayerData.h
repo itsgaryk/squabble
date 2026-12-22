@@ -66,8 +66,8 @@ struct SSquad {
 // values nothing reads or writes.
 enum class EReviewStat {
     WordsPlayed = 0,         // +0x10 counts quarrels; the averages below divide by it
-    Place = 1,               // +0x14 set: final place, 0 is first
-    PlayersBeaten = 2,       // +0x18 set
+    PlayersBeaten = 1,       // +0x14 set: players already out when this one's match ended
+    Place = 2,               // +0x18 set: final place, 0 is first
     QuarrelsWon = 3,         // +0x1c counts
     BestWordScore = 4,       // +0x20 through SetGameReviewStatBestWord
     BestRampage = 5,         // +0x24 highest: attacks won in a row by one squad
