@@ -51,6 +51,12 @@ XBJam::CTexture* Texture(const char* name);
 bool QuarrelEffectsRunning();
 void SetQuarrelEffectsRunning(bool running);
 
+// 0x8284b650: the pointer to the game object, set when the first match is made
+// and never cleared (0x8218bbe8). The levels' fire pits stop throwing lava
+// once it is set.
+bool GameCreated();
+void SetGameCreated(bool created = true);
+
 // Player colours in turn order, then white (the tables filled by the static
 // initialisers: red, blue, yellow, green).
 XBJam::Colour PlayerColour(int owner);

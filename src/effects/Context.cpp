@@ -31,6 +31,12 @@ XBJam::CTexture* Texture(const char* name) {
 bool QuarrelEffectsRunning() { return g_quarrelEffects; }
 void SetQuarrelEffectsRunning(bool running) { g_quarrelEffects = running; }
 
+namespace {
+bool g_gameCreated = false;
+}
+bool GameCreated() { return g_gameCreated; }
+void SetGameCreated(bool created) { g_gameCreated = created; }
+
 XBJam::Colour PlayerColour(int owner) {
     static constexpr XBJam::Colour kColours[] = {
         {1, 0, 0, 1}, {0, 0, 1, 1}, {1, 1, 0, 1}, {0, 1, 0, 1}, {1, 1, 1, 1}};
