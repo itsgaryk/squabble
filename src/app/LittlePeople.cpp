@@ -266,6 +266,7 @@ constexpr std::array<const char*, kNumLittleAnimations> kGenericAnimations = {
 constexpr int kDropCardQuiet = 38;
 
 // Part of 0x821b3548: the frame at which each shout (actions 0x29 to 0x2d) stops.
+constexpr int kLandFrame = 0x20;                     // of the drop-in
 constexpr float kRowSpacing = 1.5f, kRowDepth = 0.1f;  // a lined up squad
 constexpr int kJumpAnimation = 0x31;
 constexpr float kJumpSeconds = 0.25f, kJumpSteps = 30.0f;
@@ -386,6 +387,8 @@ struct CLittlePeopleView::SGuy {
     float walkTime = -1;           // >= 0 while walking
     float jumpTime = -1;           // >= 0 while jumping to another territory
     float speed = 1.0f;            // +0x94 of the animation
+    float sparkle = 0;             // +0x250 towards the next sparkle
+    bool landed = false;           // the drop-in has shaken its territory
     bool holding = false;          // +0x10 holds a card: table 0x827e6300
     char letter = 0;               // +0x12 on its face
     bool thrown = false;           // +0x98 the action's one throw is done
@@ -788,9 +791,27 @@ void CLittlePeopleView::Resize(SGuy& guy) {
     if (guy.group) guy.group->mfPlaneScale = guy.size;
 }
 
+// 0x821b3338: the more attacks a squad has won, the faster it sparkles.
+void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
+    const int streak = mTerritories[guy.territory].streak;
+    if (streak <= 0 || !effects::Installed()) return;
+    const float gap = std::max(0.5f / static_cast<float>(streak), 0.125f);
+    for (guy.sparkle += dt; guy.sparkle >= gap; guy.sparkle -= gap) {
+        const float x = RandFloat(40.0f) - 20.0f, y = RandFloat(80.0f), z = RandFloat(40.0f) - 20.0f;
+        const XBJam::Vec3 at = guy.position + XBJam::Vec3{x * guy.size, mTerritories[guy.territory].raise + y * guy.size,
+                                                         z * guy.size};
+        effects::Spawn<effects::CPopSparkle>(guy.size * 80.0f, at);
+    }
+}
+
 // Part of 0x821b3548 (CLittleGuy::Update).
 void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
     Resize(guy);
+    Sparkle(guy, dt);
+    if (guy.action == little_action::kDropIn && !guy.landed && static_cast<int>(guy.frame) >= kLandFrame) {
+        guy.landed = true;
+        if (mBounce) mBounce(guy.territory, true);
+    }
     if (guy.jumpTime >= 0.0f) {
         UpdateJump(guy, dt);
         return;
@@ -1012,8 +1033,10 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
     }
     for (auto& guy : leaving)
         if (guy) DestroyGuy(*guy);
-    for (int i = 0; i < count; ++i)
+    for (int i = 0; i < count; ++i) {
         if (changed[i]) LayOut(mTerritories[i]);
+        mTerritories[i].streak = std::max(map.RetSquadWins(i), 0);
+    }
 }
 
 void CLittlePeopleView::Update(float dt) {

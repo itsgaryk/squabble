@@ -225,6 +225,7 @@ private:
         bool linedUp = false;
         XBJam::Vec3 join;
         bool alongZ = false;
+        int streak = 0;  // attacks its squad has won this turn: they sparkle (0x821b81e8)
     };
 
     SAnimation* RetAnimation(ELittleSkin skin, int animation);
@@ -244,6 +245,7 @@ private:
     void LayOut(STerritory& territory);
     void Jump(SGuy& guy, int territory);
     void UpdateJump(SGuy& guy, float dt);
+    void Sparkle(SGuy& guy, float dt);
     std::unique_ptr<SGuy> CreateGuy(int territory, int owner, XBJam::Vec3 position);
     void DestroyGuy(SGuy& guy);
     float RandFloat(float max);
