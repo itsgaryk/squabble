@@ -107,7 +107,9 @@ void CAppFrontEndServices::OnAction(ui::EFrontEndAction action) {
     }
 }
 
-// 0x821a2de0 (challenge), 0x821a2bd0 (showdown), 0x821a29c0 (domination).
+// 0x821a2de0 (challenge),
+// 0x821a2bd0 (showdown),
+// 0x821a29c0 (domination).
 void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) {
     const game::CChallengeData& data = CGameGlobals::RetChallengeData().RetData();
     const auto eType = static_cast<game::EChallengeType>(type);

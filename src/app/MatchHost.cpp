@@ -372,8 +372,8 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     if (next != state) OnStateEntered(state, next);
 }
 
-// Which player starts from each of the level's positions: at random (0x82131c98), except in the
-// tutorial (0x821a2ff0).
+// 0x82131c98: which player starts from each of the level's positions. Random, except in the tutorial
+// (0x821a2ff0).
 std::vector<int> StartingPositions(const SMatchSetup& setup) {
     if (setup.tutorial) return {1, 2, 0};
     std::vector<int> positions;

@@ -170,6 +170,7 @@ EMedal CChallengeData::RetMedalType(EChallengeType eType, int iLevelId, int iSco
 
 // ---------------------------------------------------------------------------
 
+// 0x821a3240
 void CChallengeOverrides::Reset() { m_aEntries.fill(SEntry{}); }
 
 void CChallengeOverrides::Set(int iPlayerType, int iThinkTime, int iMaxWordSkill,

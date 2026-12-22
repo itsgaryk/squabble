@@ -38,6 +38,7 @@ void QueueCeremony(const char* name) {
     else h.ceremonyQueue.push_back(name);
 }
 
+// 0x8218ccf0
 bool CeremonyRunning(float dt) {
     SHost& h = H();
     if (h.ceremonyThread < 0) return false;
