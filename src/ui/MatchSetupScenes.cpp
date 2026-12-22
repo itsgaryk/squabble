@@ -1112,24 +1112,6 @@ void CGameConnectScene::OnTransitionEnd(int type) {
     }
 }
 
-// ---- CHelpPageScene -------------------------------------------------------------
-
-// 0x82150c38 HowToPlay, 0x8214e320 Controls, 0x82151680 Legals, 0x821442a0
-// Credits, 0x82153538 PlayerStatistics: CreateBasicSetup(title, 1, back, 0)
-// with the prompt at 0.7.
-void CHelpPageScene::OnInit() {
-    CXuiScene::OnInit();
-    CreateBasicSetup(msTitleKey, 1, kBackOnlyButtons, 0);
-    RetButton(0)->SetTextScale(kFooterScale, kFooterScale);
-}
-
-void CHelpPageScene::OnButtonPressed(CButton* button, int user, bool* handled) {
-    CXuiScene::OnButtonPressed(button, user, handled);
-    if (*handled) return;
-    if (button == RetBackButton() || button == RetButton(0)) NavigateBack();
-    *handled = true;
-}
-
 // ---- registration ---------------------------------------------------------------
 
 void RegisterMatchSetupScenes(CFrontEnd& frontEnd) {
@@ -1152,20 +1134,6 @@ void RegisterMatchSetupScenes(CFrontEnd& frontEnd) {
         return std::make_unique<CChallengeSelectScene>(f, "CChallengeModeScene", "Title_ChallengeSelect",
                                                        kChallengeList, 12, CSelectionList::Type_Cups, 0);
     });
-    struct SPage {
-        const char* name;
-        const char* title;
-    };
-    static const SPage kPages[] = {
-        {"CHowToPlayScene", "Title_HowToPlay"},
-        {"CControlsScene", "Title_Controls_MakingWords"},
-        {"CLegalsScene", "Title_Legals"},
-        {"CCreditsScene", "Title_Credits"},
-        {"CPlayerStatisticsScene", "Title_PlayerStats"},
-    };
-    for (const SPage& page : kPages)
-        frontEnd.RegisterClass(page.name,
-                               [page](CFrontEnd& f) { return std::make_unique<CHelpPageScene>(f, page.name, page.title); });
 }
 
 }  // namespace ui

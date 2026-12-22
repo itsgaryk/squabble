@@ -24,6 +24,7 @@
 #include "ui/HudTimer.h"
 #include "ui/InfoBar.h"
 #include "ui/LuaHosts.h"
+#include "ui/HelpScenes.h"
 #include "ui/MatchSetupScenes.h"
 #include "ui/Scene.h"
 #include "ui/Scenes.h"
@@ -675,6 +676,22 @@ TEST(UnlockRevealOnReturningFromAMatch) {
     CHECK(!scene->RetList()->RetIsLocked(1));
     CHECK(sv.Played("World_Series_Level_Unlocked") || sv.Played("Showdown_Level_Unlocked") ||
           sv.Played("Challenge_Level_Unlocked"));
+}
+
+TEST(HelpPagesTurnAndWrap) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("HowToPlayScene.xur"));
+    auto* page = dynamic_cast<CHelpPageScene*>(fe.RetCurrentScene());
+    CHECK(page != nullptr);
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_LEFT);
+    CHECK_EQ(page->RetPage(), 18);
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    CHECK_EQ(page->RetPage(), 0);
+    CHECK(fe.OnPointer(700.0f, 360.0f, true));  // mouse: the right half
+    CHECK_EQ(page->RetPage(), 1);
 }
 
 TEST(CupProgressFromTheProfile) {

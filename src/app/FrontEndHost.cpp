@@ -44,6 +44,7 @@ public:
     XBJam::CRenderManager* RetRenderManager() override { return CGameGlobals::RetRenderManager(); }
     // 0x821a2178: the menu font (GenericFont).
     XBJam::CBitmapFont* RetMenuFont() override { return CGameGlobals::RetMenuFont(); }
+    XBJam::CBitmapFont* RetBlackFont() override { return CGameGlobals::RetBlackFont(); }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
     void CrossfadeMusic(float fadeTime, std::string_view cue) override {

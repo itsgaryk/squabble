@@ -6,6 +6,7 @@
 #include "render/Texture.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
+#include "ui/HelpScenes.h"
 #include "ui/MatchSetupScenes.h"
 
 namespace ui {
@@ -536,6 +537,7 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
     add("CConfirmScene", [](CFrontEnd& f) { return std::make_unique<CConfirmScene>(f); });
     add("CPlayAgainScene", [](CFrontEnd& f) { return std::make_unique<CPlayAgainScene>(f); });
     RegisterMatchSetupScenes(frontEnd);  // MatchSetupScenes.h (DECOMP-66)
+    RegisterHelpScenes(frontEnd);
 
     // Scenes not reconstructed yet, and Xbox LIVE / marketplace scenes,
     // with the title their console version shows.
