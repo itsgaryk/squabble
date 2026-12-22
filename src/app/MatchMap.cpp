@@ -210,6 +210,9 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
     };
     const int phase = state == EGameState::SelectingTerritory ? 1 : 2;
     const int source = H().source;
+    // A turn's choosing starts with everyone standing as their territory is left (0x821be900).
+    if (gChoosing == 0)
+        for (int i = 0; i < count; ++i) left(i);
     if (phase == 2 && gChoosing == 1 && source >= 0 && source < count) {
         picked(source);
         neighbours(source);
@@ -329,6 +332,19 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);
+    // While a target is chosen the camera looks at what the cursor is on: a territory of one's
+    // own, or the border with an enemy (0x821bdea0).
+    static int looked = -1;
+    if (state != EGameState::SelectingTargetTerritory || !turn) looked = -1;
+    else if (CGameCamera* c = CGameGlobals::RetGameCamera(); c && cursor >= 0 && cursor < count && cursor != looked &&
+             source >= 0 && source < count) {
+        if (looked >= 0 || cursor != source) {
+            const bool own = map.RetTerritory(cursor).RetOwnership() == map.RetTerritory(source).RetOwnership();
+            c->LookAt(own ? TerritoryWorld(cursor)
+                          : JoinPoint(engine::data::Territories(*level), cursor, source));
+        }
+        looked = cursor;
+    }
     // Every five seconds of a turn some of the player's people fidget (0x82193608).
     static float idle = 0.0f;
     idle = turn ? idle + dt : 0.0f;
