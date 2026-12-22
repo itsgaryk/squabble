@@ -10,6 +10,7 @@ add_library(squabble_app STATIC
   MatchAvatars.cpp
   MatchCeremony.cpp
   MatchHost.cpp
+  MatchReviewData.cpp
   MatchInput.cpp
   MatchMap.cpp
   Selector.cpp
