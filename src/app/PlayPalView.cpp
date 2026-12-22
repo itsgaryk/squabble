@@ -39,6 +39,12 @@ enum class EAction { Gone, Appear, Leave, Talk, Idle, Fidget };
 constexpr int kAnimations[] = {42, 54, 55, 56, 57, 58};
 constexpr bool kLoops[] = {false, false, false, true, true, false};
 
+// The text with what its "%s" stands for.
+std::string Filled(std::string text, const std::string& word) {
+    if (const size_t at = text.find("%s"); at != std::string::npos) text.replace(at, 2, word);
+    return text;
+}
+
 std::vector<std::u32string> Wrap(XBJam::CBitmapText& measure, const std::string& text) {
     const auto width = [&](const std::u32string& line) {
         std::string utf8;
@@ -212,7 +218,7 @@ struct CPlayPalView::SImpl {
     }
 
     // 0x821d2c88: wraps the line and makes one text per row.
-    void LayOut(const std::string& textKey) {
+    void LayOut(const std::string& textKey, const std::string& word) {
         if (textKey == key) return;
         key = textKey;
         for (XBJam::CBitmapText* t : texts) rm.DestroyBitmapText(t);
@@ -222,7 +228,7 @@ struct CPlayPalView::SImpl {
         XBJam::CBitmapFont* font = RetFont();
         if (key.empty() || !font) return;
         XBJam::CBitmapText* measure = rm.CreateBitmapText(bubble, font, "");
-        lines = Wrap(*measure, CGameGlobals::RetGameText().get(key));
+        lines = Wrap(*measure, Filled(CGameGlobals::RetGameText().get(key), word));
         rm.DestroyBitmapText(measure);
         const float height = static_cast<float>(font->RetSize()) * 0.8f;
         const float first = (static_cast<float>(lines.size()) * height - 26.0f - 20.0f) * kTextScale * -0.5f - 10.0f;
@@ -298,7 +304,7 @@ CPlayPalView::~CPlayPalView() {
 
 void CPlayPalView::Update(float dt, script::CPlayPalTips& pal) {
     const script::SPlayPal& state = pal.RetState();
-    mp->LayOut(!state.text.empty() ? state.text : state.tips.empty() ? std::string() : state.tips.front());
+    mp->LayOut(!state.text.empty() ? state.text : state.tips.empty() ? std::string() : state.tips.front(), state.word);
     const bool ready = mp->action == EAction::Idle || mp->action == EAction::Fidget || mp->action == EAction::Talk;
     pal.Update(dt, ready, mp->length);
     mp->Animate(dt, pal.RetState());

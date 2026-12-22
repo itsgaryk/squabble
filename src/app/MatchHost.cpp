@@ -16,6 +16,7 @@
 #include "app/MatchInput.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
+#include "app/MatchTips.h"
 #include "app/MatchTurn.h"
 #include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
@@ -260,7 +261,9 @@ void OnStateEntered(EGameState prev, EGameState next) {
     MoveBadgesForState(prev, next);
     const int current = g->RetCurrentPlayer();
     Log("%s (player %d)", game::RetGameStateName(next), current);
+    if (IsSelecting(next)) ResetIdleTip();
     if (prev == EGameState::Quarrel) {
+        TipAfterQuarrel();
         ApplyQuarrelResult();
         ResetSelection();
         ResetTurnTimer();
@@ -340,8 +343,12 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
             break;
         }
         FollowSelection();
-        if (IsLocal(g->RetCurrentPlayer())) HandleSelect(in, screen, dt);
-        else UpdateArtificialTurn(dt);
+        if (IsLocal(g->RetCurrentPlayer())) {
+            UpdateIdleTip(dt);
+            HandleSelect(in, screen, dt);
+        } else {
+            UpdateArtificialTurn(dt);
+        }
         if (!h.pendingMove) return;
         break;
     case EGameState::Quarrel:
@@ -562,7 +569,8 @@ void CMatchHost::Update(float dt) {
     // A play pal tip keeps the input from the game (0x8284aa59) until A has moved past it.
     const script::SPlayPal& pal = CGameGlobals::RetGameHost().RetPlayPal();
     if (pal.waitForConfirm && !pal.tips.empty()) {
-        if (in.a || in.click) CGameGlobals::RetGameHost().ConfirmPlayPalTip();
+        const bool read = h.autoplay && pal.bubble == script::EPlayPalBubble::Shown && pal.time > 2.0f;
+        if (in.a || in.click || read) CGameGlobals::RetGameHost().ConfirmPlayPalTip();
         in = SInput{};
         h.injected.clear();
         h.injectedText.clear();

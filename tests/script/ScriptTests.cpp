@@ -483,6 +483,13 @@ TEST(PlayPalGivesATipOnce) {
     CHECK(!pal.RetState().visible);
     pal.Once(21);
     CHECK(!pal.RetState().visible);
+    // The tutorial's reminder comes every time; another tip does not wait for it.
+    profile[28] = true;
+    pal.Once(20, true);
+    CHECK(pal.RetState().visible);
+    pal.Once(7);
+    CHECK(!profile[15]);
+    CHECK_EQ(pal.RetState().tips.front(), std::string("TUTORIAL_QUARREL_TIME_01"));
 }
 
 }  // namespace

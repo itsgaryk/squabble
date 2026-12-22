@@ -40,7 +40,7 @@ constexpr float kTau = 6.2831855f;
 constexpr float kCorners[4][2] = {{160, 135}, {1120, 135}, {1120, 545}, {160, 545}};
 
 struct SAvatarUi : SBadgeFlight {
-    // The circle (0x82177580, 0x82177ff0).
+    // The circle.
     float angle = 0, drawn = 0, turn = 0, acceleration = 0, lag = 0, radius = 0, spin = 0;
     bool catchingUp = false;
     int leaveSlot = -1;  // the corner to make for once the circle passes its way out
@@ -165,7 +165,7 @@ void PutOutLight(SAvatarUi& a) {
     if (a.light) a.light->SetState(effects::CHudIndicator::kShrink);
 }
 
-// The corner that lights when a slot is activated (0x821741f0).
+// 0x821741f0: the corner that lights when a slot is activated.
 void ShowSlot(int owner, int slot) {
     Light(gAvatars[owner], owner, kCorners[slot & 3][0], kCorners[slot & 3][1], effects::CHudIndicator::kAppear);
 }
@@ -422,6 +422,7 @@ void UpdateAvatars(float dt) {
                 Move(a, a.x, kWooshToY, kWooshScale, kWooshTime);
                 break;
             case 1: ShowSlot(owner, number); break;
+            // 0x82177580
             case 2: {
                 const float spacing = kTau / static_cast<float>(std::max(n, 1)) * number;
                 a.state = SAvatarUi::Circling;

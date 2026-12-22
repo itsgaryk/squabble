@@ -21,7 +21,7 @@ void Move(SBadgeFlight& a, float x, float y, float scale, float duration) {
     a.bounce = 0;
 }
 
-// Part of 0x82177ff0, and 0x82174798.
+// 0x82174798, and part of 0x82177ff0
 void StepFlight(SBadgeFlight& a, float dt) {
     if (a.state == SBadgeFlight::Moving) {
         a.time += dt;

@@ -13,6 +13,7 @@
 #include "app/MatchAvatars.h"
 #include "app/MatchChests.h"
 #include "app/MatchState.h"
+#include "app/MatchTips.h"
 #include "game/PlayerArtificial.h"
 #include "game/WordList.h"
 #include "script/CLuaManager.h"
@@ -486,8 +487,12 @@ void WordChanged(std::string_view cue) {
 }
 
 void AddLetter(ui::CWordEntry::EAdd added) {
-    if (added == ui::CWordEntry::EAdd::Added) WordChanged("Letter_Selected");
-    else if (added == ui::CWordEntry::EAdd::NotEnoughTroops) NotEnoughUnits();
+    if (added == ui::CWordEntry::EAdd::Added) {
+        WordChanged("Letter_Selected");
+        TipForLetter(H().quarrel.entry.RetWord());
+    } else if (added == ui::CWordEntry::EAdd::NotEnoughTroops) {
+        NotEnoughUnits();
+    }
 }
 
 // Mouse: hover a rack card to move the cursor; click a rack card to add it, a placed letter
@@ -547,6 +552,7 @@ void HandleWordEntry(SInput& in) {
         return;
     }
     if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede: fighters only, but an onlooker may pass
+        if (q.localSide >= 0 && !h.autoplay && (h.setup.tutorial || !RetConcedeKnown())) return;  // 0x821e7488
         if (q.localSide >= 0) Surrender();
         else SubmitOnlooker(std::string());
         return;
@@ -605,6 +611,7 @@ void UpdateSelecting(SInput& in, float dt) {
             SubmitWhatIsThere();
             return;
         }
+        UpdateWordTip(dt);
         HandleWordEntry(in);
         ShowLettersOnSquad();
     }
@@ -734,6 +741,7 @@ void EnterQuarrelState(EQuarrelState state) {
         if (!q.multi || q.suddenDeath) RunScripts({StartCeremony()});
         break;
     case EQuarrelState::Selecting:
+        TipForWord();
         if (previous != EQuarrelState::ShowingStartCeremony) break;
         BeginWords();
         StartQuarrelMusic();
@@ -913,7 +921,7 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
     m.promptsLow = q.multi;
     m.promptX = q.promptX == (q.multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX) ? 0.0f : q.promptX;
-    m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial;
+    m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial && RetConcedeKnown();
     if (LocalTyping() && IsAnswering(q.state)) {
         BuildEntryRows(m);
         // In a quarrel of two the squad holds the word: picked cards fly to their hands.

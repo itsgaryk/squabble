@@ -45,19 +45,22 @@ const std::vector<std::string>& OnceLines(int tip) {
     return kTips[tip];
 }
 constexpr int kOnceTips = 24;
-constexpr int kFirstTipValue = 8;  // 0x821d13f0: profile values 8..31
+constexpr int kPrisonerTip = 15;
 
 }  // namespace
 
 // 0x821d2280
-void CPlayPalTips::Once(int tip) {
+void CPlayPalTips::Once(int tip, bool bAlways) {
     if (tip < 0 || tip >= kOnceTips) return;
-    if (mSeen && mSeen(kFirstTipValue + tip)) return;  // 0x821d13f0
-    if (miTip >= 0 && miTip != tip) {
+    // 0x8284cc46: a tip is up until its last bubble has gone.
+    const bool up = mState.waitForConfirm && (!mState.tips.empty() || mState.bubble != EPlayPalBubble::None);
+    if (up && miTip != kPrisonerTip) return;
+    if (!bAlways && mSeen && mSeen(kFirstTipValue + tip)) return;  // 0x821d13f0
+    if (up && miTip != tip) {
         miQueued = tip;
         return;
     }
-    if (mMark) mMark(kFirstTipValue + tip);
+    if (!bAlways && mMark) mMark(kFirstTipValue + tip);
     miTip = tip;
     Tip(OnceLines(tip));
 }

@@ -168,7 +168,7 @@ void UpdateSparkles(SExtras& e, int owner, float dt) {
 
 }  // namespace
 
-// Part of 0x8217a450.
+// 0x8217a450: what each badge does in a frame
 void UpdateBadgeExtras(int owner, const SBadgeMotion& motion, float dt) {
     SExtras& e = gExtras[owner];
     e.motion = motion;
