@@ -125,7 +125,7 @@ public:
     virtual std::string RetPlayerKnockedOutCeremony() = 0;
 
     // 0x821898d8 Game.SuddenDeath
-    // Counts a sudden death (statistic 0x4c) for the player whose turn it is.
+    // The people of the player whose turn it is get excited (action 0x4c).
     virtual void SuddenDeath() = 0;
 
     // 0x821899f0 Game.StartYouWipedOutTransfer

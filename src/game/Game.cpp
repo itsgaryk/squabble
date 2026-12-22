@@ -258,12 +258,9 @@ void CGame::EnterState(EGameState e) {
         while (m_map.ReinforceTerritory()) {  // any the ceremony left
         }
         if (m_bNoQuarrelThisTurn) SetReviewStat(EReviewStat::TurnsEnded, iCurrent, 0);
-        if (iCurrent >= 0 && iCurrent < kMaxOwners) {
-            if (m_map.RetNumTerritories(iCurrent) > m_iTerritoriesAtTurnStart)
-                m_aTally[iCurrent].iTurnsGained += 1;
-            else
-                m_aTally[iCurrent].iTurnsNotGained += 1;
-        }
+        TellPeople(iCurrent, m_map.RetNumTerritories(iCurrent) > m_iTerritoriesAtTurnStart
+                                 ? people_action::kTurnGained
+                                 : people_action::kTurnNotGained);
         NextPlayer();
         SetReviewStat(EReviewStat::LastRound, RetCurrentPlayer(), m_iRound);
         break;
@@ -302,7 +299,7 @@ void CGame::EnterState(EGameState e) {
         // meFinalOrder[players - eliminated] = the defender
         if (m_iEliminated <= n) m_aiFinalOrder[n - m_iEliminated] = m_iDefenderOwner;
         data.AwardWipedOutSpoils(iCurrent, m_iDefenderOwner);
-        if (iCurrent >= 0 && iCurrent < kMaxOwners) m_aTally[iCurrent].iPlayersWipedOut += 1;
+        TellPeople(iCurrent, people_action::kWipedOut);
         break;
     }
     case EGameState::SuddenDeath:
@@ -321,8 +318,8 @@ void CGame::EnterState(EGameState e) {
             }
         if (m_bDraw) {
             m_iGameWinner = kNoOwner;
-            for (int iOwner : m_aiOrder)
-                if (!RetIsEliminated(iOwner) && iOwner < kMaxOwners) m_aTally[iOwner].iGamesDrawn += 1;
+            for (int i = 0; i < n; ++i)
+                if (!RetIsEliminated(i)) TellPeople(i, people_action::kDraw);
         } else {
             m_iGameWinner = iCurrent;
             if (!m_bSuddenDeathPlayed) {
@@ -333,7 +330,7 @@ void CGame::EnterState(EGameState e) {
                     SetReviewStat(EReviewStat::MatchTime, m_iDefenderOwner, static_cast<int>(m_fElapsed));
             }
             if (!m_aiFinalOrder.empty()) m_aiFinalOrder[0] = m_iGameWinner;
-            if (iCurrent >= 0 && iCurrent < kMaxOwners) m_aTally[iCurrent].iGamesWon += 1;
+            TellPeople(iCurrent, people_action::kGameWon);
             // 0x82190ffc
             if (m_pChallengeData && iSurvivors == 1 && iSurvivor == m_options.iLocalOwner) EvaluateChallenge();
             if (iSurvivors == 1) ScoreMatch();
@@ -344,6 +341,10 @@ void CGame::EnterState(EGameState e) {
         break;
     }
     if (m_stateListener) m_stateListener(*this, eFrom, e);
+}
+
+void CGame::TellPeople(int iOwner, int iAction) const {
+    if (m_peopleListener && iOwner != kNoOwner) m_peopleListener(iOwner, iAction);
 }
 
 // EnterState(EndTurn): play passes to the next player in the order that

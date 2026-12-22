@@ -56,7 +56,7 @@ int HitTerritory(const std::vector<SHudTerritory>& territories, float x, float y
 SCardHit HitCard(const std::vector<SHudCardRow>& rows, float x, float y) {
     for (size_t r = 0; r < rows.size(); ++r) {
         const SHudCardRow& row = rows[r];
-        if (row.letters.empty() || std::fabs(y - row.y) > kCardHalfHeight * row.scale) continue;
+        if (row.held || row.letters.empty() || std::fabs(y - row.y) > kCardHalfHeight * row.scale) continue;
         const int i = static_cast<int>(std::lround((x - RetCardX(row, 0)) / row.spacing));
         if (i < 0 || i >= static_cast<int>(row.letters.size())) continue;
         if (std::fabs(x - RetCardX(row, i)) <= kCardHalfWidth * row.scale) return {static_cast<int>(r), i};

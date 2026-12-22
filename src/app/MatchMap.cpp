@@ -339,6 +339,7 @@ void UpdateMapPresentation(float dt) {
     const int player = g->RetCurrentPlayer();
     const bool turnOver = turn && state == EGameState::SelectingTerritory && map.IsTurnOver(player) &&
                           !(IsLocal(player) && g->RetIsChallengeMode());
+    if (turnOver && people) people->ClearStreaks();
     const int cursor = h.model.visible && !h.model.quarrel && !quarrel && !turnOver ? h.model.cursor : -1;
     const int source =
         turn && state != EGameState::SelectingTerritory && state != EGameState::StartTurn ? h.source : -1;

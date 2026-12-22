@@ -77,7 +77,7 @@ struct SPeople {
         people.Build(level, 0);
         map.Create(data);
         map.ResetTroopsToStart();
-        people.Sync(map, false);
+        people.Sync(map, app::little_action::kTerritoryIdle);
         for (int i = 0; i < 120; ++i) people.Update(1.0f / 60);  // they walk to their places
         for (int t = 0; t < 2; ++t) people.PlayTerritoryAction(t, app::little_action::kStand);
     }
@@ -97,7 +97,7 @@ TEST(LittlePeopleTakePrisoners) {
     const app::ELittleSkin own = s.people.RetSkin(0), other = s.people.RetSkin(1);
     CHECK(own != other);
     s.map.AttackerWins(0, 1);
-    s.people.Sync(s.map, false);
+    s.people.Sync(s.map, app::little_action::kGameStartFall);
     CHECK_EQ(s.map.RetTerritory(1).RetNumTroops(), 4);  // three prisoners, and one who moved in
     for (int i = 0; i < 4; ++i) {
         CHECK_EQ(s.people.RetCaptor(1, i), i < 3 ? static_cast<int>(own) : -1);
@@ -108,9 +108,9 @@ TEST(LittlePeopleTakePrisoners) {
     // Prisoners move first, and somebody of the squad's own stays.
     SPeople back(2, 5);
     back.map.AttackerWins(0, 1);
-    back.people.Sync(back.map, false);
+    back.people.Sync(back.map, app::little_action::kGameStartFall);
     back.map.DefenderWins(1, 0);  // four against one: three change sides
-    back.people.Sync(back.map, false);
+    back.people.Sync(back.map, app::little_action::kGameStartFall);
     CHECK_EQ(back.map.RetTerritory(0).RetNumTroops(), 4);
     CHECK_EQ(back.people.RetCaptor(0, 0), -1);
     CHECK_EQ(back.people.RetCaptor(0, 1), static_cast<int>(own));

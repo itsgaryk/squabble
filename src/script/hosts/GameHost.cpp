@@ -277,7 +277,7 @@ void CGameHost::Vibrate(int strength) {
 }
 
 void CGameHost::SuddenDeath() {
-    if (game::CGame* g = Game()) g->CountSuddenDeath();
+    if (game::CGame* g = Game()) g->PlaySuddenDeathAction();
 }
 
 void CGameHost::AllAvatars(int action) {

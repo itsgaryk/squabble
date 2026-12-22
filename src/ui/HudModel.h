@@ -48,6 +48,9 @@ struct SHudCardRow {
     float spacing = hud::kCardSpacing;
     float scale = 1.0f;
     bool puffs = false;        // a letter that comes back to the row throws up four puffs
+    bool dealt = false;        // the cards come one by one, and lie a little askew
+    bool held = false;         // not drawn: people hold the cards (SHudModel::cardTargets)
+    bool shaken = false;       // the cards wobble once, as this comes on
 };
 
 // The centre of card `i` of a row.
@@ -134,7 +137,7 @@ struct SHudModel {
     // Where the people who hold the word's letters have their cards, on screen: a picked card
     // flies there. Empty when the word is shown in a row instead.
     std::vector<XBJam::Vec2> cardTargets;
-    bool wordTossed = false;           // the word has just been handed in
+    bool wordTossed = false;           // the onlooker's word has just been handed in
     bool promptConcede = false;        // <LT>+<RT> Surrender
     bool promptJumble = true, promptSubmit = true;  // the tutorial holds these back
     bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
