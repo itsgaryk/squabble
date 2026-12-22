@@ -366,19 +366,6 @@ const char* RetLittleAnimationName(ELittleSkin skin, int animation) {
 
 // ---------------------------------------------------------------------------
 
-// An animation resolved for one skin: per frame, the parts back to front.
-struct CLittlePeopleView::SAnimation {
-    struct SPart {
-        float x, y, sx, sy, rotation;
-        int image;        // image in `texture`, or -1 for the owner's card back
-        const XBJam::CTexture* texture;
-    };
-    float fps = 30;
-    std::vector<std::vector<SPart>> frames;
-    std::vector<XBJam::Vec2> heads;  // per frame, the part called "Head"
-    int RetNumFrames() const { return static_cast<int>(frames.size()); }
-};
-
 struct CLittlePeopleView::SGuy {
     int id = 0;
     int territory = -1;
@@ -515,14 +502,11 @@ std::vector<XBJam::Vec3> CLittlePeopleView::Layout(int count, float spacing) {
 // ---------------------------------------------------------------------------
 // Animations
 
-CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin, int animation) {
+void LoadLittleAnimation(XBJam::CTextureManager& textures, const XBJam::CTexture* cards, ELittleSkin skin,
+                         int animation, SLittleAnimation& anim) {
     const std::string name = RetLittleAnimationName(skin, animation);
-    const std::string key = std::string(RetSkinName(skin)) + "/" + name;
-    if (auto it = mAnimations.find(key); it != mAnimations.end()) return it->second.get();
-
-    // CLittlePeopleAnimationManager (0x821b98d8): "LittlePeople/%s.txt",
+    // "LittlePeople/%s.txt",
     // converted by the importer to LittlePeople/<name>.json.
-    auto anim = std::make_unique<SAnimation>();
     bool ok = false;
     const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll("LittlePeople/" + name + ".json", &ok);
     engine::data::LittlePersonAnimation source;
@@ -531,13 +515,10 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
                    std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), source, &error)) {
         XBJam::Debug_SetChannel("Game");
         XBJam::Debug_Printf("Trying to load non-valid little person data %s", name.c_str());
-        SAnimation* result = anim.get();
-        mAnimations[key] = std::move(anim);
-        return result;
+        return;
     }
-    anim->fps = source.fps > 0 ? source.fps : 30.0f;
+    anim.fps = source.fps > 0 ? source.fps : 30.0f;
 
-    XBJam::CTextureManager& textures = mManager.TextureManager();
     const XBJam::CTexture* skinTexture = textures.LoadTexture(kSkinTextures[static_cast<size_t>(skin)]);
     const bool generic = name.compare(0, 7, "Generic") == 0;
     const XBJam::CTexture* pirate = generic ? textures.LoadTexture("Textures/Pirate.xbjampack") : nullptr;
@@ -549,7 +530,7 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
     for (size_t m = 0; m < source.materials.size(); ++m) {
         const std::string stem = Upper(Stem(source.materials[m]));
         if (stem == "CARDBACK") {
-            images[m] = {-1, mpCards};
+            images[m] = {-1, cards};
         } else if (generic) {
             const int index = pirate ? pirate->FindImage("PIRATE_" + stem) : -1;
             if (index >= 0 && index < static_cast<int>(remap.size())) images[m] = {remap[index], skinTexture};
@@ -560,15 +541,15 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
     }
 
     const int numFrames = static_cast<int>(source.frameCount());
-    anim->frames.resize(static_cast<size_t>(numFrames));
+    anim.frames.resize(static_cast<size_t>(numFrames));
     for (const engine::data::LittlePersonPart& part : source.parts) {
         if (part.name != "Head" || part.frames.empty()) continue;
         for (int f = 0; f < numFrames; ++f) {
             const engine::data::LittlePersonFrame& k = part.frames[std::min<size_t>(f, part.frames.size() - 1)];
-            anim->heads.push_back({k.x, k.y});
+            anim.heads.push_back({k.x, k.y});
         }
     }
-    std::vector<std::pair<float, SAnimation::SPart>> sorted;
+    std::vector<std::pair<float, SLittleAnimation::SPart>> sorted;
     for (int f = 0; f < numFrames; ++f) {
         sorted.clear();
         for (const engine::data::LittlePersonPart& part : source.parts) {
@@ -581,8 +562,15 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
         }
         // Back to front: the largest Z first (ProcessData's per-frame sort).
         std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& p : sorted) anim->frames[f].push_back(p.second);
+        for (const auto& p : sorted) anim.frames[f].push_back(p.second);
     }
+}
+
+CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin, int animation) {
+    const std::string key = std::string(RetSkinName(skin)) + "/" + RetLittleAnimationName(skin, animation);
+    if (auto it = mAnimations.find(key); it != mAnimations.end()) return it->second.get();
+    auto anim = std::make_unique<SAnimation>();
+    LoadLittleAnimation(mManager.TextureManager(), mpCards, skin, animation, *anim);
     SAnimation* result = anim.get();
     mAnimations[key] = std::move(anim);
     return result;

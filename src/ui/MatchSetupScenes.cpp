@@ -761,7 +761,7 @@ void CChallengeSelectScene::ShowReturn() {
     if (!won) return;
     SetRings(before);
     mpcList->SetIndex(level);
-    Services().PlayPal("");  // 0x821d29d8
+    Services().PlayPalLeave();  // 0x821d29d8
     RetButton(0)->MoveTo(kPromptHiddenX, 662.0f, 0.15f, 0.0f, false, false);
     const int tier = LowestTier(now);
     if (tier > 0 && tier != LowestTier(before)) {

@@ -50,13 +50,11 @@ public:
     // arrive. An empty cue fades the music out.
     virtual void CrossfadeMusic(float fadeTime, std::string_view cue) { (void)fadeTime; (void)cue; }
     // 0x821a2410 -> 0x821d1d70: the play pal (the helper character) says the
-    // GameText line `textKey` ("PlayPal_MainMenu_SinglePlayer"); empty hides
-    // it. The keys are text, not cues: the pal's voice is its character's
-    // "Play_Pal_Speech_<Character>" loop (audio::CGameSounds::PlayPlayPalSpeech),
-    // stopped when the text changes and restarted by the pal's update
-    // (0x821d32f0, volume 50 when 0x8284b6b4 is set), with Play_Pal_Enter /
-    // Play_Pal_Exit as it comes and goes. Nothing until the pal exists.
+    // GameText line `textKey` ("PlayPal_MainMenu_SinglePlayer"), appearing if
+    // it has to; empty takes the bubble away and the character stays.
     virtual void PlayPal(std::string_view textKey) { (void)textKey; }
+    // 0x821d29d8: the play pal leaves.
+    virtual void PlayPalLeave() {}
     // One sparkle over the title logo (the console kept a CSparkleField for these).
     virtual void LogoSparkle(float x, float y) { (void)x; (void)y; }
     // Reads an imported asset (UI/<Scene>.json). False if missing.
