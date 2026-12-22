@@ -117,6 +117,7 @@ private:
     void Place(float time);  // the wheel turns to the current entry
     void Refresh();
     void Draw();
+    void DrawStars(float dt);  // 0x82160e90
     bool Scroll(int step);
 
     IFrontEndServices& mServices;
@@ -134,6 +135,8 @@ private:
     XBJam::CRenderTree* mpcTree = nullptr;
     XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CSprite* mpcPreview = nullptr;
+    XBJam::CSprite* mapStars[3] = {};  // behind a picked entry
+    float mfStars = -1.0f;             // seconds they have shown, below 0 when not
     XBJam::CBitmapText* mpcLabel = nullptr;
     XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
     float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen

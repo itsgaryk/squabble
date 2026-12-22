@@ -171,8 +171,48 @@ void CMainMenuScene::OnInit() {
         mpcBackground->SetAnchor(XBJam::Vec2{0.0f, 0.0f});
         mpcBackground->SetScale(XBJam::Vec2{1280.0f, 720.0f});
         mpcBackground->SetDepth(0x56);
+        // It arrives as the loading screen leaves it: white that clears, and the loading
+        // screen's logo in the middle, on its way to the corner.
+        mfFlash = 1.0f;
+        mfFlight = 0.0f;
+        XBJam::CTexture* loading = rm->TextureManager().LoadTexture("Textures/Loading.xbjampack");
+        const XBJam::STextureImage* from = loading ? loading->RetImage(0xd) : nullptr;
+        const XBJam::STextureImage* to = general ? general->RetImage(0x5a) : nullptr;
+        if (XBJam::CSprite* logo = RetLogo(); logo && from && to && from->width > 0 && from->height > 0) {
+            mfLogoFrom[0] = static_cast<float>(to->width) / static_cast<float>(from->width);
+            mfLogoFrom[1] = static_cast<float>(to->height) / static_cast<float>(from->height);
+            logo->SetTexture(loading, 0xd);
+            logo->SetPosition(XBJam::Vec2{640.0f, 360.0f});
+            mbFlying = true;
+        }
     }
     Services().PlaySound("Mode_Select");
+}
+
+// 0x82158880
+void CMainMenuScene::Update(float dt) {
+    CXuiScene::Update(dt);
+    if (mpcBackground && mfFlash > 0.0f) {
+        mfFlash = std::max(mfFlash - 3.0f * dt, 0.0f);
+        mpcBackground->SetOpacity(mfFlash);
+    }
+    XBJam::CSprite* logo = RetLogo();
+    XBJam::CRenderManager* rm = Services().RetRenderManager();
+    if (!mbFlying || !logo || !rm) return;
+    mfFlight += dt;
+    if (mfFlight < 0.2f) {
+        const float k = mfFlight * 5.0f;
+        logo->SetPosition(XBJam::Vec2{640.0f + (278.0f - 640.0f) * k, 360.0f + (110.0f - 360.0f) * k});
+        logo->SetScale(XBJam::Vec2{(1.0f - mfLogoFrom[0]) * (1.0f - k) + mfLogoFrom[0],
+                                   (1.0f - mfLogoFrom[1]) * (1.0f - k) + mfLogoFrom[1]});
+        logo->SetRotation(k * -0.12217305f /* 0x82158a14: seven degrees */);
+        return;
+    }
+    logo->SetTexture(rm->TextureManager().LoadTexture("Textures/General.xbjampack"), 0x5a);
+    logo->SetScale(XBJam::Vec2{1.0f, 1.0f});
+    logo->SetPosition(XBJam::Vec2{278.0f, 110.0f});
+    logo->SetRotation(0.0f);
+    mbFlying = false;
 }
 
 // 0x82141ce0
@@ -192,6 +232,7 @@ void CMainMenuScene::OnTransitionStart(int type) {
     // 0x82147118: arriving (to / back to) starts the front-end music.
     if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
     if (mpcBackground && (type == TRANSITION_TO || type == TRANSITION_BACKTO)) mpcBackground->SetVisible(true);
+    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) FrontEnd().SetBackdrop(EBackdrop::None);
 }
 
 // 0x821473a8
@@ -204,7 +245,9 @@ void CMainMenuScene::OnTransitionEnd(int type) {
 void CMainMenuScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;
-    switch (RetButtonIndex(button)) {
+    const int pressed = RetButtonIndex(button);
+    if (pressed == 1 || pressed == 2 || pressed == 4) FrontEnd().SetBackdrop(EBackdrop::Purple);
+    switch (pressed) {
         case 0: NavigateForward("MatchTypeScene.xur"); break;
         case 1: NavigateForward(Services().RetIsTrial() ? "UpsellScene.xur" : "MultiPlayerScene.xur"); break;
         case 2: NavigateForward("LeaderboardScene.xur"); break;
@@ -292,7 +335,10 @@ void CMatchTypeScene::OnInit() {
 // 0x821495b0: like the main menu, arriving starts the front-end music.
 void CMatchTypeScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
-    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
+    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) {
+        Services().CrossfadeMusic(1.0f, "Product_Ambience");
+        FrontEnd().SetBackdrop(EBackdrop::None);
+    }
 }
 
 void CMatchTypeScene::OnButtonPressed(CButton* button, int user, bool* handled) {
@@ -304,6 +350,9 @@ void CMatchTypeScene::OnButtonPressed(CButton* button, int user, bool* handled) 
     s.matchType = index;
     s.challengeType = -1;  // set again by the cup and challenge scenes
     s.levelName.clear();
+    constexpr EBackdrop kTints[] = {EBackdrop::Green, EBackdrop::None, EBackdrop::Blue,
+                                    EBackdrop::Red,   EBackdrop::Yellow, EBackdrop::Green};
+    if (index >= 0 && index < 6 && kTints[index] != EBackdrop::None) FrontEnd().SetBackdrop(kTints[index]);
     switch (index) {
         case 0:
             // The opponents and the map are chosen when the next scene arrives. (Without a player

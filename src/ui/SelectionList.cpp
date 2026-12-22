@@ -91,6 +91,12 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
                 item.glow = sprite(kGlowFrame);
             }
         }
+        if (type == Type_Cups) {
+            for (XBJam::CSprite*& star : mapStars) {
+                star = sprite(0x2b);
+                star->SetVisible(false);
+            }
+        }
         if (RetIsLevelWheel()) {
             // The level shown, in the middle of the wheel.
             mpcMiddle = rm->CreateRenderTree(frontEndTree);
@@ -122,6 +128,8 @@ CSelectionList::~CSelectionList() {
         for (XBJam::CSprite* s : {item.picture, item.ring, item.gloss, item.lock, item.glow})
             if (s) rm->DestroySprite(s);
     if (mpcPreview) rm->DestroySprite(mpcPreview);
+    for (XBJam::CSprite* s : mapStars)
+        if (s) rm->DestroySprite(s);
     for (XBJam::CSprite* s : mpcArrow)
         if (s) rm->DestroySprite(s);
     if (mpcMiddle) rm->DestroyRenderTree(mpcMiddle);
@@ -345,6 +353,31 @@ void CSelectionList::Update(float dt) {
         mpcMiddle->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
     }
     Draw();
+    DrawStars(dt);
+}
+
+// 0x82160e90: while an entry of the cup wheel is picked, three white stars glint behind it
+// (the effect 0x8216c838: they grow in over a third of a second and take turns).
+void CSelectionList::DrawStars(float dt) {
+    if (!mapStars[0]) return;
+    const bool shown = miState == State_Selected && miIndex >= 0 && miIndex < RetCount() && !mLocked[miIndex];
+    mfStars = shown ? std::max(mfStars, 0.0f) + dt : -1.0f;
+    float x = 0, y = 0;
+    if (shown) RetEntryPosition(miIndex, &x, &y);
+    for (int i = 0; i < 3; ++i) {
+        XBJam::CSprite& star = *mapStars[i];
+        star.SetVisible(shown);
+        if (!shown) continue;
+        const float turn = mfStars * 3.0f + static_cast<float>(i) / 3.0f;
+        const float a = turn - std::floor(turn);
+        const float size = 0.47f * std::min(mfStars * 3.0f, 1.0f);
+        star.SetPosition(XBJam::Vec2{x, y});
+        star.SetScale(XBJam::Vec2{size, size});
+        // A new angle each glint, and a slow turn during it.
+        star.SetRotation(std::floor(turn) * 2.4f + static_cast<float>(i) * 2.1f + a * 0.5f);
+        star.SetColour(XBJam::Colour{1.0f, 1.0f, 1.0f, a < 0.5f ? a * 2.0f : 2.0f - a * 2.0f});
+        star.SetDepth(0x73);
+    }
 }
 
 int CSelectionList::RetValue() const { return RetValueAt(miIndex); }

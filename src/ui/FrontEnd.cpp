@@ -1,8 +1,11 @@
 #include "ui/FrontEnd.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "render/RenderManager.h"
+#include "render/Sprite.h"
+#include "render/Texture.h"
 #include "ui/Scene.h"
 
 namespace ui {
@@ -19,8 +22,11 @@ CFrontEnd::~CFrontEnd() {
         mChain.pop_back();
         Destroy(std::move(e));
     }
-    if (mpcTree)
-        if (XBJam::CRenderManager* rm = mServices.RetRenderManager()) rm->DestroyRenderTree(mpcTree);
+    if (XBJam::CRenderManager* rm = mServices.RetRenderManager()) {
+        if (mpcSheet) rm->DestroySprite(mpcSheet);
+        if (mpcBackdrop) rm->DestroySprite(mpcBackdrop);
+        if (mpcTree) rm->DestroyRenderTree(mpcTree);
+    }
 }
 
 void CFrontEnd::RegisterClass(const std::string& className, Factory factory) {
@@ -115,6 +121,12 @@ bool CFrontEnd::ReturnFromMatch() {
     mReturnChain.clear();
     if (chain.empty() || !NavigateFirst(chain.front())) return NavigateFirst("MainMenuScene.xur");
     for (size_t i = 1; i < chain.size(); ++i) NavigateForward(RetCurrentScene(), chain[i]);
+    // 0x82192b10: the match's end brings the panel back.
+    if (chain.size() > 1)
+        SetBackdrop(mState.challengeType == 0   ? EBackdrop::Yellow
+                    : mState.challengeType == 1 ? EBackdrop::Red
+                    : mState.challengeType == 2 ? EBackdrop::Blue
+                                                : EBackdrop::Green);
     return true;
 }
 
@@ -194,7 +206,49 @@ bool CFrontEnd::OnPointer(float x, float y, bool click) {
     return handled;
 }
 
+// 0x821a4cf8. The sprite is General frame 0x54 at four times its size (0x821a4200).
+void CFrontEnd::SetBackdrop(EBackdrop colour) {
+    meBackdrop = colour;
+    if (colour == EBackdrop::None) return;  // fades out in Update
+    mfBackdropAlpha = 0.0f;
+    XBJam::CRenderManager* rm = mServices.RetRenderManager();
+    if (!rm || !mpcTree) return;
+    if (!mpcBackdrop) {
+        XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
+        mpcBackdrop = rm->CreateSprite(mpcTree, general, 0x54);
+        mpcBackdrop->SetPosition(XBJam::Vec2{640.0f, 360.0f});
+        mpcBackdrop->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        mpcBackdrop->SetScale(XBJam::Vec2{4.0f, 4.0f});
+        mpcBackdrop->SetDepth(0x74);
+    }
+    static constexpr float kColours[][3] = {
+        {0, 1, 0}, {0, 0, 1}, {1, 0, 0}, {1, 1, 0}, {0.4f, 0, 0.4f}};
+    const float* c = kColours[static_cast<int>(colour) - 1];
+    mpcBackdrop->SetColour({c[0], c[1], c[2], 0.0f});
+    mpcBackdrop->SetVisible(true);
+}
+
+// The panel's part of the front end's update (0x821a8364): two a second either way.
+void CFrontEnd::UpdateBackdrop(float dt) {
+    // The console's screen was white behind the menus. A match draws its level there instead,
+    // under the pause and play-again screens.
+    XBJam::CRenderManager* rm = mServices.RetRenderManager();
+    if (rm && mpcTree && !mpcSheet) {
+        XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
+        mpcSheet = rm->CreateSprite(mpcTree, general, 0xb4);
+        mpcSheet->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+        mpcSheet->SetDepth(0x75);
+    }
+    if (mpcSheet) mpcSheet->SetVisible(!mChain.empty() && mChain.front()->file != "GamePlayScene.xur");
+    if (!mpcBackdrop || !mpcBackdrop->RetVisible()) return;
+    const bool shown = meBackdrop != EBackdrop::None;
+    mfBackdropAlpha = std::clamp(mfBackdropAlpha + (shown ? 2.0f : -2.0f) * dt, 0.0f, 1.0f);
+    mpcBackdrop->SetOpacity(mfBackdropAlpha);
+    if (!shown && mfBackdropAlpha <= 0.0f) mpcBackdrop->SetVisible(false);
+}
+
 void CFrontEnd::Update(float dt) {
+    UpdateBackdrop(dt);
     mbUpdating = true;
     // Shared button pulse phase (0x8284b6cc), advanced by 0x821a7ed8.
     CButton::sfPulsePhase = std::fmod(CButton::sfPulsePhase + dt * mfPulseSpeed, 6.2831853f);
