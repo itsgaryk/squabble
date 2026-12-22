@@ -86,34 +86,6 @@ std::string PointsText(int points) {
                       std::to_string(points));
 }
 
-// ESTIMATE: bubble and popup positions (CQuarrel 0x821dda78, bubbles 0x821d5a08).
-constexpr float kBubbleX = 1110.0f;
-constexpr float kRowY[2] = {220.0f, 390.0f};  // the attacker / defender word rows (BuildHud)
-
-// 0x821d5a08 / 0x821d5a20: the result bubbles next to the two words.
-void PopResultBubbles(bool winnerBubble, bool loserBubble) {
-    SHost& h = H();
-    const SQuarrelUi& q = h.quarrel;
-    if (!h.fx || q.multi || q.sides.size() != 2) return;
-    const game::SQuarrelResult& r = q.result;
-    if (r.eWinner == game::EQuarrelWinner::None) return;
-    const int win = r.eWinner == game::EQuarrelWinner::Attacker ? 0 : 1;
-    for (int side = 0; side < 2; ++side) {
-        const bool isWinner = side == win;
-        if (isWinner ? !winnerBubble : !loserBubble) continue;
-        const SQuarrelSideUi& s = q.sides[side];
-        if (s.word.empty()) continue;  // conceded: nothing to say
-        ui::SBubbleFx b;
-        b.winner = isWinner;
-        b.owner = s.owner;
-        b.word = UpperWord(s.word) + (isWinner ? "!" : "");
-        b.points = PointsText(game::CQuarrel::RetQuarrelPoints(s.word, q.sides[0].troops));
-        b.x = kBubbleX;
-        b.y = kRowY[side];
-        h.fx->PopBubble(b);
-    }
-}
-
 }  // namespace
 
 // Ceremony_NonQuarrelingPoints (ceremonies.lua): the local onlooker's word points and a
@@ -140,7 +112,6 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
     const SQuarrelUi& q = h.quarrel;
     const script::SQuarrelFx fx = qh.TakeFx();
-    if (fx.popWinnerBubble || fx.popLoserBubble) PopResultBubbles(fx.popWinnerBubble, fx.popLoserBubble);
     if (fx.startGiantKillerCeremony) h.fx->StartGiantKiller();
     if (fx.awardCashBonus) h.fx->ShowCashBonus(CGameGlobals::RetGameText().get("Script_PlayerKnockedOut_CashBonus"));
     if (fx.startDeaths) {
@@ -209,7 +180,7 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
     }
     // The quarrel is over: the result presentation goes with it (the ceremonies that follow
     // keep their own effects).
-    if (q.done || (!q.active && h.fx->RetNumBubbles() > 0)) h.fx->ClearResult();
+    if (q.done || (!q.active && h.fx->RetBannerVisible())) h.fx->ClearResult();
     h.fx->Update(dt);
 }
 

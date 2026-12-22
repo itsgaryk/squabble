@@ -24,14 +24,6 @@ namespace ui {
 
 class CInfoBar;
 
-struct SBubbleFx {
-    bool winner = true;
-    int owner = -1;
-    std::string word;      // "DUELS"
-    std::string points;    // "10 Points"
-    float x = 0, y = 0;    // centre, 1280x720
-};
-
 struct SBannerFx {
     std::string title;     // "THE WINNER!"
     std::string name;
@@ -55,7 +47,6 @@ public:
     CCeremonyHud(const CCeremonyHud&) = delete;
     CCeremonyHud& operator=(const CCeremonyHud&) = delete;
 
-    void PopBubble(const SBubbleFx& bubble);                 // Quarrel.PopWinnerBubble / PopLoserBubble
     void ShowBanner(const SBannerFx& banner);                // "THE WINNER!" + name + ring
     void StartDeaths(const std::vector<SDeathFx>& deaths);   // Quarrel.StartDeaths
     void StartGiantKiller();                                 // Quarrel.StartGiantKillerCeremony
@@ -72,27 +63,17 @@ public:
     bool RetInfoExpanded() const { return mInfoExpanded; }
     int RetInfoPage() const { return mInfoPage; }
     void Clear();                                            // all effects
-    void ClearResult();                                      // bubbles, banner, players, info bar (quarrel over)
+    void ClearResult();                                      // banner, players, info bar (quarrel over)
 
     void Update(float dt);   // advance timelines and sync the render objects
 
     // For tests / the model view.
-    int RetNumBubbles() const { return static_cast<int>(mBubbles.size()); }
     bool RetBannerVisible() const { return mBanner.age >= 0.0f; }
     const std::string& RetInfoBar() const { return mInfoBar; }
     int RetNumPopups() const { return static_cast<int>(mPopups.size()); }
     bool RetFlashing() const { return mFlash >= 0.0f; }
 
 private:
-    struct SBubble {
-        SBubbleFx fx;
-        float age = 0.0f;
-        XBJam::CSprite* sprite = nullptr;
-        XBJam::CBitmapText* word = nullptr;
-        XBJam::CBitmapText* points = nullptr;
-        XBJam::CSprite* ring = nullptr;
-        XBJam::CBitmapText* name = nullptr;
-    };
     struct SBanner {
         SBannerFx fx;
         float age = -1.0f;
@@ -113,13 +94,11 @@ private:
     XBJam::CRenderManager* mpRM;
     XBJam::CBitmapFont* mpBody;
     XBJam::CRenderTree* mpTree = nullptr;
-    XBJam::CTexture* mpBubbles = nullptr;
     XBJam::CTexture* mpHud = nullptr;
     XBJam::CTexture* mpGeneral = nullptr;
     std::vector<XBJam::CSprite*> mAllSprites;
     std::vector<XBJam::CBitmapText*> mAllTexts;
 
-    std::vector<SBubble> mBubbles;
     SBanner mBanner;
     std::vector<SPopup> mPopups;
     struct SPlayerRow {
@@ -130,7 +109,6 @@ private:
     std::vector<SPlayerRow> mPlayers;
     float mPlayersAge = -1.0f;
     int mPlayerCount = 0;
-    std::vector<SBubble> mHiddenBubbles;  // cleared bubbles (their objects stay hidden)
     float mFlash = -1.0f;      // giant killer flash timeline
     XBJam::CSprite* mpFlash = nullptr;
     std::unique_ptr<CInfoBar> mpInfo;

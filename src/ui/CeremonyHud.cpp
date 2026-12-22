@@ -26,13 +26,7 @@ int RingFrame(int owner) {  // Textures/HUD: blue 58, green 59, red 60, yellow 6
     static const int k[] = {60, 58, 61, 59};
     return owner >= 0 && owner < 4 ? k[owner] : 54;
 }
-XBJam::Colour OwnerColour(int owner, bool winner) {
-    static const XBJam::Colour k[] = {{1.0f, 0.55f, 0.5f, 1}, {0.55f, 0.75f, 1.0f, 1},
-                                      {1.0f, 0.95f, 0.5f, 1}, {0.6f, 1.0f, 0.6f, 1}};
-    if (!winner) return {0.75f, 0.72f, 0.78f, 1};
-    return owner >= 0 && owner < 4 ? k[owner] : XBJam::Colour{1, 1, 1, 1};
-}
-// Overshoot ease for the pop-in.
+
 float PopScale(float t, float grow) {
     const float k = std::min(1.0f, t / grow);
     return k < 1.0f ? 1.0f - std::pow(1.0f - k, 3.0f) * std::cos(k * 6.0f) : 1.0f;
@@ -46,7 +40,6 @@ void Anchor(XBJam::CRenderObject* o, int align = 5) {
 CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* body, XBJam::CBitmapFont* barFont) : mpRM(rm), mpBody(body) {
     if (!mpRM) return;
     mpTree = mpRM->CreateRenderTree();
-    mpBubbles = mpRM->TextureManager().LoadTexture("Textures/Bubbles.xbjampack");
     mpHud = mpRM->TextureManager().LoadTexture("Textures/HUD.xbjampack");
     mpGeneral = mpRM->TextureManager().LoadTexture("Textures/General.xbjampack");
     mpFlash = MakeSprite(mpGeneral, 177, kDepth + 5);
@@ -97,29 +90,6 @@ void CCeremonyHud::SetText(XBJam::CBitmapText* t, const std::string& s) {
     t->SetVisible(!s.empty());
 }
 
-void CCeremonyHud::PopBubble(const SBubbleFx& fx) {
-    // One bubble per side and kind: a second pop replaces it.
-    for (SBubble& b : mBubbles)
-        if (b.fx.winner == fx.winner && std::abs(b.fx.y - fx.y) < 1.0f) {
-            b.fx = fx;
-            b.age = 0.0f;
-            return;
-        }
-    SBubble b;
-    if (!mHiddenBubbles.empty()) {  // reuse the objects of a cleared bubble
-        b = mHiddenBubbles.back();
-        mHiddenBubbles.pop_back();
-    } else {
-        b.sprite = MakeSprite(mpBubbles, fx.winner ? 5 : 6, kDepth + 2);
-        b.word = MakeText(mpBody, 0.4f, kDepth);
-        b.points = MakeText(mpBody, 0.3f, kDepth);
-        b.ring = MakeSprite(mpHud, RingFrame(fx.owner), kDepth + 1);
-    }
-    b.fx = fx;
-    b.age = 0.0f;
-    mBubbles.push_back(b);
-}
-
 void CCeremonyHud::ShowBanner(const SBannerFx& fx) {
     mBanner.fx = fx;
     mBanner.age = 0.0f;
@@ -160,15 +130,6 @@ void CCeremonyHud::AddPopup(const std::string& text, float x, float y, float lif
 }
 
 void CCeremonyHud::ClearResult() {
-    for (SBubble& b : mBubbles) {
-        if (b.sprite) b.sprite->SetVisible(false);
-        if (b.word) b.word->SetVisible(false);
-        if (b.points) b.points->SetVisible(false);
-        if (b.ring) b.ring->SetVisible(false);
-    }
-    // The render objects are released by the destructor; a cleared bubble only hides.
-    mHiddenBubbles.insert(mHiddenBubbles.end(), mBubbles.begin(), mBubbles.end());
-    mBubbles.clear();
     mBanner.age = -1.0f;
     mPlayersAge = -1.0f;
     mPlayerCount = 0;
@@ -228,36 +189,6 @@ void CCeremonyHud::Clear() {
 }
 
 void CCeremonyHud::Update(float dt) {
-    // Bubbles.
-    for (SBubble& b : mBubbles) {
-        b.age += dt;
-        const float s = PopScale(b.age, kBubbleGrow);
-        const float base = b.fx.winner ? 0.42f : 0.34f;
-        if (b.sprite) {
-            b.sprite->SetFrame(b.fx.winner ? 5 : 6);
-            b.sprite->SetPosition(XBJam::Vec2{b.fx.x, b.fx.y});
-            b.sprite->SetScale(XBJam::Vec2{base * s, base * s});
-            b.sprite->SetColour(OwnerColour(b.fx.owner, b.fx.winner));
-            b.sprite->SetVisible(true);
-        }
-        const float ty = b.fx.y - (b.fx.points.empty() ? 0.0f : 22.0f);
-        if (b.word) {
-            b.word->SetPosition(XBJam::Vec2{b.fx.x, ty});
-            b.word->SetScale(XBJam::Vec2{0.4f * s, 0.4f * s});
-            SetText(b.word, b.fx.word);
-        }
-        if (b.points) {
-            b.points->SetPosition(XBJam::Vec2{b.fx.x, b.fx.y + 30.0f * s});
-            b.points->SetScale(XBJam::Vec2{0.3f * s, 0.3f * s});
-            SetText(b.points, b.fx.points);
-        }
-        if (b.ring) {
-            b.ring->SetFrame(RingFrame(b.fx.owner));
-            b.ring->SetPosition(XBJam::Vec2{b.fx.x - 105.0f, b.fx.y - 80.0f});
-            b.ring->SetScale(XBJam::Vec2{0.45f * s, 0.45f * s});
-            b.ring->SetVisible(b.fx.winner);
-        }
-    }
     // Winner banner: headline, ring and name, centred near the top.
     if (mBanner.age >= 0.0f) {
         mBanner.age += dt;

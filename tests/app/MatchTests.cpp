@@ -478,3 +478,16 @@ TEST(QuarrelOnlookerIsHurried) {
     CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f || Quarrel().result.bNoWords);
     Shutdown();
 }
+
+// CSpeechBubble 0x821ebdf0: a better word makes a bigger bubble, further towards its side.
+TEST(SpeechBubbleSizeAndPlaceFollowTheScore) {
+    const app::SSpeechLayout none = app::RetSpeechLayout(0, false);
+    CHECK(std::fabs(none.scale - 0.3f) < 0.001f);
+    CHECK(std::fabs(none.anchor.x - 864.0f) < 0.01f);
+    CHECK(std::fabs(none.anchor.y - 423.0f) < 0.01f);
+    // Both stop growing at 18 points.
+    const app::SSpeechLayout best = app::RetSpeechLayout(25, true);
+    CHECK(std::fabs(best.scale - 1.08f) < 0.001f);
+    CHECK(std::fabs(best.anchor.x - (522.0f - 172.0f * 0.7f * 1.6666667f)) < 0.01f);
+    CHECK(std::fabs(best.anchor.y - (238.0f - 28.0f * 0.7f * 1.6666667f)) < 0.01f);
+}
