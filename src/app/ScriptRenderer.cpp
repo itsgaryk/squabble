@@ -23,6 +23,7 @@ CScriptRenderer::NodeId CScriptRenderer::CreateSprite(std::string_view textureNa
     XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(std::string(textureName));
     SNode node;
     node.sprite = mManager.CreateSprite(mManager.RetScriptRenderTree(), texture);
+    node.sprite->SetAnchor({0.5f, 0.5f});  // 0x82219800: every 2D object starts centred
     const NodeId id = mNextNode++;
     mNodes.emplace(id, node);
     return id;
@@ -32,6 +33,7 @@ CScriptRenderer::NodeId CScriptRenderer::CreateText(int font, std::string_view u
     XBJam::CBitmapFont* bitmapFont = font >= 0 && font < static_cast<int>(mFonts.size()) ? mFonts[font] : nullptr;
     SNode node;
     node.text = mManager.CreateBitmapText(mManager.RetScriptRenderTree(), bitmapFont, std::string(utf8Text));
+    node.text->SetAnchor({0.5f, 0.5f});
     const NodeId id = mNextNode++;
     mNodes.emplace(id, node);
     return id;

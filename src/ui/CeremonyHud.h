@@ -24,7 +24,11 @@ public:
     CCeremonyHud(const CCeremonyHud&) = delete;
     CCeremonyHud& operator=(const CCeremonyHud&) = delete;
 
-    void SetInfoBar(const std::string& text);                // collapsed bar: one scrolling line
+    // The bar on the map: whose turn it is, over the definitions of the last quarrel's words.
+    void OpenInfoBar();
+    void SetInfoTitle(const std::string& title);  // 0x821aa298
+    void HideInfoBar();       // keeps its words
+    void ShowInfoTitleOnly();  // the lower bar of the match's end: the title and no pages
     // The winner animation: the bar grows to two lines - the anagram sentence and one
     // page of definitions at a time (LB previous / RB next).
     void RaiseInfoBar();  // the taller bar without words, under the letters of a watching player
@@ -34,19 +38,19 @@ public:
     void SetInfoColour(int owner);  // the bar takes a player's colour; -1 none
     bool RetInfoExpanded() const { return mInfoExpanded; }
     int RetInfoPage() const { return mInfoPage; }
-    void Clear();  // the quarrel is over
+    void Clear();  // no words, and out of sight
+    void SetShown(bool shown);  // not over the pause menu
 
     void Update(float dt, float stick = 0.0f);  // the right stick scrolls a definition
 
-    const std::string& RetInfoBar() const { return mInfoBar; }
+    const std::string& RetInfoTitle() const { return mInfoTitle; }
 
 private:
     XBJam::CRenderManager* mpRM;
     XBJam::CRenderTree* mpTree = nullptr;
     std::unique_ptr<CInfoBar> mpInfo;
-    std::string mInfoBar;
     bool mInfoExpanded = false;
-    std::string mInfoAnagram;
+    std::string mInfoTitle;
     std::vector<std::string> mInfoPages;
     int mInfoPage = 0;
 };

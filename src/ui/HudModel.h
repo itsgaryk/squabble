@@ -122,7 +122,6 @@ struct SHudModel {
     bool promptTransfer = false;       // transfer mode: confirm / cancel
     bool promptSuddenDeath = false;
     bool promptsFast = false;          // the turn is over
-    std::string banner;        // InfoBar text (whose turn it is)
     float darken = 0.0f;       // Game.DarkenTo: how black the sheet over the board is, 0..1
     // ---- quarrel ----
     bool quarrel = false;

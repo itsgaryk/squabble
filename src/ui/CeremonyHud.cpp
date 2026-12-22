@@ -19,16 +19,30 @@ CCeremonyHud::~CCeremonyHud() {
     if (mpTree) mpRM->DestroyRenderTree(mpTree);
 }
 
-void CCeremonyHud::SetInfoBar(const std::string& text) {
-    mInfoBar = text;
-    mInfoExpanded = false;
+void CCeremonyHud::OpenInfoBar() {
     if (!mpInfo) return;
-    if (text.empty()) {
-        mpInfo->SetMode(CInfoBar::kHidden);
-    } else {
-        mpInfo->SetTitle(text);
-        mpInfo->SetMode(CInfoBar::kTitle);
-    }
+    if (!mInfoExpanded) mpInfo->SetPages({});
+    mpInfo->SetMode(CInfoBar::kPages);
+}
+
+void CCeremonyHud::SetInfoTitle(const std::string& title) {
+    mInfoTitle = title;
+    if (mpInfo) mpInfo->SetTitle(title);
+}
+
+void CCeremonyHud::HideInfoBar() {
+    if (mpInfo) mpInfo->SetMode(CInfoBar::kHidden);
+}
+
+void CCeremonyHud::ShowInfoTitleOnly() {
+    mInfoExpanded = false;
+    mInfoPages.clear();
+    mInfoPage = 0;
+    if (mpInfo) mpInfo->SetMode(CInfoBar::kTitle);
+}
+
+void CCeremonyHud::SetShown(bool shown) {
+    if (mpTree) mpTree->SetVisible(shown);
 }
 
 void CCeremonyHud::RaiseInfoBar() {
@@ -37,10 +51,10 @@ void CCeremonyHud::RaiseInfoBar() {
 }
 
 void CCeremonyHud::ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages, int yours) {
-    if (mInfoExpanded && pages == mInfoPages && anagramLine == mInfoAnagram) return;
+    if (mInfoExpanded && pages == mInfoPages && anagramLine == mInfoTitle) return;
     if (!mInfoExpanded && mpInfo) mpInfo->ForgetPages();
     mInfoExpanded = true;
-    mInfoAnagram = anagramLine;
+    mInfoTitle = anagramLine;
     mInfoPages = pages;
     mInfoPage = 0;
     if (!mpInfo) return;
@@ -68,9 +82,8 @@ void CCeremonyHud::SetInfoColour(int owner) {
 }
 
 void CCeremonyHud::Clear() {
-    mInfoBar.clear();
     mInfoExpanded = false;
-    mInfoAnagram.clear();
+    mInfoTitle.clear();
     mInfoPages.clear();
     mInfoPage = 0;
     if (mpInfo) mpInfo->SetMode(CInfoBar::kHidden);

@@ -66,7 +66,7 @@ constexpr float kStripSpeed = kStripStep * 60.0f;
 constexpr float kCursorDelay = 1.0f / 6.0f, kCursorRate = 1.0f / 12.0f;
 constexpr float kDeleteDelay = 0.5f, kDeleteRate = 0.05f;
 constexpr float kCornerFade = 0.15f;            // 0x82007840
-constexpr float kSubmittedScale = 0.7f;         // at 0x821e66f8
+constexpr float kSubmittedScale = 0.7f;         // 0x82006f74
 constexpr int kRackDealt = 3;                   // Quarrel.SetRackState: 0 to 2 are the puffs
 constexpr float kHeldCardHalfSize = 24.0f;      // what the mouse can click
 constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 0x827e42f0
@@ -1002,7 +1002,6 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     if (!q.active || q.done) return;
     m.quarrel = true;
     m.wordTossed = q.onlookerDone && !q.onlookerWord.empty();  // 0x821ae280
-    m.banner.clear();
     m.promptBackup = BackupAvailable();
     m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
     m.promptsLow = q.multi;

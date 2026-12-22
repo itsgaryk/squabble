@@ -1,7 +1,6 @@
 #pragma once
 // The map part of the HUD: the five button prompts CGame::CGame (0x8218bbe8) creates and
-// 0x8218daa8 moves, the white arrows for choosing a target and for a transfer, and the banner
-// that says whose turn it is.
+// 0x8218daa8 moves, and the white arrows for choosing a target and for a transfer.
 #include <array>
 #include <string>
 #include <vector>
@@ -42,7 +41,6 @@ private:
     bool mbPulseLarge = true;    // +0x194
     float mfPulseTime = 0.2f;    // +0x198
     XBJam::CBitmapText* mpReinforce;                  // +0x190
-    XBJam::CBitmapText* mpBanner;
     std::array<XBJam::CSprite*, 16> mapTargetArrows;  // +0x320
     float mfTargetTime = 0.0f;                        // +0x364
     XBJam::CSprite* mpTransferUp;                     // +0x314

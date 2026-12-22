@@ -737,7 +737,6 @@ void UpdateResultState(float dt) {
             PauseCamera();
         }
         if (RetScriptRunning()) break;
-        if (H().fx) H().fx->Clear();
         if (q.multi) {
             for (const SQuarrelSideUi& side : q.sides) SetBadge(side.owner, badge::kLeaveSideways);
         } else {

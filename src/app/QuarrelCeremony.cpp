@@ -195,7 +195,7 @@ void UpdateCeremonyFx(float dt) {
                        CGameGlobals::RetGameText().get("GameOption_Definitions01"));
     // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
     // definitions scroll; the winner animation grows the bar into two lines with pages
-    // (LB previous / RB next); it goes away when the quarrel is over.
+    // (LB previous / RB next). It stays on the map until the next quarrel starts.
     const std::string anagramLine =
         q.anagram.empty() ? std::string()
                           : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
@@ -224,15 +224,12 @@ void UpdateCeremonyFx(float dt) {
             for (const std::string& word : list.RetAnagrams(list.RetMaxRating(), q.rack)) words.Add(word, -1);
         }
         showPages(words);
-    } else if (!q.active || q.done) {
-        h.fx->SetInfoBar(std::string());
     }
-    if (q.active && q.state == EQuarrelState::ShowWinner && h.fx->RetInfoExpanded()) {
+    if ((!q.active || q.done || q.state == EQuarrelState::ShowWinner) && h.fx->RetInfoExpanded()) {
         const XBJam::CGameInput& gate = XBJam::CGameInput::Get();
         if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER)) h.fx->PageInfo(-1);
         if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER)) h.fx->PageInfo(1);
     }
-    if (q.done) h.fx->Clear();
     h.fx->Update(dt, XBJam::CGameInput::Get().RetAnalog(XBJam::INPUT_ANALOG_RIGHT_X));
 }
 
