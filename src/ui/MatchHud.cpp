@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "engine/Entity.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 
@@ -16,9 +17,9 @@ constexpr float kPausedShown = 0.35f;  // 0x82003f9c
 
 CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree)
     : canvas(services, renderManager, tree),
-      // CGame::CGame 0x8218c4a8: the darkening sheet, General frame 177 scaled
-      // to the screen at depth 34.
-      pDarken(canvas.MakeSprite(canvas.LoadTexture("Textures/General.xbjampack"), 177, 34)),
+      // CGame::CGame 0x8218c4a8: the darkening sheet (+0x304), General frame 177 scaled
+      // to the screen behind the whole HUD.
+      pDarken(canvas.MakeSprite(canvas.LoadTexture("Textures/General.xbjampack"), 177, 0x73)),
       pPaused(canvas.MakeSprite(canvas.LoadTexture("Textures/General.xbjampack"), kPausedFrame, 0)),
       map(canvas),
       flags(canvas),
@@ -32,6 +33,11 @@ CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* re
     pDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
     pDarken->SetScale(XBJam::Vec2{1280.0f, 720.0f});
     pDarken->SetColour(XBJam::Colour{0, 0, 0, 0});
+    // In the game's tree, which is drawn first, so that the ceremonies' texts stay bright too.
+    if (XBJam::IRenderTree* game = CEntity::DefaultRenderTree()) {
+        tree->RemoveRenderObject(pDarken);
+        game->AddRenderObject(pDarken);
+    }
 }
 
 CMatchHud::CMatchHud(IFrontEndServices& services, XBJam::CRenderManager* renderManager) : mpRM(renderManager) {

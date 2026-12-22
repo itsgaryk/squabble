@@ -262,6 +262,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
     script::CGameHost& host = CGameGlobals::RetGameHost();
     if (prev == EGameState::GameReview) host.DarkenTo(0.0f);
     host.EnterState(next);
+    MoveBadgesForState(prev, next);
     const int current = g->RetCurrentPlayer();
     Log("%s (player %d)", game::RetGameStateName(next), current);
     if (prev == EGameState::Quarrel) {
@@ -286,7 +287,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
         break;
     }
     case EGameState::StartTurn:
-        h.fx->ClearResult();  // no banner/info bar into a turn
+        h.fx->Clear();  // no info bar into a turn
         ResetSelection();
         ResetTurnTimer();
         h.cursor = -1;
@@ -453,8 +454,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     if (ui::CFrontEnd* fe = FrontEnd())
         if (!h.hud) h.hud = std::make_unique<ui::CMatchHud>(fe->Services(), CGameGlobals::RetRenderManager());
     if (!h.fx)
-        h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetMenuFont(),
-                                                   CGameGlobals::RetBlackFont());
+        h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetBlackFont());
     CGameGlobals::RetGameHost().ResetHud();
     CGameGlobals::RetGameHost().SetEndTurnActive(!setup.tutorial);
     CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);
@@ -481,6 +481,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
 void CMatchHost::Stop() {
     CloseMatchReview();
     ForgetLightRays();
+    ForgetBadges();
     SHost& h = H();
     if (!h.active) return;
     SetPaused(false);
@@ -554,7 +555,7 @@ void CMatchHost::Update(float dt) {
         h.injectedText.clear();
         BuildHud(screen, true);
         if (h.hud) h.hud->Sync(h.model, dt);
-        UpdateCeremonyFx(screen, dt);
+        UpdateCeremonyFx(dt);
         return;
     }
     if (h.pausedLastFrame) {
@@ -604,7 +605,7 @@ void CMatchHost::Update(float dt) {
     }
     BuildHud(TerritoriesOnScreen(), false);
     if (h.hud) h.hud->Sync(h.model, dt);
-    UpdateCeremonyFx(screen, dt);
+    UpdateCeremonyFx(dt);
 }
 
 bool CMatchHost::RetActive() { return H().active; }

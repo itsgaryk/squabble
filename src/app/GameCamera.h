@@ -48,7 +48,7 @@ public:
         kTerritory = 6, kStrategicReturn = 7, kTransfer = 8, kQuarrelClose = 9,
         // CQuarrel shots (0x821dda78); `focus` and `focus2` are the two quarrel territories
         // (the camera's +0x60 and +0x6c points).
-        kQuarrelOverview = 10, kQuarrelStrategic = 11, kQuarrelSide = 12, kQuarrelCut = 13, kQuarrelSideFar = 14,
+        kQuarrelOverview = 10, kQuarrelStrategic = 11, kQuarrelSide = 12, kQuarrelAim = 13, kQuarrelSideFar = 14,
         kQuarrelKick = 15, kQuarrelHold = 16, kQuarrelNudge = 18,
         kTrack = 22, kReview = 23, kVictory = 24,
     };
@@ -94,17 +94,29 @@ public:
     // it was going.
     void LookAt(XBJam::Vec3 look) { MoveTo(mbMoving ? mvToEye : mvEye, look, 45.0f); }
 
+    // 0x82196e18: the camera slowly closes in while the words are made, once per quarrel shot.
+    enum class EPush {
+        Submitted,       // the local fighter's word is in: past their squad, towards the other one
+        OtherSubmitted,  // the other fighter was first: a step forward and down
+        Onlooker,        // one of the fighters is ready: the circle round them closes in
+    };
+    void PushIn(EPush push);
+
     // How far out the camera is, for the troop flags' size (0x82196118): 1 at the strategic
     // view, 0 level with `focusHeight`, where the territory it looks at stands.
     float RetZoom(float focusHeight) const;
 
     XBJam::Vec3 RetEye() const { return mvEye; }
     XBJam::Vec3 RetLookAt() const { return mvLook; }
+    XBJam::Vec3 RetView() const;  // +0x90: where the camera looks, one unit long
 
 private:
+    void Enter(int state, const SShotPoints& shot);
     void MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length = -1.0f);
     float RetMoveLength(int state);  // 0x82195fe8
     void Apply();
+    void AimAt(XBJam::Vec3 direction, XBJam::Vec3 point);
+    void Idle(float dt);
 
     void StartOrbit(XBJam::Vec3 eye, XBJam::Vec3 look, XBJam::Vec3 a, XBJam::Vec3 b);
 
@@ -116,8 +128,15 @@ private:
     XBJam::Vec3 mvLevelLook, mvEstablishing, mvStrategic, mvVictoryLook, mvVictoryPos;
     XBJam::Vec3 mvEye, mvLook;
     XBJam::Vec3 mvSavedEye, mvSavedLook;  // +0x104 / +0xf8: shot saved by states 13 and 16
+    bool mbHeld = false;                  // +0x258: state 16 came before
     bool mbFarSide = false;               // +0x21d: the last side shot was state 14
     XBJam::Vec3 mvFarFirst, mvFarSecond;
+    float mfFarAngle = 0, mfFarRadius = 0;  // +0x1ac / +0x218: where the eye is round their middle
+    SShotPoints mShot;                    // +0x60, +0x6c, +0x1d8: of the last state set
+    bool mbPushed = false;                // +0x248
+    // The look-at keeps the distance of a point (+0x11c) and only its direction moves.
+    bool mbAimed = false;                 // +0x12c
+    XBJam::Vec3 mvAim;
     // Move (0x82196c58).
     bool mbMoving = false;
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;

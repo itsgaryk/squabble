@@ -374,7 +374,7 @@ void UpdateMapPresentation(float dt) {
     const CGameCamera* camera = CGameGlobals::RetGameCamera();
     const int shot = camera ? camera->RetState() : CGameCamera::kStrategic;
     const bool sideShot = quarrel && (shot == 9 || shot == CGameCamera::kQuarrelSide ||
-                                      shot == CGameCamera::kQuarrelCut || shot == CGameCamera::kQuarrelSideFar);
+                                      shot == CGameCamera::kQuarrelAim || shot == CGameCamera::kQuarrelSideFar);
     // The two quarrelling territories have their decorations while the camera is close (the side
     // view 0x821d6590 to the way back, 0x821dda78).
     const bool closeUp = sideShot || (quarrel && (shot == CGameCamera::kQuarrelKick || shot == CGameCamera::kQuarrelNudge ||
@@ -459,6 +459,14 @@ void UpdateMapPresentation(float dt) {
         arrow.SetFloor(home.y + height);  // at 0x821bb2f4
     }
     arrow.Show(true);
+}
+
+XBJam::Vec3 BorderPoint(int from, int to) {
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    const CLevelView* view = CGameGlobals::RetLevelView();
+    if (!level || !view || from < 0 || from >= view->RetNumTerritories()) return {};
+    return JoinPoint(engine::data::Territories(*level), from, to) +
+           XBJam::Vec3{0.0f, view->RetTerritoryRaise(from), 0.0f};
 }
 
 XBJam::Vec3 TerritoryWorld(int index) {
