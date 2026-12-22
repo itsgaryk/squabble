@@ -104,6 +104,8 @@ bool LocalCanWatch();
 
 // ---- between QuarrelScreen.cpp and QuarrelResult.cpp ----
 void EnterQuarrelState(EQuarrelState state);
+// CTactileFeedback::SetPattern 0x821ef2a0: a fighter on this machine feels it.
+void RumbleFighter(int pattern);
 // A computer player's word from the rack.
 std::string AIWord(int owner, const std::string& rack, int maxLetters);
 // A player as the ceremonies call it: "You" for the local one (0x821d95b0).

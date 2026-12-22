@@ -19,7 +19,7 @@ replace behaviour with what the original code does.
 | `quarrel-music` | Single-player quarrels play `Quarrel_Ambience` | Asks for `Quarrel_Ambience_01`, which is in no sound bank, so they are silent (0x821dd2ac) | PR 29 | `LevelWorldAndAmbience` |
 | `mouse` | Mouse in the menus, on the map, on the prompts and in word entry | Pad only | DECOMP-145, PR 39 | `PointerWindowToLogical`, `PointerHitTerritory`, `PointerHitCards`, `PointerHitPrompts`, `WordEntryRemoveAt`, `LocalTurnThroughTheHud` |
 | `unit-portraits` | The player rings show the player's unit type (Pirate, Ninja and so on) with a name | Moves the players' Xbox avatars | DECOMP-110, PR 37 | `UnitPortraits` |
-| `automatic-order` | Quick Play decides the order of play without a word quarrel, and "The winner!" clears when a turn starts | Unconfirmed, probably the same: state 4 (0x8218ea44) shows a stored order. What fills that order, and which modes ask for the word quarrel, is not known yet | DECOMP-140, PR 38 | `FrontEndStartsALocalGame` |
+| `automatic-order` | Quick Play decides the order of play without a word quarrel, and "The winner!" clears when a turn starts | The same: 0x82189590 decides the order in every mode, and no mode plays a word quarrel for it. A random order never repeats the one before. "The winner!" clearing when a turn starts is squabble's | DECOMP-140, PR 38 | `FrontEndStartsALocalGame`, `OrderOfPlayIsAutomatic` |
 
 `LocalTurnThroughTheHud` and `FrontEndStartsALocalGame` need imported game data, so CI skips
 them. Run them locally with `SQUABBLE_ASSETS` set.
@@ -33,7 +33,7 @@ Later work may correct these to match the original more closely. It must not rem
 | Show how the order of play is decided (DECOMP-97, PRs 31 and 34) | `Ceremony_WhoGoesFirstResults` and `Game.StartAvatarAction` (0x821875d8) | Where the avatars go; the text list in the centre is squabble's own |
 | When troops can be transferred (DECOMP-98, PR 30) | At any time in the turn, but both squads are then used up (0x821bb7d8, flag +0x64, 0x821bb068). The owner expected transfers only after battles; the original does not do that | |
 | Two music tracks at once (DECOMP-99, PR 31) | Front-end music fades out when a match loads | |
-| Onlookers make a word (DECOMP-141, PRs 38, 41 and 42) | 0x821e5064 scores the word, 0x8284cd84 holds its points. They earn a fifth of their score as spoils (0x821d9210). They are told to hurry when one side has answered, and have 1.5 s left when both have (0x821e5a30). Their points show at once (0x821e6c94) | A knocked-out player does not watch here. The original shows them the quarrel with its own start (`Ceremony_StartQuarrelAnagramKnockedOut`). Passing with LT+RT is squabble's own |
+| Onlookers make a word (DECOMP-141, PRs 38, 41 and 42) | 0x821e5064 scores the word, 0x8284cd84 holds its points. They earn a fifth of their score as spoils (0x821d9210). They are told to hurry when one side has answered, and have 1.5 s left when both have (0x821e5a30). Their points show at once (0x821e6c94) | A knocked-out player watches only when several people play (`Ceremony_StartQuarrelAnagramKnockedOut`); alone, the match ends for them (0x82195540). Passing with LT+RT is squabble's own |
 | Word points and the extra troop (DECOMP-142, PRs 38 and 41) | 50 points earn one backup troop (0x821cdd08). A fighter earns the word's score, with no bonus on top (0x821df688, 0x821e01c8). A winning attacker also earns the chest (0x821d6c00), a word that uses every letter earns 50 (0x821e3b08), and wiping a player out takes their spoils (0x82190820) | How the meter is drawn |
 | Info bar (DECOMP-143, PRs 40 and 41) | `CInfoBar` (update 0x821acd18) | Layout, speed, colours, and definitions taken from a word's root |
 | Raised territories, arrow, flags (DECOMP-144, PR 40) | `CSelector` 0x821e9ff8, `CTerritory::Update` 0x821f0c58 | Height, speed, sizes |
@@ -49,7 +49,7 @@ works on every platform, but do not drop what it is for.
 | --- | --- |
 | Letters typed on a keyboard, and keys for every pad button ([controls](controls.md)) | Desktop has no pad by default |
 | The selector jumps between territories with the d-pad or stick | The original moves a free arrow |
-| The number of troops to transfer is picked with the d-pad, then Y | Not compared with the original yet |
+| The d-pad moves troops in a transfer, as well as the stick | The original uses the stick (0x821889f0) |
 | A computer player ends its transfers when the one it picked would move nobody (`PlayerArtificial.cpp`) | The original picks the same transfer again until its transfer limit or the turn timer stops it, which with neither is never. The outcome is the same |
 | A ceremony that runs longer than 20 s is abandoned (`MatchCeremony.cpp`) | A script can never hang the match |
 | `--autoplay` and scripted input | Tests |

@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "game/Random.h"
+#include "game/WordList.h"
 
 namespace game {
 
@@ -15,6 +16,9 @@ constexpr const char* kStateNames[] = {
     "SelectingTargetTerritory", "Transfer", "ZoomToFormation", "PrepareForQuarrel", "Quarrel",
     "RampageEnded", "PlayerWipedOut", "GameOver", "GameReviewSync", "GameReview", "Finished",
     "PlayerLeft", "PlayAgain", "Leaving", "Left", "TutorialSuspend", "Total"};
+
+constexpr float kVoteDelay = 2.0f;       // 0x82001868: a computer votes within this long
+constexpr float kSuddenDeathWait = 1.0f;  // 0x82001584: after the last vote
 }  // namespace
 
 const char* RetGameStateName(EGameState e) {
@@ -56,53 +60,18 @@ int CGame::RetCurrentPlayer() const {
     return m_aiOrder[m_iOrderIndex];
 }
 
-int CGame::StartTurn(bool bRunCeremony) {
-    int iOwner = RetCurrentPlayer();
-    if (iOwner == kNoOwner) return 0;
-    // EnterState(StartTurn): one squad per territory (0x821c0d10).
-    m_map.InitNewRound(iOwner);
-    m_iTerritoriesAtTurnStart = m_map.RetNumTerritories(iOwner);
-    // EnterState(Reinforcements).
-    m_map.ApplyReinforcements(iOwner);
-    if (!bRunCeremony) return 0;
-    int iBefore = m_map.RetNumTroops(iOwner);
-    m_map.StartReinforcement(iOwner);
-    while (m_map.ReinforceTerritory()) {
-    }
-    return m_map.RetNumTroops(iOwner) - iBefore;
-}
-
 bool CGame::CanAttack(int iFrom, int iTo) const {
     if (iFrom < 0 || iFrom >= m_map.RetNumTerritories()) return false;
     if (m_map.RetTerritory(iFrom).RetOwnership() != RetCurrentPlayer()) return false;
     return m_map.RetSelectionType(iFrom, iTo) == ESelectionType::Attack;
 }
 
-bool CGame::ApplyQuarrelResult(int iFrom, int iTo, const SQuarrelResult& result) {
-    if (result.eWinner == EQuarrelWinner::Attacker) m_map.AttackerWins(iFrom, iTo);
-    else if (result.eWinner == EQuarrelWinner::Defender) m_map.DefenderWins(iFrom, iTo);
-    else return false;
-    return true;
-}
-
-void CGame::EndTurn() {
-    m_map.ApplyDamage();
-    int iCount = static_cast<int>(m_aiOrder.size());
-    if (iCount == 0) return;
-    for (int i = 0; i < iCount; ++i) {
-        if (++m_iOrderIndex >= iCount) {
-            m_iOrderIndex = 0;
-            ++m_iRound;
-        }
-        if (m_map.HasTerritories(m_aiOrder[m_iOrderIndex])) return;
-    }
-}
-
 bool CGame::IsGameOver() const { return m_map.RetActiveOwners().size() <= 1; }
 
-int CGame::RetWinner() const {
-    std::vector<int> aiOwners = m_map.RetActiveOwners();
-    return aiOwners.size() == 1 ? aiOwners[0] : kNoOwner;
+EPlayerMove IGameController::PlayTransfer(CGame& game, const SPlayerMove& move) {
+    for (int i = 0; i < move.iTroops; ++i)
+        if (!game.TransferTroop(true)) break;
+    return EPlayerMove::Transfer;
 }
 
 std::vector<SSuddenDeathEntry> IGameController::PlayMultiQuarrel(CGame&,
@@ -127,13 +96,122 @@ void CGame::StartGame() {
     EnterState(EGameState::StartGame);
 }
 
-// 0x82192160 CGame::ExitCurrentState: the local player's "down to one
-// territory" history is (re)started whenever a state ends with it holding a
-// single territory.
+void CGame::SetReviewStat(EReviewStat eStat, int iOwner, int iValue) {
+    if (iOwner >= 0 && iOwner < kMaxOwners) m_map.RetPlayerData().SetGameReviewStat(eStat, iOwner, iValue);
+}
+
+// 0x82189590: who plays first is never played for. A normal match draws a
+// random order, different from the last match's unless only two play. A
+// domination level starts with the first opponent and ends with seat 0. The
+// others go round in seat order.
+void CGame::DetermineOrder() {
+    const int n = RetNumPlayers();
+    if (m_options.bKeepOrder || n == 0) return;
+    std::sort(m_aiOrder.begin(), m_aiOrder.end());
+    if (m_options.bTrial || m_options.bTutorial ||
+        (m_pChallengeData && m_eChallengeType != EChallengeType::Domination))
+        return;
+    if (m_pChallengeData) {
+        std::rotate(m_aiOrder.begin(), m_aiOrder.begin() + 1, m_aiOrder.end());
+        return;
+    }
+    if (!m_pRandom) return;
+    const std::vector<int> aiSeats = m_aiOrder;
+    bool bRepeat;
+    do {
+        std::vector<bool> abTaken(n, false);
+        for (int i = 0; i < n; ++i) {
+            int iSeat;
+            do {
+                iSeat = m_pRandom->RetRandInt(n - 1);
+            } while (abTaken[iSeat]);
+            abTaken[iSeat] = true;
+            m_aiOrder[i] = aiSeats[iSeat];
+        }
+        bRepeat = n != 2 && n <= kMaxOwners &&
+                  std::equal(m_aiOrder.begin(), m_aiOrder.end(), m_options.aiLastOrder.begin());
+    } while (bRepeat);
+}
+
+// 0x82192160 CGame::ExitCurrentState
 void CGame::ExitCurrentState() {
+    if (m_eState == EGameState::LevelAssemble) {
+        // Ceremony_LevelAssemble dropped the troops in with
+        // Game.AddLittlePerson; without it they are all placed here.
+        if (m_pRandom) FillStartingTroops(m_options.bStorm, *m_pRandom);
+        else m_map.ResetTroopsToStart();
+    } else if (m_eState == EGameState::Quarrel) {
+        ExitQuarrel();
+    }
+}
+
+// ExitCurrentState(Quarrel), 0x82192744
+void CGame::ExitQuarrel() {
     const int iLocal = m_options.iLocalOwner;
+    if (iLocal != kNoOwner && m_iAttackerOwner == iLocal) {
+        // 0x821927a0: the attack was won when both territories now share an owner.
+        if (m_map.RetTerritory(m_iTo).RetOwnership() == m_map.RetTerritory(m_iFrom).RetOwnership()) {
+            if (RetIsChallengeMode()) ++m_iChallengeCount;
+        } else {
+            m_bUnbeaten = false;
+        }
+    }
+    if (RetIsChallengeMode() && !m_bChallengeOver) {
+        // 0x821927e0: with two or more owners left, challenge mode ends
+        // (Ceremony_ChallengeOver) once the current player has no enemy
+        // territory joined to its own (0x821bfd08).
+        if (m_map.RetActiveOwners().size() > 1 && m_map.RetAttackLinks(RetCurrentPlayer()).empty()) {
+            m_bChallengeOver = true;
+            EvaluateChallenge();
+            ScoreMatch();
+        }
+    }
     if (iLocal != kNoOwner && m_map.RetNumTerritories(iLocal) == 1)
         m_map.RetPlayerData().SetDownToOneTerritory(true);
+}
+
+void CGame::ClearVotes() {
+    m_abVoted.fill(false);
+    m_abVotePending.fill(false);
+    m_fVotedTime = 0.0f;
+}
+
+// 0x82188b90
+void CGame::VoteSuddenDeath(int iOwner) {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return;
+    m_abVoted[iOwner] = true;
+    auto isHuman = [&](int i) { return i == m_options.iLocalOwner || m_options.bLocalMultiplayer; };
+    if (!isHuman(iOwner)) return;
+    for (int i : m_aiOrder)
+        if (isHuman(i) && m_map.HasTerritories(i) && !m_abVoted[i]) return;
+    for (int i : m_aiOrder) {
+        if (m_abVoted[i] || (isHuman(i) && m_map.HasTerritories(i))) continue;
+        const bool bWait = m_map.HasTerritories(m_options.iLocalOwner) || m_options.bLocalMultiplayer;
+        m_afVoteDelay[i] = bWait && m_pRandom ? m_pRandom->RetRandFloat(kVoteDelay) : 0.0f;
+        m_abVotePending[i] = true;
+    }
+}
+
+// CGame::Update 0x82193888..0x82193934 (the computers' votes) and
+// 0x82193e70..0x82193f44 (the count)
+bool CGame::UpdateVotes(float fDeltaTime) {
+    if (m_eState != EGameState::SelectingTerritory && m_eState != EGameState::TerritorySelected &&
+        m_eState != EGameState::SelectingTargetTerritory && m_eState != EGameState::Transfer)
+        return false;
+    for (int i : m_aiOrder) {
+        if (!m_abVotePending[i]) continue;
+        if (m_afVoteDelay[i] > 0.0f) {
+            m_afVoteDelay[i] -= fDeltaTime;
+            continue;
+        }
+        m_abVotePending[i] = false;
+        VoteSuddenDeath(i);
+    }
+    if (m_eState == EGameState::TerritorySelected) return false;
+    for (int i : m_aiOrder)
+        if (!m_abVoted[i] && m_map.HasTerritories(i)) return false;
+    m_fVotedTime += fDeltaTime;
+    return m_fVotedTime > kSuddenDeathWait;
 }
 
 // 0x8218e4a8 CGame::EnterState: the rule side effects of each state.
@@ -141,90 +219,125 @@ void CGame::EnterState(EGameState e) {
     const EGameState eFrom = m_eState;
     m_eState = e;
     const int iCurrent = RetCurrentPlayer();
+    CPlayerData& data = m_map.RetPlayerData();
     switch (e) {
     case EGameState::StartGame:
-        // Ceremony_StartGame fills the territories with Game.AddLittlePerson.
         m_iRound = 0;
         m_iOrderIndex = 0;
         m_iEliminated = 0;
         m_bDraw = false;
         m_iGameWinner = kNoOwner;
         m_fElapsed = 0.0f;
+        m_bSuddenDeathPlayed = false;
         // 0x8218bd0c
         m_iChallengeCount = 0;
         m_bUnbeaten = true;
         m_bChallengeOver = false;
         m_challengeResult = SChallengeResult{};
+        ClearVotes();
+        DetermineOrder();
         m_aiFinalOrder.assign(m_aiOrder.size(), kNoOwner);
-        if (m_pRandom) FillStartingTroops(m_options.bStorm, *m_pRandom);
-        else m_map.ResetTroopsToStart();
         break;
     case EGameState::StartTurn:
         // CMap 0x821c0d10 -> CPlayerData::InitNewRound; +0x2a4 remembers the
         // territory count for the end-of-turn tally.
         m_map.InitNewRound(iCurrent);
+        ClearVotes();
+        m_bNoQuarrelThisTurn = true;
+        m_bChallengeOver = false;
         m_iTerritoriesAtTurnStart = m_map.RetNumTerritories(iCurrent);
         break;
     case EGameState::Reinforcements:
-        // 0x821bbd40 then Ceremony_Reinforcements (Game.ReinforceTerritory).
+        // 0x821bbd40 and 0x821ba428: Ceremony_Reinforcements adds the turn's
+        // new troops with Game.ReinforceTerritory.
         m_map.ApplyReinforcements(iCurrent);
         m_map.StartReinforcement(iCurrent);
-        while (m_map.ReinforceTerritory()) {
-        }
+        ClearVotes();
         break;
     case EGameState::EndTurn:
+        while (m_map.ReinforceTerritory()) {  // any the ceremony left
+        }
+        if (m_bNoQuarrelThisTurn) SetReviewStat(EReviewStat::TurnsEnded, iCurrent, 0);
         if (iCurrent >= 0 && iCurrent < kMaxOwners) {
             if (m_map.RetNumTerritories(iCurrent) > m_iTerritoriesAtTurnStart)
                 m_aTally[iCurrent].iTurnsGained += 1;
             else
                 m_aTally[iCurrent].iTurnsNotGained += 1;
         }
-        EndTurn();
+        NextPlayer();
+        SetReviewStat(EReviewStat::LastRound, RetCurrentPlayer(), m_iRound);
+        break;
+    case EGameState::SelectingTerritory:
+        m_move = SPlayerMove{};
+        break;
+    case EGameState::Transfer:
+        // +0x25c..+0x265: what a cancelled transfer goes back to.
+        m_iFromTroops = m_map.RetTerritory(m_iFrom).RetNumTroops();
+        m_iToTroops = m_map.RetTerritory(m_iTo).RetNumTroops();
+        m_bFromUsed = m_map.RetTerritory(m_iFrom).RetIsUsed();
+        m_bToUsed = m_map.RetTerritory(m_iTo).RetIsUsed();
         break;
     case EGameState::Quarrel:
         m_iDefenderOwner = m_map.RetTerritory(m_iTo).RetOwnership();
+        m_iAttackerOwner = m_map.RetTerritory(m_iFrom).RetOwnership();
         ++m_iQuarrels;
+        ClearVotes();
+        m_bNoQuarrelThisTurn = false;
         // 0x821903dc: outside challenge mode the local player's attacks are
         // counted (the showdown score, 0x8284b6fc).
         if (!RetIsChallengeMode() && m_options.iLocalOwner != kNoOwner &&
-            m_map.RetTerritory(m_iFrom).RetOwnership() == m_options.iLocalOwner)
+            m_iAttackerOwner == m_options.iLocalOwner)
             ++m_iChallengeCount;
         break;
     case EGameState::RampageEnded:
         // 0x821ba420 -> CPlayerData 0x821cf3c0.
-        m_map.RetPlayerData().EndRampage(m_map);
+        data.EndRampage(m_map);
         break;
-    case EGameState::PlayerWipedOut:
-        RecordElimination(m_iDefenderOwner);
-        m_map.RetPlayerData().AwardWipedOutSpoils(iCurrent, m_iDefenderOwner);
+    case EGameState::PlayerWipedOut: {
+        const int n = RetNumPlayers();
+        SetReviewStat(EReviewStat::PlayersBeaten, m_iDefenderOwner, m_iEliminated);
+        SetReviewStat(EReviewStat::Place, m_iDefenderOwner, n - m_iEliminated - 1);
+        SetReviewStat(EReviewStat::MatchTime, m_iDefenderOwner, static_cast<int>(m_fElapsed));
+        ++m_iEliminated;
+        // meFinalOrder[players - eliminated] = the defender
+        if (m_iEliminated <= n) m_aiFinalOrder[n - m_iEliminated] = m_iDefenderOwner;
+        data.AwardWipedOutSpoils(iCurrent, m_iDefenderOwner);
         if (iCurrent >= 0 && iCurrent < kMaxOwners) m_aTally[iCurrent].iPlayersWipedOut += 1;
         break;
+    }
+    case EGameState::SuddenDeath:
+        m_bSuddenDeathPlayed = true;
+        break;
+    case EGameState::SuddenDeathResults:
+        SuddenDeathResults();
+        break;
     case EGameState::GameOver: {
-        int iSurvivors = 0, iSurvivor = kNoOwner;
-        for (int iOwner : m_aiOrder)
-            if (!RetIsEliminated(iOwner)) {
+        const int n = RetNumPlayers();
+        int iSurvivors = 0, iSurvivor = 0;
+        for (int i = 0; i < n; ++i)
+            if (!RetIsEliminated(i)) {
                 ++iSurvivors;
-                iSurvivor = iOwner;
+                iSurvivor = i;
             }
         if (m_bDraw) {
             m_iGameWinner = kNoOwner;
             for (int iOwner : m_aiOrder)
                 if (!RetIsEliminated(iOwner) && iOwner < kMaxOwners) m_aTally[iOwner].iGamesDrawn += 1;
-        } else if (iSurvivors == 1) {
-            m_iGameWinner = iSurvivor;
-        } else if (m_aiFinalOrder.empty() || m_aiFinalOrder[0] == kNoOwner) {
-            // A local player was wiped out in a single-player match: the
-            // game ends without a winner.
-            m_iGameWinner = kNoOwner;
         } else {
-            m_iGameWinner = m_aiFinalOrder[0];  // sudden death leader
-        }
-        if (m_iGameWinner != kNoOwner) {
+            m_iGameWinner = iCurrent;
+            if (!m_bSuddenDeathPlayed) {
+                SetReviewStat(EReviewStat::PlayersBeaten, iSurvivor, m_iEliminated);
+                SetReviewStat(EReviewStat::Place, iSurvivor, n - m_iEliminated - 1);
+                SetReviewStat(EReviewStat::MatchTime, iSurvivor, static_cast<int>(m_fElapsed));
+                if (m_iQuarrels > 0)
+                    SetReviewStat(EReviewStat::MatchTime, m_iDefenderOwner, static_cast<int>(m_fElapsed));
+            }
             if (!m_aiFinalOrder.empty()) m_aiFinalOrder[0] = m_iGameWinner;
-            if (m_iGameWinner < kMaxOwners) m_aTally[m_iGameWinner].iGamesWon += 1;
+            if (iCurrent >= 0 && iCurrent < kMaxOwners) m_aTally[iCurrent].iGamesWon += 1;
+            // 0x82190ffc
+            if (m_pChallengeData && iSurvivors == 1 && iSurvivor == m_options.iLocalOwner) EvaluateChallenge();
+            if (iSurvivors == 1) ScoreMatch();
         }
-        // 0x82190ffc -> 0x8218d400 / 0x8218d160
-        if (m_pChallengeData) EvaluateChallenge();
         break;
     }
     default:
@@ -233,79 +346,236 @@ void CGame::EnterState(EGameState e) {
     if (m_stateListener) m_stateListener(*this, eFrom, e);
 }
 
-// EnterState(PlayerWipedOut): meFinalOrder[players - ++eliminated] = owner.
-void CGame::RecordElimination(int iOwner) {
-    ++m_iEliminated;
-    int i = RetNumPlayers() - m_iEliminated;
-    if (i >= 0 && i < static_cast<int>(m_aiFinalOrder.size())) m_aiFinalOrder[i] = iOwner;
+// EnterState(EndTurn): play passes to the next player in the order that
+// still holds territory; the round counter increases when the order wraps.
+void CGame::NextPlayer() {
+    m_map.ApplyDamage();
+    const int iCount = RetNumPlayers();
+    for (int i = 0; i < iCount; ++i) {
+        if (++m_iOrderIndex >= iCount) {
+            m_iOrderIndex = 0;
+            ++m_iRound;
+        }
+        if (m_map.HasTerritories(m_aiOrder[m_iOrderIndex])) return;
+    }
 }
 
+// 0x82186ff8: the final score is what a player ends with, a troop counting
+// 50 spoils, spread over the rounds it took part in.
+void CGame::ScoreMatch() {
+    const CPlayerData& data = m_map.RetPlayerData();
+    for (int i = 0; i < RetNumPlayers() && i < kMaxOwners; ++i) {
+        int iScore = data.RetGameReviewStat(EReviewStat::QuarrelScore, i);
+        if (!RetIsEliminated(i))
+            iScore += (m_map.RetNumReinforcements(i) + m_map.RetNumTroops(i) + data.RetPowerups(i)) *
+                          CPlayerData::kSpoilsPerPowerup +
+                      data.RetOwnerData(i).iSpoilsOfWar;
+        SetReviewStat(EReviewStat::FinalScore, i,
+                      iScore / (data.RetGameReviewStat(EReviewStat::LastRound, i) + 1));
+    }
+}
+
+// CGame::Update 0x82194a5c..0x82194de0
 EGameState CGame::SelectingTerritory(IGameController& controller) {
     const int iCurrent = RetCurrentPlayer();
-    // Update 0x82193e70: when the match timer runs out during selection the
-    // game goes to sudden death.
-    if (m_options.fTimeLimit > 0.0f && m_fElapsed >= m_options.fTimeLimit)
-        return EGameState::SuddenDeathCeremony;
-    // EnterState(SelectingTerritory) 0x821bbf78: nothing left to move. In
-    // challenge mode the local player gets no end-of-turn prompt (0x8218fba0)
-    // and is still asked.
-    if (m_map.IsTurnOver(iCurrent) &&
-        !(RetIsChallengeMode() && iCurrent == m_options.iLocalOwner))
-        return EGameState::EndTurn;
-    SPlayerMove move = controller.ChooseMove(*this, iCurrent);
+    // 0x82194b28: a challenge that ran out of targets goes straight to the review.
+    if (m_bChallengeOver && RetIsChallengeMode() && iCurrent == m_options.iLocalOwner)
+        return EGameState::GameReviewSync;
+    if (m_fVotedTime > kSuddenDeathWait) return EGameState::SuddenDeathCeremony;
+    // EnterState(SelectingTerritory) 0x821bbf78: nothing left to move ends a
+    // computer's turn. The local player only gets the end-of-turn prompt for
+    // it (0x8218fba0), in challenge mode not even that.
+    if (m_map.IsTurnOver(iCurrent) && iCurrent != m_options.iLocalOwner)
+        return EGameState::Reinforcements;
+    m_move = controller.ChooseMove(*this, iCurrent);
     const int n = m_map.RetNumTerritories();
-    const bool bValid = move.iFrom >= 0 && move.iFrom < n && move.iTo >= 0 && move.iTo < n &&
-                        m_map.IsSelectable(move.iFrom, iCurrent);
-    if (move.eType == EPlayerMove::Attack && bValid && CanAttack(move.iFrom, move.iTo)) {
-        m_iFrom = move.iFrom;
-        m_iTo = move.iTo;
-        return EGameState::TerritorySelected;
+    if (m_move.eType == EPlayerMove::EndTurn || m_move.eType == EPlayerMove::Cancel ||
+        m_move.iFrom < 0 || m_move.iFrom >= n || !m_map.IsSelectable(m_move.iFrom, iCurrent))
+        return EGameState::Reinforcements;
+    if (m_move.eType != EPlayerMove::Select) {
+        const ESelectionType eWant =
+            m_move.eType == EPlayerMove::Attack ? ESelectionType::Attack : ESelectionType::Transfer;
+        if (m_move.iTo < 0 || m_move.iTo >= n || m_map.RetSelectionType(m_move.iFrom, m_move.iTo) != eWant)
+            return EGameState::Reinforcements;
     }
-    if (move.eType == EPlayerMove::Transfer && bValid &&
-        m_map.RetSelectionType(move.iFrom, move.iTo) == ESelectionType::Transfer) {
-        m_iFrom = move.iFrom;
-        m_iTo = move.iTo;
-        m_pendingTransfer = move;
-        return EGameState::TerritorySelected;
-    }
-    return EGameState::EndTurn;
+    m_iFrom = m_move.iFrom;
+    m_iTo = -1;
+    return EGameState::TerritorySelected;
 }
 
-EGameState CGame::ResolveMultiQuarrel(IGameController& controller, bool bSuddenDeath) {
+// CGame::Update 0x82194e4c..0x821952cc
+EGameState CGame::SelectingTarget(IGameController& controller) {
+    if (m_fVotedTime > kSuddenDeathWait) return EGameState::SuddenDeathCeremony;
+    if (m_move.eType == EPlayerMove::Select) {
+        m_move = controller.ChooseTarget(*this, RetCurrentPlayer(), m_iFrom);
+        if (m_move.eType == EPlayerMove::EndTurn) return EGameState::Reinforcements;
+        if (m_move.eType != EPlayerMove::Attack && m_move.eType != EPlayerMove::Transfer)
+            return EGameState::SelectingTerritory;
+        if (m_move.iTo < 0 || m_move.iTo >= m_map.RetNumTerritories()) return EGameState::SelectingTerritory;
+    }
+    switch (m_map.RetSelectionType(m_iFrom, m_move.iTo)) {
+    case ESelectionType::Attack:
+        m_iTo = m_move.iTo;
+        return EGameState::ZoomToFormation;
+    case ESelectionType::Transfer:
+        m_iTo = m_move.iTo;
+        return EGameState::Transfer;
+    default:
+        return EGameState::SelectingTerritory;
+    }
+}
+
+// 0x821889f0
+bool CGame::TransferTroop(bool bOut) {
+    if (m_eState != EGameState::Transfer) return false;
+    return bOut ? m_map.TransferTroop(m_iFrom, m_iTo) : m_map.TransferTroop(m_iTo, m_iFrom);
+}
+
+// CGame::Update 0x821952d0, 0x82188850 (confirm) and 0x821887c0 (cancel)
+EGameState CGame::Transfer(IGameController& controller) {
+    if (m_fVotedTime > kSuddenDeathWait) return EGameState::SuddenDeathCeremony;
+    const EPlayerMove eDone = controller.PlayTransfer(*this, m_move);
+    CTerritory& from = m_map.RetTerritory(m_iFrom);
+    CTerritory& to = m_map.RetTerritory(m_iTo);
+    const bool bUnchanged = from.RetNumTroops() == m_iFromTroops && to.RetNumTroops() == m_iToTroops;
+    if (eDone == EPlayerMove::Cancel || (eDone == EPlayerMove::Transfer && bUnchanged)) {
+        // 0x821bb900
+        from.SetNumTroops(m_iFromTroops);
+        to.SetNumTroops(m_iToTroops);
+        from.SetUsed(m_bFromUsed);
+        to.SetUsed(m_bToUsed);
+    } else if (eDone == EPlayerMove::Transfer) {
+        SetReviewStat(EReviewStat::TroopsTransferred, RetCurrentPlayer(), m_iFromTroops - from.RetNumTroops());
+    }
+    return eDone == EPlayerMove::EndTurn ? EGameState::Reinforcements : EGameState::SelectingTerritory;
+}
+
+void CGame::PlaySuddenDeath(IGameController& controller) {
     std::vector<int> aiOwners;
     for (int iOwner : m_aiOrder)
         if (!RetIsEliminated(iOwner)) aiOwners.push_back(iOwner);
-    std::vector<SSuddenDeathEntry> entries = controller.PlayMultiQuarrel(*this, aiOwners, bSuddenDeath);
-    for (SSuddenDeathEntry& e : entries) {
+    m_aSuddenDeath = controller.PlayMultiQuarrel(*this, aiOwners, true);
+    for (SSuddenDeathEntry& e : m_aSuddenDeath) {
         e.bHasTerritories = m_map.HasTerritories(e.iOwner);
-        // 0x821d6a70 (sudden death only; who-goes-first words score plainly).
-        e.iMultiplier = bSuddenDeath ? CQuarrel::RetSuddenDeathMultiplier(
-                                           m_map.RetPlayerData().RetPowerups(e.iOwner),
-                                           m_map.RetNumTroops(e.iOwner),
-                                           m_map.RetNumReinforcements(e.iOwner))
-                                     : 1;
+        e.iMultiplier = CQuarrel::RetSuddenDeathMultiplier(  // 0x821d6a70
+            m_map.RetPlayerData().RetPowerups(e.iOwner), m_map.RetNumTroops(e.iOwner),
+            m_map.RetNumReinforcements(e.iOwner));
     }
-    CQuarrel::RankSuddenDeath(entries);
-    if (!bSuddenDeath) {
-        // EnterState(WhoGoesFirst): the ranking becomes the turn order.
-        std::vector<int> aiOrder;
-        for (const SSuddenDeathEntry& e : entries) aiOrder.push_back(e.iOwner);
-        if (aiOrder.size() == m_aiOrder.size()) SetPlayerOrder(aiOrder);
-        return EGameState::LevelAssemble;
+    CQuarrel::RankSuddenDeath(m_aSuddenDeath);
+}
+
+// EnterState(SuddenDeathResults), 0x8218ed50: the places, best score first,
+// then the players who were already out. Nobody scoring is a draw, and so is
+// a tie for first.
+void CGame::SuddenDeathResults() {
+    const int n = std::min(RetNumPlayers(), kMaxOwners);
+    if (n == 0) return;
+    std::vector<int> aiOrder;
+    std::vector<float> afRank;
+    for (const SSuddenDeathEntry& e : m_aSuddenDeath) {
+        aiOrder.push_back(e.iOwner);
+        afRank.push_back(e.fRank);
     }
-    // EnterState(SuddenDeathResults): a draw when nobody scored; otherwise
-    // the leader becomes the current player and wins the GameOver state.
-    bool bAllFailed = true;
-    for (const SSuddenDeathEntry& e : entries)
-        if (e.fRank >= 1.0f) bAllFailed = false;
-    m_bDraw = bAllFailed;
-    for (size_t i = 0; i < entries.size() && i < m_aiFinalOrder.size(); ++i)
-        m_aiFinalOrder[i] = entries[i].iOwner;
-    if (!entries.empty()) {
-        auto it = std::find(m_aiOrder.begin(), m_aiOrder.end(), entries[0].iOwner);
-        if (it != m_aiOrder.end()) m_iOrderIndex = static_cast<int>(it - m_aiOrder.begin());
+    for (int i = static_cast<int>(aiOrder.size()); i < n; ++i) {
+        aiOrder.push_back(m_aiFinalOrder[i]);
+        afRank.push_back(0.0f);
     }
-    return EGameState::SuddenDeathResults;
+    const bool bNobodyScored = std::none_of(afRank.begin(), afRank.end(), [](float f) { return f >= 1.0f; });
+    m_bDraw = bNobodyScored;
+    int iPlace = bNobodyScored ? n - 1 : n;
+    bool bBelowFailed = false;  // the player below did not score either
+    for (int i = n - 1; i >= 0; --i) {
+        const int iOwner = aiOrder[i];
+        if (RetIsEliminated(iOwner)) {
+            --iPlace;
+            m_aiPlaces[i] = i;
+        } else {
+            const bool bTied = bNobodyScored || (bBelowFailed && afRank[i] < 1.0f) ||
+                               (i < n - 1 && afRank[i + 1] == afRank[i]);
+            if (bTied) {
+                m_aiPlaces[i] = iPlace;
+            } else {
+                --iPlace;
+                m_aiPlaces[i] = n == 4 && i == 1 && iPlace == 2 && afRank[1] == afRank[0] ? 2 : i;
+            }
+            SetReviewStat(EReviewStat::PlayersBeaten, iOwner, n - i - 1);
+            if (m_iEliminated + 1 < n) ++m_iEliminated;
+            SetReviewStat(EReviewStat::MatchTime, iOwner, static_cast<int>(m_fElapsed));
+            bBelowFailed = afRank[i] < 1.0f;
+        }
+        SetReviewStat(EReviewStat::Place, iOwner, m_aiPlaces[i]);
+        m_aiFinalOrder[i] = iOwner;
+    }
+    if (!m_bDraw) m_bDraw = std::find(m_aiPlaces.begin(), m_aiPlaces.begin() + n, 0) == m_aiPlaces.begin() + n;
+    const auto it = std::find(m_aiOrder.begin(), m_aiOrder.end(), aiOrder[0]);
+    if (it != m_aiOrder.end()) m_iOrderIndex = static_cast<int>(it - m_aiOrder.begin());
+}
+
+// 0x8218ad50: the local player is out, so the rest is not played. Each
+// computer player's word score is multiplied by its troops and powerups; the
+// lowest drop out until one is left, who becomes the current player.
+void CGame::ForceWinner(IGameController& controller) {
+    const int n = std::min(RetNumPlayers(), kMaxOwners);
+    std::vector<int> aiOwners;
+    for (int i = 0; i < n; ++i)
+        if (i != m_options.iLocalOwner && !RetIsEliminated(i)) aiOwners.push_back(i);
+    std::array<int, kMaxOwners> aiScores{};
+    for (const SSuddenDeathEntry& e : controller.PlayMultiQuarrel(*this, aiOwners, false))
+        aiScores[e.iOwner] = (m_map.RetPlayerData().RetPowerups(e.iOwner) + m_map.RetNumTroops(e.iOwner)) *
+                             CWordList::RetScoreForWord(e.sWord);
+    while (m_iEliminated < n - 1 && aiOwners.size() > 1) {
+        const auto lowest = std::min_element(aiOwners.begin(), aiOwners.end(),
+                                             [&](int a, int b) { return aiScores[a] < aiScores[b]; });
+        const int iOut = *lowest;
+        aiOwners.erase(lowest);
+        SetReviewStat(EReviewStat::PlayersBeaten, iOut, m_iEliminated);
+        SetReviewStat(EReviewStat::Place, iOut, n - m_iEliminated - 1);
+        SetReviewStat(EReviewStat::MatchTime, iOut, static_cast<int>(m_fElapsed));
+        ++m_iEliminated;
+        m_aiFinalOrder[n - m_iEliminated] = iOut;
+    }
+    if (aiOwners.empty()) return;
+    const auto it = std::find(m_aiOrder.begin(), m_aiOrder.end(), aiOwners[0]);
+    if (it != m_aiOrder.end()) m_iOrderIndex = static_cast<int>(it - m_aiOrder.begin());
+}
+
+// The quarrel's outcome: the words' statistics and spoils, then the map.
+void CGame::ApplyQuarrel(IGameController& controller) {
+    m_lastQuarrel = controller.PlayQuarrel(*this, m_iFrom, m_iTo);
+    const int iAttacker = m_iAttackerOwner;
+    if (m_lastQuarrel.bHasBestScores) {
+        // CQuarrel 0x821dc8d8 / 0x821dc904 -> CPlayerData 0x821ce6a0.
+        CPlayerData& data = m_map.RetPlayerData();
+        data.AddWordIQSample(iAttacker, m_lastQuarrel.iAttackerBestScore, m_lastQuarrel.iAttackerScore);
+        data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iDefenderBestScore,
+                             m_lastQuarrel.iDefenderScore);
+    }
+    {
+        // Spoils of war (DECOMP-142, DECOMP-209). 50 of them make a powerup, a backup troop.
+        CPlayerData& data = m_map.RetPlayerData();
+        const SQuarrelResult& r = m_lastQuarrel;
+        data.AwardWordSpoils(iAttacker, r.iAttackerScore, false);
+        data.AwardWordSpoils(m_iDefenderOwner, r.iDefenderScore, false);
+        for (const SOnlookerWord& w : r.aOnlookers) {
+            if (!m_map.HasTerritories(w.iOwner)) continue;  // 0x821bb758
+            data.AwardWordSpoils(w.iOwner, w.iScore, true);
+            if (r.iRackLength > 0 && static_cast<int>(w.sWord.size()) == r.iRackLength)
+                data.AddSpoilsOfWar(w.iOwner, CPlayerData::kAnagramSpoils);
+        }
+        if (r.bAttackerSolvedAnagram) data.AddSpoilsOfWar(iAttacker, CPlayerData::kAnagramSpoils);
+        if (r.bDefenderSolvedAnagram) data.AddSpoilsOfWar(m_iDefenderOwner, CPlayerData::kAnagramSpoils);
+        // The squad's wins are read before AttackerWins counts this one.
+        if (r.eWinner == EQuarrelWinner::Attacker)
+            data.AddSpoilsOfWar(iAttacker, CPlayerData::RetChestSpoils(r.iAttackerScore,
+                                                                       m_map.RetSquadWins(m_iFrom)));
+    }
+    m_historyFlags = SQuarrelHistoryFlags{};
+    if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker && iAttacker == m_options.iLocalOwner)
+        m_historyFlags = m_map.RetPlayerData().UpdateQuarrelHistory(
+            m_iDefenderOwner, m_map.RetNumTerritories(iAttacker), m_map.RetNumTerritories());
+    // No winner (Ceremony_NoWords): nothing changes.
+    if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker) m_map.AttackerWins(m_iFrom, m_iTo);
+    else if (m_lastQuarrel.eWinner == EQuarrelWinner::Defender) m_map.DefenderWins(m_iFrom, m_iTo);
 }
 
 // 0x82193608 CGame::Update: the transition out of the current state.
@@ -327,92 +597,24 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
         StartGame();
         return m_eState;
     case EGameState::StartGame:
-        eNext = m_options.bSkipWhoGoesFirst ? EGameState::LevelAssemble
-                                            : EGameState::WhoGoesFirstCeremony;
-        break;
     case EGameState::WhoGoesFirstCeremony: eNext = EGameState::WhoGoesFirst; break;
-    case EGameState::WhoGoesFirst: eNext = ResolveMultiQuarrel(controller, false); break;
+    case EGameState::WhoGoesFirst: eNext = EGameState::LevelAssemble; break;
     case EGameState::LevelAssemble: eNext = EGameState::StartTurn; break;
-    case EGameState::StartTurn: eNext = EGameState::Reinforcements; break;
-    case EGameState::Reinforcements: eNext = EGameState::SelectingTerritory; break;
+    case EGameState::StartTurn: eNext = EGameState::SelectingTerritory; break;
+    case EGameState::Reinforcements: eNext = EGameState::EndTurn; break;
     case EGameState::SelectingTerritory: eNext = SelectingTerritory(controller); break;
     case EGameState::TerritorySelected: eNext = EGameState::SelectingTargetTerritory; break;
-    case EGameState::SelectingTargetTerritory:
-        eNext = m_map.RetSelectionType(m_iFrom, m_iTo) == ESelectionType::Transfer
-                    ? EGameState::Transfer
-                    : EGameState::ZoomToFormation;
-        break;
-    case EGameState::Transfer:
-        for (int i = 0; i < m_pendingTransfer.iTroops; ++i)
-            if (!m_map.TransferTroop(m_iFrom, m_iTo)) break;
-        eNext = EGameState::SelectingTerritory;
-        break;
+    case EGameState::SelectingTargetTerritory: eNext = SelectingTarget(controller); break;
+    case EGameState::Transfer: eNext = Transfer(controller); break;
     case EGameState::ZoomToFormation: eNext = EGameState::PrepareForQuarrel; break;
     case EGameState::PrepareForQuarrel: eNext = EGameState::Quarrel; break;
-    case EGameState::Quarrel: {
-        m_lastQuarrel = controller.PlayQuarrel(*this, m_iFrom, m_iTo);
-        const int iAttacker = m_map.RetTerritory(m_iFrom).RetOwnership();
-        if (m_lastQuarrel.bHasBestScores) {
-            // CQuarrel 0x821dc8d8 / 0x821dc904 -> CPlayerData 0x821ce6a0.
-            CPlayerData& data = m_map.RetPlayerData();
-            data.AddWordIQSample(iAttacker, m_lastQuarrel.iAttackerBestScore, m_lastQuarrel.iAttackerScore);
-            data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iDefenderBestScore,
-                                 m_lastQuarrel.iDefenderScore);
-        }
-        {
-            // Spoils of war (DECOMP-142, DECOMP-209). 50 of them make a powerup, a backup troop.
-            CPlayerData& data = m_map.RetPlayerData();
-            const SQuarrelResult& r = m_lastQuarrel;
-            data.AwardWordSpoils(iAttacker, r.iAttackerScore, false);
-            data.AwardWordSpoils(m_iDefenderOwner, r.iDefenderScore, false);
-            for (const SOnlookerWord& w : r.aOnlookers) {
-                if (!m_map.HasTerritories(w.iOwner)) continue;  // 0x821bb758
-                data.AwardWordSpoils(w.iOwner, w.iScore, true);
-                if (r.iRackLength > 0 && static_cast<int>(w.sWord.size()) == r.iRackLength)
-                    data.AddSpoilsOfWar(w.iOwner, CPlayerData::kAnagramSpoils);
-            }
-            if (r.bAttackerSolvedAnagram) data.AddSpoilsOfWar(iAttacker, CPlayerData::kAnagramSpoils);
-            if (r.bDefenderSolvedAnagram) data.AddSpoilsOfWar(m_iDefenderOwner, CPlayerData::kAnagramSpoils);
-            // The squad's wins are read before AttackerWins counts this one.
-            if (r.eWinner == EQuarrelWinner::Attacker)
-                data.AddSpoilsOfWar(iAttacker, CPlayerData::RetChestSpoils(r.iAttackerScore,
-                                                                           m_map.RetSquadWins(m_iFrom)));
-        }
-        m_historyFlags = SQuarrelHistoryFlags{};
-        if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker && iAttacker == m_options.iLocalOwner)
-            m_historyFlags = m_map.RetPlayerData().UpdateQuarrelHistory(
-                m_iDefenderOwner, m_map.RetNumTerritories(iAttacker), m_map.RetNumTerritories());
-        ApplyQuarrelResult(m_iFrom, m_iTo, m_lastQuarrel);
-        const int iCurrent = RetCurrentPlayer();
-        if (iCurrent == m_options.iLocalOwner && iCurrent != kNoOwner) {
-            // 0x821927a0: the local player's attack was won when both
-            // territories now share an owner.
-            if (m_map.RetTerritory(m_iTo).RetOwnership() == m_map.RetTerritory(m_iFrom).RetOwnership()) {
-                if (RetIsChallengeMode()) ++m_iChallengeCount;
-            } else {
-                m_bUnbeaten = false;
-            }
-        }
-        if (RetIsChallengeMode() && !m_bChallengeOver) {
-            // 0x821927e0: with two or more owners left, challenge mode ends
-            // (Ceremony_ChallengeOver) once the current player has no
-            // enemy territory joined to its own (0x821bfd08).
-            int iOwnersLeft = 0;
-            for (int i = 0; i < RetNumPlayers(); ++i)
-                if (m_map.HasTerritories(i)) ++iOwnersLeft;
-            if (iOwnersLeft > 1 && m_map.RetAttackLinks(iCurrent).empty()) m_bChallengeOver = true;
-        }
+    case EGameState::Quarrel:
+        ApplyQuarrel(controller);
         // Update 0x821953cc.
-        if (m_bChallengeOver)
-            eNext = EGameState::GameOver;
-        else if (m_iDefenderOwner != kNoOwner && !m_map.HasTerritories(m_iDefenderOwner))
-            eNext = EGameState::PlayerWipedOut;
-        else if (m_map.RetPlayerData().RetIsRampage())
-            eNext = EGameState::RampageEnded;
-        else
-            eNext = EGameState::SelectingTerritory;
+        if (!m_map.HasTerritories(m_iDefenderOwner)) eNext = EGameState::PlayerWipedOut;
+        else if (m_map.RetPlayerData().RetIsRampage()) eNext = EGameState::RampageEnded;
+        else eNext = EGameState::SelectingTerritory;
         break;
-    }
     case EGameState::RampageEnded: eNext = EGameState::SelectingTerritory; break;
     case EGameState::PlayerWipedOut: {
         // Update 0x82195540: play on while two or more owners survive, unless
@@ -423,21 +625,31 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
             if (!RetIsEliminated(iOwner)) ++iSurvivors;
             else if (iOwner == m_options.iLocalOwner) bLocalOut = true;
         }
-        eNext = iSurvivors > 1 && (!bLocalOut || m_options.bLocalMultiplayer)
-                    ? EGameState::SelectingTerritory
-                    : EGameState::GameOver;
+        if (iSurvivors > 1 && (!bLocalOut || m_options.bLocalMultiplayer)) {
+            eNext = EGameState::SelectingTerritory;
+            break;
+        }
+        if (bLocalOut && !m_options.bLocalMultiplayer) ForceWinner(controller);
+        eNext = EGameState::GameOver;
         break;
     }
     case EGameState::EndTurn: eNext = EGameState::StartTurn; break;
     case EGameState::SuddenDeathCeremony: eNext = EGameState::SuddenDeath; break;
-    case EGameState::SuddenDeath: eNext = ResolveMultiQuarrel(controller, true); break;
+    case EGameState::SuddenDeath:
+        PlaySuddenDeath(controller);
+        eNext = EGameState::SuddenDeathResults;
+        break;
     case EGameState::SuddenDeathResults: eNext = EGameState::GameOver; break;
-    case EGameState::GameOver: eNext = EGameState::Finished; break;
+    case EGameState::GameOver: eNext = EGameState::GameReviewSync; break;
+    case EGameState::GameReviewSync: eNext = EGameState::GameReview; break;
+    case EGameState::GameReview: eNext = EGameState::Finished; break;
     default:
         return m_eState;
     }
-    // +0x2d0 match clock (not advanced in the review/leaving states).
-    m_fElapsed += fDeltaTime;
+    // +0x2d0 match clock
+    if (m_eState != EGameState::GameOver && m_eState != EGameState::GameReview &&
+        m_eState != EGameState::SuddenDeathResults)
+        m_fElapsed += fDeltaTime;
     ChangeState(controller, eNext);
     return m_eState;
 }

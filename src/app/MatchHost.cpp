@@ -13,10 +13,13 @@
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
+#include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
 #include "engine/Debug.h"
+#include "engine/Globals.h"
 #include "engine/System.h"
+#include "input/TactileFeedback.h"
 #include "game/ArtificialController.h"
 #include "game/PlayerArtificial.h"
 #include "script/CLuaManager.h"
@@ -52,23 +55,11 @@ public:
         h.aiTurn.StartTurn();
         h.aiMove.reset();
     }
-    game::SPlayerMove ChooseMove(game::CGame& game, int owner) override {
-        SHost& h = H();
-        game::SPlayerMove move;
-        if (IsLocal(owner)) {
-            move = h.pendingMove.value_or(game::SPlayerMove{});
-            h.pendingMove.reset();
-        } else {
-            move = h.aiMove ? *h.aiMove : h.ai->ChooseMove(game, owner);
-            h.aiMove.reset();
-        }
-        const game::CMap& map = game.RetMap();
-        const int n = map.RetNumTerritories();
-        h.moveFrom = move.iFrom;
-        h.moveTo = move.iTo;
-        h.moveAttacker = move.iFrom >= 0 && move.iFrom < n ? map.RetTerritory(move.iFrom).RetOwnership() : -1;
-        h.moveDefender = move.iTo >= 0 && move.iTo < n ? map.RetTerritory(move.iTo).RetOwnership() : -1;
-        return move;
+    // The selecting states wait in Step until HandleSelect or UpdateArtificialTurn has decided.
+    game::SPlayerMove ChooseMove(game::CGame& game, int) override { return TakeMove(game); }
+    game::SPlayerMove ChooseTarget(game::CGame& game, int, int) override { return TakeMove(game); }
+    game::EPlayerMove PlayTransfer(game::CGame& game, const game::SPlayerMove&) override {
+        return TakeMove(game).eType;
     }
     game::SQuarrelResult PlayQuarrel(game::CGame& game, int from, int to) override {
         SHost& h = H();
@@ -90,6 +81,23 @@ public:
             return h.quarrel.entries;
         }
         return h.ai->PlayMultiQuarrel(game, owners, suddenDeath);
+    }
+
+private:
+    static game::SPlayerMove TakeMove(const game::CGame& game) {
+        SHost& h = H();
+        const game::SPlayerMove move = h.pendingMove.value_or(game::SPlayerMove{});
+        h.pendingMove.reset();
+        const game::CMap& map = game.RetMap();
+        const auto ownerOf = [&map](int territory) {
+            return territory >= 0 && territory < map.RetNumTerritories() ? map.RetTerritory(territory).RetOwnership()
+                                                                         : -1;
+        };
+        h.moveFrom = move.iFrom;
+        h.moveTo = move.iTo;
+        h.moveAttacker = ownerOf(move.iFrom);
+        h.moveDefender = ownerOf(move.iTo);
+        return move;
     }
 };
 
@@ -115,6 +123,11 @@ game::CPlayerArtificial MakePlayer(int owner, int persona) {
     return game::CPlayerArtificial(owner, d, persona, rounds);
 }
 
+bool IsSelecting(EGameState state) {
+    return state == EGameState::SelectingTerritory || state == EGameState::SelectingTargetTerritory ||
+           state == EGameState::Transfer;
+}
+
 // ---- HUD model -------------------------------------------------------------------
 
 void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
@@ -122,7 +135,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     ui::SHudModel& m = h.model;
     m = ui::SHudModel{};
     game::CGame* g = Game();
-    if (!g || paused || h.phase == EMatchPhase::Assembling) {
+    if (!g || paused) {
         m.visible = false;
         return;
     }
@@ -134,14 +147,13 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     const int current = g->RetCurrentPlayer();
     m.cursorOwner = current;
     const EGameState state = g->RetState();
-    // The troop-count flags belong to the map view: they go away for the quarrel and the
-    // winner view / ceremonies that follow it (DECOMP-143).
-    if (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
+    // The troop-count flags belong to the map view: they come with the first turn, and go away for
+    // the quarrel and the winner view / ceremonies that follow it (DECOMP-143).
+    if (state <= EGameState::LevelAssemble || state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
         state == EGameState::Quarrel || state == EGameState::RampageEnded || state == EGameState::PlayerWipedOut ||
         state == EGameState::GameOver || h.quarrel.active)
         for (ui::SHudTerritory& t : m.territories) t.visible = false;
-    const bool localTurn = IsLocal(current) &&
-                           (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected);
+    const bool selecting = IsSelecting(state);
     if (current >= 0 && state != EGameState::Finished)
         m.banner = CGameGlobals::RetGameText().get("InfoBar_TurnPlayerInfo1");
     if (m.banner.find("%s") != std::string::npos)
@@ -149,21 +161,23 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
     if (h.ceremonyThread >= 0) m.centre = h.orderText;
     else h.orderText.clear();
-    if (localTurn && state == EGameState::SelectingTerritory && !waiting) {
+    if (selecting && !waiting) {
+        const ESelect select = RetSelect();
         m.cursor = h.cursor;
         m.source = h.source;
-        m.target = h.select == ESelect::Transfer ? h.target : -1;
-        m.promptSelect = h.select == ESelect::Source;
-        m.promptDeselect = h.select == ESelect::Target;
-        m.promptEndTurn = h.select == ESelect::Source && CGameGlobals::RetGameHost().RetEndTurnActive();
-        m.promptEndTurnCentre = g->RetMap().IsTurnOver(current);
-        m.promptTransfer = h.select == ESelect::Transfer;
-        m.transferCount = h.transferCount;
-    }
-    if (current >= 0 && !localTurn && state == EGameState::SelectingTerritory && !waiting) {
-        m.cursor = h.cursor;
-        m.source = h.source;
-        m.target = h.target;
+        m.target = select == ESelect::Transfer ? h.target : -1;
+        m.promptTransfer = select == ESelect::Transfer && IsLocal(current);
+        m.transferCount = h.troopsMoved;
+        if (h.turnTimer.RetState() != audio::CTimerSounds::EState::Idle)
+            m.timer = std::max(0.0f, h.turnTimer.RetTimeLeft());
+        if (IsLocal(current)) {  // 0x8218daa8
+            const bool nothingLeft = g->RetMap().IsTurnOver(current) && !g->RetIsChallengeMode();
+            m.promptEndTurn = select == ESelect::Source && RetMayEndTurn();
+            m.promptEndTurnCentre = m.promptEndTurn && nothingLeft;
+            m.promptSelect = (select == ESelect::Source && !m.promptEndTurnCentre) ||
+                             (select == ESelect::Target && h.cursor >= 0 && h.cursor != h.source);
+            m.promptDeselect = select == ESelect::Target;
+        }
     }
     // Spotlight (Tutorial.lua): the selector ring marks the territory.
     const auto& spot = CGameGlobals::RetGameHost().RetSpotLight();
@@ -183,63 +197,59 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
 void OnStateEntered(EGameState prev, EGameState next) {
     SHost& h = H();
     game::CGame* g = Game();
-    CGameGlobals::RetGameHost().SetState(next);
+    script::CGameHost& host = CGameGlobals::RetGameHost();
+    if (prev == EGameState::GameReview) host.DarkenTo(0.0f);
+    host.EnterState(next);
     const int current = g->RetCurrentPlayer();
     Log("%s (player %d)", game::RetGameStateName(next), current);
     if (prev == EGameState::Quarrel) {
         ApplyQuarrelResult();
         ResetSelection();
+        ResetTurnTimer();
     }
+    if (prev == EGameState::LevelAssemble)
+        if (CLevelView* view = CGameGlobals::RetLevelView()) view->SetAllTerritoriesVisible(true);
     switch (next) {
-    case EGameState::WhoGoesFirstCeremony:
-        RunCeremony("Ceremony_WhoGoesFirst");  // "Player order challenge"
-        break;
-    case EGameState::WhoGoesFirst:
-        RunCeremony("Ceremony_WhoGoesFirstStart");  // Ready / Go, then the word quarrel
-        break;
-    case EGameState::LevelAssemble:
-    case EGameState::StartTurn:
-        if (next == EGameState::StartTurn || next == EGameState::LevelAssemble) h.fx->ClearResult();  // no banner/info bar into a turn
-        if (prev == EGameState::WhoGoesFirst || (prev == EGameState::StartGame && h.setup.skipWhoGoesFirst)) {
-            // The avatars of the original move to their corners in turn
-            // order; squabble spells the order out in the centre.
-            h.orderText.clear();
-            int place = 1;
-            for (const int owner : g->RetPlayerOrder()) {
-                if (!h.orderText.empty()) h.orderText += "   ";
-                h.orderText += std::to_string(place++) + ". " + CMatchHost::RetPlayerName(owner);
-            }
-            RunCeremony("Ceremony_WhoGoesFirstResults");
+    case EGameState::WhoGoesFirst: {
+        for (size_t i = 0; i < h.lastOrder.size(); ++i)  // 0x821a2358
+            h.lastOrder[i] = i < g->RetPlayerOrder().size() ? g->RetPlayerOrder()[i] : -1;
+        // The avatars of the original move to their corners in turn
+        // order; squabble spells the order out in the centre.
+        h.orderText.clear();
+        int place = 1;
+        for (const int owner : g->RetPlayerOrder()) {
+            if (!h.orderText.empty()) h.orderText += "   ";
+            h.orderText += std::to_string(place++) + ". " + CMatchHost::RetPlayerName(owner);
         }
-        if (next == EGameState::LevelAssemble) break;
-        ResetSelection();
-        h.cursor = -1;
-        if (IsLocal(current))
-            RunCeremony(g->RetIsChallengeMode() ? "Ceremony_StartYourTurnChallenge" : "Ceremony_StartYourTurn");
-        else
-            RunCeremony("Ceremony_StartTurn");
         break;
-    case EGameState::EndTurn:
-        RunCeremony("Ceremony_EndTurn");
+    }
+    case EGameState::StartTurn:
+        h.fx->ClearResult();  // no banner/info bar into a turn
+        ResetSelection();
+        ResetTurnTimer();
+        h.cursor = -1;
         break;
     case EGameState::SelectingTerritory:
-        if (!IsLocal(current)) h.source = h.target = -1;
+        if (prev == EGameState::Transfer && h.troopsMoved != 0) ResetTurnTimer();
+        h.source = h.target = -1;
+        h.troopsMoved = 0;
+        h.cameraKey = -1;
+        StartTurnTimer();
         break;
-    // ESTIMATE: the waits below; the original stays in these states until its ceremony or animation
-    // ends (CGame::Update 0x82193608).
-    case EGameState::Transfer:
+    case EGameState::Reinforcements:
+    case EGameState::SuddenDeathCeremony:
+        h.turnTimer.Stop();
         ResetSelection();
-        h.delay = 0.4f;
         break;
     case EGameState::ZoomToFormation:
-    case EGameState::PrepareForQuarrel:
-        h.delay = 0.3f;
-        break;
-    case EGameState::PlayerWipedOut:
-        h.delay = 1.0f;
+        h.turnTimer.Stop();
+        if (IsLocal(h.moveDefender)) CGameGlobals::RetTactileFeedback().SetPattern(3);  // the local player is attacked
         break;
     case EGameState::GameOver:
-        h.delay = 3.0f;
+        if (h.setup.tutorial) {  // the tutorial has been played
+            CPlayerProfile::RetStorage().Set(XBJam::CStorage::kTutorialDone, 1);
+            CPlayerProfile::Save();
+        }
         break;
     case EGameState::Finished:
         ++h.matchesFinished;
@@ -247,12 +257,14 @@ void OnStateEntered(EGameState prev, EGameState next) {
     default:
         break;
     }
+    StartStateCeremony(prev, next);
 }
 
 void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     SHost& h = H();
     game::CGame* g = Game();
     const EGameState state = g->RetState();
+    if (g->RetTutorialSuspended()) return;  // until the script proceeds
     switch (state) {
     case EGameState::Finished:
         if (!h.playAgainOpened) {
@@ -265,12 +277,21 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
         }
         return;
     case EGameState::SelectingTerritory:
-        if (IsLocal(g->RetCurrentPlayer())) {
-            HandleSelect(in, screen, dt);
-            if (!h.pendingMove) return;
-        } else if (h.ai->RetPlayer(g->RetCurrentPlayer()) && !UpdateArtificialTurn(dt)) {
-            return;
+    case EGameState::SelectingTargetTerritory:
+    case EGameState::Transfer:
+        if (g->RetIsChallengeOver() && IsLocal(g->RetCurrentPlayer())) break;
+        if (g->UpdateVotes(dt)) break;
+        if (state == EGameState::SelectingTerritory && !IsLocal(g->RetCurrentPlayer()) &&
+            g->RetMap().IsTurnOver(g->RetCurrentPlayer()))
+            break;  // nothing to ask for
+        if (UpdateTurnTimer(dt)) {
+            h.pendingMove = game::SPlayerMove{};  // time is up: the turn ends
+            break;
         }
+        FollowSelection();
+        if (IsLocal(g->RetCurrentPlayer())) HandleSelect(in, screen, dt);
+        else UpdateArtificialTurn(dt);
+        if (!h.pendingMove) return;
         break;
     case EGameState::Quarrel:
         if ((LocalInQuarrel() || LocalCanWatch()) && !h.quarrel.done) {
@@ -279,10 +300,9 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
             if (!h.quarrel.done) return;
         }
         break;
-    case EGameState::WhoGoesFirst:
     case EGameState::SuddenDeath:
         if (h.setup.localOwner >= 0 && !h.quarrel.done) {
-            if (!h.quarrel.active) BeginQuarrel(true, state == EGameState::SuddenDeath);
+            if (!h.quarrel.active) BeginQuarrel(true, true);
             UpdateQuarrel(in, dt);
             if (!h.quarrel.done) return;
         }
@@ -295,6 +315,40 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     if (next != state) OnStateEntered(state, next);
 }
 
+// Which player starts from each of the level's positions: at random (0x82131c98), except in the
+// tutorial (0x821a2ff0).
+std::vector<int> StartingPositions(const SMatchSetup& setup) {
+    if (setup.tutorial) return {1, 2, 0};
+    std::vector<int> positions;
+    for (int i = 0; i < setup.numPlayers; ++i) positions.push_back(i);
+    for (int i = setup.numPlayers - 1; i > 0; --i)
+        std::swap(positions[i], positions[CGameGlobals::RetRandom().RetRandInt(i)]);
+    return positions;
+}
+
+// 0x821a2740: the pause menu holds the entities and the scripts, with its sounds (0x8218e3b8).
+void SetPaused(bool paused) {
+    SHost& h = H();
+    if (h.pausedLastFrame == paused) return;
+    h.pausedLastFrame = paused;
+    if (CEntityManager* entities = CGlobals::RetEntityManager()) entities->SetPaused(paused);
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->SetPaused(paused);
+    audio::CGameSounds::OnGamePaused(paused);
+}
+
+void StopScripts() {
+    SHost& h = H();
+    h.ceremonyThread = h.tutorialThread = -1;
+    h.ceremonyQueue.clear();
+    if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
+}
+
+// 0x8218e3b8: the states Start does nothing in.
+bool MayPause(EGameState state) {
+    return state != EGameState::GameReviewSync && state != EGameState::GameReview && state != EGameState::PlayAgain &&
+           state != EGameState::Leaving && state != EGameState::Left && state != EGameState::Finished;
+}
+
 }  // namespace
 
 // ---- CMatchHost ---------------------------------------------------------------------
@@ -304,20 +358,17 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     Stop();
     h.setup = setup;
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
-    if (!CGameGlobals::LoadLevel(setup.level, setup.assemble)) return false;
+    if (!CGameGlobals::LoadLevel(setup.level, true, StartingPositions(setup))) return false;
     game::CGame* g = Game();
     std::vector<int> order;
     for (int i = 0; i < setup.numPlayers; ++i) order.push_back(i);
-    // 0x8218ea44 (state WhoGoesFirst): without the word quarrel the order is decided
-    // automatically; the Results ceremony then shuffles the avatars into it.
-    if (setup.shuffleOrder)
-        for (int i = static_cast<int>(order.size()) - 1; i > 0; --i)
-            std::swap(order[i], order[CGameGlobals::RetRandom().RetRandInt(i)]);
     g->SetPlayerOrder(order);
     g->SetRandom(&CGameGlobals::RetRandom());
     game::SGameOptions options;
     options.iLocalOwner = setup.localOwner >= 0 ? setup.localOwner : game::kNoOwner;
-    options.bSkipWhoGoesFirst = setup.skipWhoGoesFirst;
+    options.bKeepOrder = setup.fixedOrder || setup.tutorial;
+    options.bTutorial = setup.tutorial;
+    options.aiLastOrder = h.lastOrder;
     g->SetOptions(options);
 
     game::CAIData& aiData = CGameGlobals::RetAIData();
@@ -337,6 +388,8 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     if (!h.fx)
         h.fx = std::make_unique<ui::CCeremonyHud>(CGameGlobals::RetRenderManager(), CGameGlobals::RetMenuFont());
     CGameGlobals::RetGameHost().ResetHud();
+    CGameGlobals::RetGameHost().SetEndTurnActive(!setup.tutorial);
+    CGameGlobals::RetQuarrelHost().SetTutorial(setup.tutorial);
     h.active = true;
     h.quarrel = SQuarrelUi{};
     h.playAgainOpened = false;
@@ -345,17 +398,23 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     h.ceremonyThread = -1;
     h.cursor = -1;
     ResetSelection();
-    h.assembleThread = setup.assemble ? CGameGlobals::StartScriptThread("Ceremony_LevelAssemble") : -1;
-    h.phase = EMatchPhase::Assembling;
+    ResetTurnTimer();
+    h.phase = EMatchPhase::Playing;
     XBJam::CGameInput::Get().gameAllowed = true;  // 0x821a7ad8
     XBJam::CGameInput::Get().allowed = true;
     Log("Match on %s", setup.level, 0);
+    const EGameState before = g->RetState();
+    g->StartGame();
+    OnStateEntered(before, g->RetState());
     return true;
 }
 
 void CMatchHost::Stop() {
     SHost& h = H();
     if (!h.active) return;
+    SetPaused(false);
+    StopScripts();
+    h.turnTimer.Stop();
     h.active = false;
     h.phase = EMatchPhase::None;
     if (h.hud) h.hud->Hide();
@@ -414,7 +473,7 @@ void CMatchHost::Update(float dt) {
     UpdateMapPresentation(dt);
     const std::vector<ui::SHudTerritory> screen = TerritoriesOnScreen();
     if (paused) {
-        h.pausedLastFrame = true;
+        SetPaused(true);
         h.injected.clear();
         h.injectedText.clear();
         BuildHud(screen, true);
@@ -423,7 +482,7 @@ void CMatchHost::Update(float dt) {
         return;
     }
     if (h.pausedLastFrame) {
-        h.pausedLastFrame = false;
+        SetPaused(false);
         h.inputHold = 2;  // the press that closed the menu is not a game press
     }
     SInput in = ReadInput();
@@ -431,54 +490,35 @@ void CMatchHost::Update(float dt) {
         --h.inputHold;
         in = SInput{};
     }
-    if (in.start && h.phase == EMatchPhase::Playing && fe) {
+    if (in.start && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
         fe->NavigateForward(fe->RetCurrentScene(), "PauseScene.xur", 0);
         return;
     }
-    // A waiting play pal tip takes A first.
-    auto& pal = CGameGlobals::RetGameHost().RetPlayPal();
-    if (in.a && pal.waitForConfirm && !pal.tips.empty()) {
-        CGameGlobals::RetGameHost().ConfirmPlayPalTip();
-        in.a = false;
+    // A play pal tip keeps the input from the game (0x8284aa59) until A has moved past it.
+    const script::SPlayPal& pal = CGameGlobals::RetGameHost().RetPlayPal();
+    if (pal.waitForConfirm && !pal.tips.empty()) {
+        if (in.a || in.click) CGameGlobals::RetGameHost().ConfirmPlayPalTip();
+        in = SInput{};
+        h.injected.clear();
+        h.injectedText.clear();
     }
 
-    if (h.phase == EMatchPhase::Assembling) {
-        XBJam::CLuaManager* lua = script::RetEngineLuaManager();
-        h.ceremonyWait += dt;
-        if (h.assembleThread >= 0 && lua && lua->RetIsThreadRunning(h.assembleThread) &&
-            h.ceremonyWait < 60.0f) {
-            BuildHud(screen, false);
-            if (h.hud) h.hud->Sync(h.model, dt);
-            UpdateCeremonyFx(screen, dt);
-            return;
-        }
-        // The assemble ceremony dropped the troops in; fill any it missed.
-        g->FillStartingTroops(false, CGameGlobals::RetRandom());
-        if (CLevelView* view = CGameGlobals::RetLevelView()) view->SetAllTerritoriesVisible(true);
-        h.ceremonyWait = 0.0f;
-        h.phase = EMatchPhase::Playing;
-        g->StartGame();
-        CGameGlobals::RetGameHost().SetState(g->RetState());
-        RunCeremony("Ceremony_StartGame");  // 0x8218e5cc: the level welcome
-    }
     if (h.phase == EMatchPhase::Playing || h.phase == EMatchPhase::PlayAgain) {
         h.clock += dt;
+        if (h.delay > 0.0f) h.delay -= dt / std::max(h.pacing, 0.0001f);
         // Up to a few state transitions per frame while nothing waits.
         // Scripted presses wait until the game is ready for them.
         bool consumed = false;
         for (int i = 0; i < 4; ++i) {
             if (CeremonyRunning(i == 0 ? dt : 0.0f)) break;
-            if (h.delay > 0.0f) {
-                if (i == 0) h.delay -= dt / std::max(h.pacing, 0.0001f);
-                break;
-            }
+            if (h.delay > 0.0f) break;
             const EGameState before = g->RetState();
             const bool quarrelBefore = h.quarrel.active;
             Step(in, screen, i == 0 ? dt : 0.0f);
             consumed = true;
             in = SInput{};
             if (g->RetState() == before && (h.quarrel.active || quarrelBefore || before == EGameState::Finished ||
-                                            before == EGameState::SelectingTerritory))
+                                            IsSelecting(before)))
                 break;
         }
         if (consumed) {
@@ -500,8 +540,7 @@ const ui::SHudModel& CMatchHost::RetHud() { return H().model; }
 int CMatchHost::RetMatchesFinished() { return H().matchesFinished; }
 
 int CMatchHost::RetTransferSize() {
-    SHost& h = H();
-    return h.select == ESelect::Transfer ? h.transferCount : 0;
+    return H().troopsMoved;
 }
 
 std::string CMatchHost::RetPlayerName(int owner) {
@@ -511,6 +550,12 @@ std::string CMatchHost::RetPlayerName(int owner) {
     if (h.ai)
         if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) return p->RetData().sName;
     return "Player " + std::to_string(owner + 1);
+}
+
+int CMatchHost::RetPersona(int owner) {
+    const SHost& h = H();
+    const game::CPlayerArtificial* p = h.ai && owner >= 0 ? h.ai->RetPlayer(owner) : nullptr;
+    return p ? p->RetPersona() : -1;
 }
 
 void CMatchHost::InjectButton(XBJam::EInputButton button) { H().injected.push_back(button); }

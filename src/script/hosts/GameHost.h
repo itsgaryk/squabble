@@ -33,7 +33,23 @@ public:
         // In-game screens (DECOMP-67/59), all optional:
         std::function<std::string(int)> playerName;  // owner -> name (CPlayer +0x... wide name)
         std::function<int()> localOwner;             // 0x821a2348, -1 when nobody plays locally
-        std::function<int()> transferSize;           // 0x821bb738: troops in the pending transfer
+        std::function<int()> transferSize;           // +0x25c less the troops left in the squad
+        std::function<std::string(std::string_view)> text;  // RetText of a game text key
+        std::function<std::string()> levelFile;      // CMap +0x6c: "Q1_Forest_2Player.txt"
+        std::function<void(int)> vibrate;            // CTactileFeedback::SetPattern 0x821ef2a0
+        std::function<int(int)> personaType;         // CPlayer vtable +0x48: a computer player's type
+    };
+    // Light rays entity (+0x300, 0x82187880).
+    struct SLightRays {
+        bool active = false;
+        float x = 0.0f, y = 0.0f, scale = 1.0f;
+    };
+    // The level panel of Game.StartLevelCermony / EndLevelCermony (0x821a25c0, 0x821a25d8). It
+    // slides between (640, -400) and (640, 175) at scale 1.4 in 0.3 s.
+    struct SLevelPanel {
+        bool shown = false;      // on its way to (640, 175), or there
+        bool opened = false;     // stage 1 played its flash
+        int medal = 3;           // EMedal: the best one so far, then the one just won
     };
     // Game.StartSpotLight / PanSpotLight / EndSpotLight.
     struct SSpotLight {
@@ -52,15 +68,17 @@ public:
     void SetCameraState(int state) override;          // 0x821872a0 -> CMap 0x821bd7e8
     void WaveLittlePeople() override;                 // 0x821872e8 -> CMap 0x821ba328
     bool GetCameraFinished() override;                // 0x8218a4b0
-    void DarkenTo(float amount) override { mfDarken = amount * 0.5f; }     // 0x821879e0
-    // 0x8218a750: stage 2 shows the medal and plays its Level_Complete_* cue.
-    void EndLevelCermony(int stage) override;
+    void DarkenTo(float amount) override;             // 0x821879e0
+    void StartLevelCermony(int stage) override;       // 0x82189aa0
+    void EndLevelCermony(int stage) override;         // 0x8218a750
     // 0x82189a20: the front-end flag (0x8284b6d8), or the running game's.
     bool RetIsChallengeMode() override;
     void SetChallengeMode(bool challenge) { mbChallengeMode = challenge; }
     // 0x8218a360: the running game's state, else the last SetState.
     std::string RetState() override;
     void SetState(game::EGameState state) { msState = game::RetGameStateName(state); }
+    // CGame::EnterState 0x8218e4a8: the names and flags the ceremonies of `state` read back.
+    void EnterState(game::EGameState state);
     void SetNextAnagram(std::string_view letters, std::string_view word1, std::string_view word2,
                         std::string_view word3) override;                   // 0x82187e70
     void SetNextAIMove(int from, int to) override;                          // 0x82187f68
@@ -80,10 +98,33 @@ public:
     // ---- In-game screens (DECOMP-67/59) ----
     void SetCurrentPlayerName() override;                        // 0x8218a500: dynamic text 1
     void SetCeremonyName() override;                             // 0x8218a588
+    void SetWipedPlayerName() override;                          // 0x8218a610
+    void SetSurvivorNames() override;                            // 0x8218a698
+    void SetMapName() override;                                  // 0x8218b838
+    void SetLinkingVerb() override;                              // 0x8218b7b0
+    void RetRoundText() override;                                // 0x8218b9a0
+    void Vibrate(int strength) override;                         // 0x82187638
+    void ReadySuddenDeath() override { mbSuddenDeathReady = true; }  // 0x82187850 -> 0x82187688
+    void SuddenDeath() override;                                 // 0x821898d8
+    void CreateLightRays(float x, float y, float scale) override { mLightRays = {true, x, y, scale}; }  // 0x82187928
+    void StopLightRays() override { mLightRays.active = false; }  // 0x821879a8
+    void ReadyStormLevel() override;                             // 0x82187ab8 -> 0x82187a28
+    void ClearPlayers() override;                                // 0x82189fc8 -> 0x82187c68
+    std::string RetGameWonCeremony() override;                   // 0x82189808
+    std::string RetPlayerKnockedOutCeremony() override;          // 0x82189870
+    bool RetHasTargetSpoils() override { return mbTargetSpoils; }  // 0x82187be0
+    void StartYouWipedOutTransfer() override;                    // 0x821899f0 -> 0x82189928
+    void EndYouWipedOutTransfer() override;                      // 0x82187b70
+    bool RetWorldSeries() override;                              // 0x82189a70
+    // 0x82187bb0 / 0x8218b8d0: Xbox achievements; squabble has none to unlock.
+    bool RetAchievementUnlocked() override { return false; }
+    void TriggerAchievement() override {}
+    // 0x82187188 sets a flag the camera reads; no script calls it.
+    void SetOverviewCamera() override { mbOverviewCamera = true; }
     bool RetIsPlayerLocal() override;                            // 0x82187128
     void StartAvatarAction(int player, int action) override;     // 0x821875d8
     void SetTerritoryFlashing(int territory, bool flashing) override;  // 0x8218a1b0
-    int RetTransferSize() override;                              // 0x8218ab98 -> 0x821bb738
+    int RetTransferSize() override;                              // 0x8218ab98
     void SetEndTurnActive(bool active) override { mbEndTurnActive = active; }  // 0x8218a3e0
     void StartSpotLight(int territory, float time) override;    // 0x82187fc0
     void PanSpotLight(int territory, float time) override;      // 0x821880b0
@@ -106,6 +147,8 @@ public:
     const SPlayPal& RetPlayPal() const { return mPlayPal.RetState(); }
     const SSpotLight& RetSpotLight() const { return mSpotLight; }
     bool RetTerritoryFlashing(int territory) const;
+    // CTerritory +0x131: the tutorial lets its player choose this territory.
+    bool RetTerritorySelectable(int territory) const { return !mbFlashing || territory == miFlashing; }
     bool RetEndTurnActive() const { return mbEndTurnActive; }
     struct SAvatarAction {
         int player;
@@ -117,7 +160,13 @@ public:
     // State read back by the game flow.
     int RetFinalPlacing() const { return miFinalPlacing; }
     int RetUnlockedPlayer() const { return miUnlockedPlayer; }
-    float RetDarken() const { return mfDarken; }
+    float RetDarken() const { return mfDarken; }  // opacity of the darkening sheet
+    const SLightRays& RetLightRays() const { return mLightRays; }
+    const SLevelPanel& RetLevelPanel() const { return mPanel; }
+    // 0x82187688: the avatars line up for the sudden death.
+    bool RetSuddenDeathReady() const { return mbSuddenDeathReady; }
+    // +0x2d8: the spoils in the chest that flies to the winner; 0 when none is due.
+    int RetSpoilsChest() const { return miSpoilsChest; }
     const std::string& RetNextAnagram() const { return msNextAnagram; }
     const std::vector<std::string>& RetNextAnagramWords() const { return masNextWords; }
     int RetNextAIMoveFrom() const { return miNextAIMove[0]; }
@@ -127,6 +176,11 @@ public:
     void ResetLevelAssemble() { miTerritoriesAdded = 0; }
 
 protected:
+    std::string PlayerName(int owner) const;
+    std::string YouOrName(int owner) const;
+    int LocalOwner() const { return mServices.localOwner ? mServices.localOwner() : -1; }
+    void AllAvatars(int action);
+    int LevelWorld() const;
     game::CGame* Game() const { return mServices.game ? mServices.game() : nullptr; }
     SServices mServices;
 
@@ -134,14 +188,32 @@ private:
     int miTerritoriesAdded = 0;
     int miFinalPlacing = -1;      // 0x82848150
     int miUnlockedPlayer = -1;    // 0x82848158
-    float mfDarken = 0.0f;        // 0x8285030c
+    // The sheet fades from mfDarkenFrom to mfDarkenTo in half a second (0x82186be8).
+    float mfDarken = 0.0f;
+    float mfDarkenFrom = 0.0f;    // +0x308
+    float mfDarkenTo = 0.0f;      // +0x30c
+    float mfDarkenTime = 0.0f;    // +0x310: time left
+    int miTurnPlayer = 0;         // 0x8284815c
+    bool mbTurnLocal = false;     // 0x82848161
+    bool mbCeremonyLocal = false;  // 0x82848160
+    std::string msTurnName;       // 0x827e4054
+    std::string msCeremonyName;   // 0x827e4070
+    std::string msWipedName;      // 0x827e408c
+    std::vector<std::string> masSurvivors;  // 0x82848164, 0x82848180
+    bool mbTargetSpoils = false;  // 0x82848162
+    int miSpoilsChest = 0;        // +0x2d8
+    bool mbSuddenDeathReady = false;
+    bool mbOverviewCamera = false;
+    SLightRays mLightRays;        // +0x300
+    SLevelPanel mPanel;
     bool mbChallengeMode = false;
     int miChallengeLevelId = -1;  // 0x8284b6e4
     std::string msState = game::RetGameStateName(game::EGameState::NoState);
     std::string msNextAnagram;               // 0x82848138
     std::vector<std::string> masNextWords;   // 0x8284811c, 9 bytes each
     int miNextAIMove[2] = {-1, -1};          // 0x82848114 / 0x82848118
-    std::vector<bool> mabFlashing;
+    int miFlashing = -1;                     // +0x390
+    bool mbFlashing = false;                 // +0x394
     bool mbEndTurnActive = true;             // 0x8285038c
     SSpotLight mSpotLight;                   // 0x82848148
     CPlayPalTips mPlayPal;

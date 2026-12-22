@@ -12,7 +12,8 @@ namespace script {
 struct SPlayPal {
     bool visible = false;               // PlayPalAppear / PlayPalDisappear
     std::vector<std::string> tips;      // text keys still to show
-    bool waitForConfirm = false;        // PlayPalWaitTips: A moves to the next tip
+    bool waitForConfirm = false;        // a tip holds the game's input until A moves to the next one
+    bool stay = false;                  // PlayPalWaitTips: still there after the last tip (0x8284c888)
     float tipTime = 0.0f;               // seconds the current tip has shown
 };
 

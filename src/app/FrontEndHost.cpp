@@ -25,6 +25,10 @@ namespace app {
 
 namespace {
 
+// MatchTypeScene options.
+constexpr int kTutorial = 1;
+constexpr int kFreePlay = 5;
+
 void Log(const char* text) {
     XBJam::Debug_SetChannel("FrontEnd");
     XBJam::Debug_Printf("%s", text);
@@ -119,16 +123,31 @@ void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEn
 // (the console's QNet session in between is not needed locally): the match
 // for the chosen player count runs in CMatchHost (DECOMP-67), which loads
 // the level, runs the assemble ceremony and drives CGame.
+// 0x821a2ff0: the match the tutorial script expects. The player sits in slot 0; the three play in
+// slot order.
+void SetTutorialMatch(ui::SFrontEndState& state) {
+    state.levelName = "Q0_Paradise_3Player";
+    state.playerSlots[0] = 10;
+    state.playerSlots[1] = 0;
+    state.playerSlots[2] = 1;
+    state.playerSlots[3] = 13;
+    state.numPlayers = 3;
+    state.challengeType = state.challengeLevelId = -1;
+}
+
 void StartLocalGame() {
     SHost& h = H();
-    const ui::SFrontEndState& state = h.frontEnd->State();
+    ui::SFrontEndState& state = h.frontEnd->State();
+    if (state.matchType == kTutorial) SetTutorialMatch(state);
     const int players = PlayersInSetup(state);
     SMatchSetup setup;
     setup.level = CFrontEndHost::LevelForSetup(state);  // DECOMP-66: the chosen map or challenge level
     setup.numPlayers = players;
     setup.localOwner = 0;
-    setup.skipWhoGoesFirst = setup.shuffleOrder = true;  // KEEP(automatic-order): Quick Play has no word quarrel
-    setup.timer = state.timerOn || state.matchType != 5;  // TimerSelectScene only asks for free play
+    // KEEP(automatic-order): CGame decides the order; no word quarrel, in Quick Play or elsewhere.
+    setup.fixedOrder = false;
+    setup.timer = state.matchType == kFreePlay && state.timerOn;  // 0x82155560: only free play has a clock
+    setup.tutorial = state.matchType == kTutorial;
     // Player slots 1..3 hold the AI player types (0x82139188): persona = type + 1.
     for (int slot = 0; slot < 4; ++slot)
         if (state.playerSlots[slot] >= 0 && state.playerSlots[slot] <= 8)

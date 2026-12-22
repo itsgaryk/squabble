@@ -1,19 +1,13 @@
 #pragma once
 // CGame: turn flow of a Quarrel match (..\Source\CGame.cpp), rules only.
 //
-// The original is a state machine (CGame::EnterState 0x8218e4a8) whose
-// states are listed in EGameState. This class keeps the parts that decide
-// the game: the turn order, reinforcements, applying a quarrel's outcome to
-// the map and the end of the game. Ceremonies, cameras and input belong to
-// the UI/scripting layers, which call these methods as the states advance.
-//
-// Two ways to use it:
-//  * piecemeal: StartTurn / CanAttack / ApplyQuarrelResult / EndTurn, as the
-//    Lua host interfaces do;
-//  * as the original state machine: Update(controller) performs one state
-//    transition of CGame::Update (0x82193608) and the matching
-//    CGame::EnterState (0x8218e4a8). Ceremonies take no time; the decisions
-//    that need a player (moves, quarrels) come from an IGameController.
+// The original is a state machine whose states are listed in EGameState.
+// Update(controller) performs one state transition of CGame::Update
+// (0x82193608), with the rules of the matching CGame::ExitCurrentState
+// (0x82192160) and CGame::EnterState (0x8218e4a8). Ceremonies, cameras and
+// input belong to the layers above, which decide when to call Update. The
+// decisions that need a player (moves, transfers, quarrels) come from an
+// IGameController.
 #include <array>
 #include <functional>
 #include <string>
@@ -38,8 +32,10 @@ const char* RetGameStateName(EGameState e);
 
 class CGame;
 
-// A move chosen in SelectingTerritory.
-enum class EPlayerMove { EndTurn, Attack, Transfer };
+// A player's decision in one of the selecting states. Attack and Transfer
+// name both territories at once; Select names only the player's own squad,
+// and the target is asked for when the game reaches SelectingTargetTerritory.
+enum class EPlayerMove { EndTurn, Attack, Transfer, Select, Cancel };
 struct SPlayerMove {
     EPlayerMove eType = EPlayerMove::EndTurn;
     int iFrom = -1;
@@ -56,44 +52,56 @@ public:
     // SelectingTerritory: the current player's next move. Invalid moves end
     // the turn.
     virtual SPlayerMove ChooseMove(CGame& game, int iOwner) = 0;
+    // SelectingTargetTerritory after a Select: Attack or Transfer with iTo
+    // set, Cancel (another squad) or EndTurn.
+    virtual SPlayerMove ChooseTarget(CGame& /*game*/, int /*iOwner*/, int /*iFrom*/) {
+        return {EPlayerMove::Cancel, -1, -1, 0};
+    }
+    // Transfer: moves the troops with CGame::TransferTroop. Returns
+    // Transfer (confirm), Cancel (put the troops back) or EndTurn. The
+    // default moves move.iTroops of them.
+    virtual EPlayerMove PlayTransfer(CGame& game, const SPlayerMove& move);
     // Quarrel: plays the battle between iFrom's and iTo's owners.
     virtual SQuarrelResult PlayQuarrel(CGame& game, int iFrom, int iTo) = 0;
-    // WhoGoesFirst / SuddenDeath: one entry per owner in aiOwners (word and
-    // time); CGame fills the multipliers and ranks them. The default makes
-    // every owner answer nothing.
+    // One word per owner in aiOwners (word and time); CGame fills the
+    // multipliers and ranks them. bSuddenDeath: the word quarrel of the
+    // SuddenDeath state. Otherwise ForceWinner wants a word of up to eight
+    // letters from each computer player. The default answers nothing.
     virtual std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame& game,
                                                             const std::vector<int>& aiOwners,
                                                             bool bSuddenDeath);
 };
 
-// Match options set before StartGame (CGame +0x1dc order, globals 0x8284b6xx).
+// Match options set before StartGame (globals 0x8284b6xx).
 struct SGameOptions {
     bool bStorm = false;            // starting troops fill to 8 (AddLittlePerson(1))
-    bool bSkipWhoGoesFirst = false;  // AIData.SkipFFF / SetPlayerOrder: keep the given order
-    int iLocalOwner = kNoOwner;     // the local (human) player, for the shout-out history
+    bool bKeepOrder = false;        // AIData.SetPlayerOrder (0x82170ba8): play in the order given
+    int iLocalOwner = kNoOwner;     // the local (human) player (0x821a2348)
     bool bLocalMultiplayer = false;  // 0x8284b6a1: losing a local player does not end the game
-    float fTimeLimit = 0.0f;        // seconds of play before sudden death (0 = none)
+    bool bTrial = false;            // 0x821a2158: free trial, players take turns in seat order
     bool bTutorial = false;         // match type 8 (0x82139478): Game.SetNextAnagram / SetNextAIMove apply
+    // The order of the match before (0x827e4208); a random order never repeats it.
+    std::array<int, kMaxOwners> aiLastOrder = {-1, -1, -1, -1};
 };
 
-// Outcome of a challenge, showdown or domination level, decided when the
-// game ends (0x8218d400 / 0x8218d160). Profile writes, unlocks and
+// Outcome of a challenge, showdown or domination level (0x8218d400 / 0x8218d160). Profile writes, unlocks and
 // achievements are left to the front end.
 struct SChallengeResult {
-    bool bValid = false;      // a challenge level was played to GameOver
+    bool bValid = false;      // the original judged the level: a win, or a challenge that ran out
     bool bCompleted = false;  // Ceremony_*_LevelComplete (else Ceremony_ChallengeFailed)
     int iScore = 0;           // see ChallengeData.h
     EMedal eMedal = EMedal::None;
 };
 
 // Per-owner tallies the original reports as profile statistics
-// (FUN_821ba328 ids 0x43, 0x44, 0x41, 0x54, 0x29).
+// (FUN_821ba328 ids 0x43, 0x44, 0x41, 0x54, 0x29, 0x4c).
 struct SOwnerTally {
     int iTurnsGained = 0;       // 0x43: ended a turn with more territories
     int iTurnsNotGained = 0;    // 0x44
     int iPlayersWipedOut = 0;   // 0x41
     int iGamesWon = 0;          // 0x54
     int iGamesDrawn = 0;        // 0x29
+    int iSuddenDeaths = 0;      // 0x4c
 };
 
 class CGame {
@@ -108,35 +116,19 @@ public:
     // (bStorm: until every territory has kMaxTroops).
     void FillStartingTroops(bool bStorm, CRandom& rng);
 
-    // Player order: owners in the order they take turns (fastest-finger-first
-    // result, or AIData.SetPlayerOrder). Stored at +0x1dc.
+    // Seats the players: owners in the order they take turns (+0x1dc).
+    // StartGame replaces it unless SGameOptions::bKeepOrder is set.
     void SetPlayerOrder(std::vector<int> aiOrder);
     const std::vector<int>& RetPlayerOrder() const { return m_aiOrder; }
-    int RetCurrentPlayer() const;
+    int RetCurrentPlayer() const;              // +0x1ec
     int RetRound() const { return m_iRound; }  // +0x290
-
-    // EnterState(StartTurn / Reinforcements): banked reinforcements are
-    // applied, then the ceremony calls ReinforceTerritory until it returns
-    // false. Returns the number of troops added by the ceremony when
-    // bRunCeremony is set.
-    int StartTurn(bool bRunCeremony = true);
 
     // Whether the current player may attack iTo from iFrom
     // (CMap::RetSelectionType == Attack, own source territory).
     bool CanAttack(int iFrom, int iTo) const;
-    // Applies a resolved quarrel to the map. Returns false if the quarrel had
-    // no winner (Ceremony_NoWords: nothing changes).
-    bool ApplyQuarrelResult(int iFrom, int iTo, const SQuarrelResult& result);
-
-    // EnterState(EndTurn): pending damage is removed and play passes to the
-    // next player in the order that still holds territory; the round counter
-    // increases when the order wraps.
-    void EndTurn();
 
     // The game is over when at most one owner holds territory.
     bool IsGameOver() const;
-    // The last owner standing, or kNoOwner.
-    int RetWinner() const;
 
     // ---- state machine (CGame::Update / EnterState) ----
     void SetOptions(const SGameOptions& options) { m_options = options; }
@@ -149,9 +141,27 @@ public:
     void StartGame();
     EGameState RetState() const { return m_eState; }  // +0x1f8
     // Performs one transition. Returns the new state; Finished stays put.
+    // fDeltaTime: the time since the last call, for the match clock.
     EGameState Update(IGameController& controller, float fDeltaTime = 0.0f);
     // Advances until Finished or iMaxSteps transitions. Returns the steps run.
     int RunToCompletion(IGameController& controller, int iMaxSteps = 1000000);
+
+    // The squad and target of the current move (map +0x34 / +0x30).
+    int RetMoveFrom() const { return m_iFrom; }
+    int RetMoveTo() const { return m_iTo; }
+    // 0x821889f0, state Transfer: moves one troop to the target (bOut) or
+    // back. Returns false when the squads do not allow it.
+    bool TransferTroop(bool bOut);
+
+    // ---- sudden death ----
+    // 0x82188b90: a player asks for sudden death. Every player with
+    // territories has to; once all the human ones have, the computers
+    // follow after up to two seconds.
+    void VoteSuddenDeath(int iOwner);
+    bool RetHasVoted(int iOwner) const { return m_abVoted[iOwner]; }  // +0x213
+    // Every frame of the selecting states. A second after the last vote
+    // the next Update goes to SuddenDeathCeremony; returns true then.
+    bool UpdateVotes(float fDeltaTime);
 
     // Called on every state change, after the new state's rule side effects
     // (ExitCurrentState of eFrom, then EnterState of eTo). The original's
@@ -167,8 +177,16 @@ public:
     // fill it from the back. kNoOwner until decided.
     const std::vector<int>& RetFinalOrder() const { return m_aiFinalOrder; }
     bool RetIsDraw() const { return m_bDraw; }  // +0x1d0
+    // The place of each position in RetFinalOrder after a sudden death
+    // (+0x1c0): 0 is first, tied players share one.
+    const std::array<int, kMaxOwners>& RetSuddenDeathPlaces() const { return m_aiPlaces; }
+    int RetDefender() const { return m_iDefenderOwner; }  // +0x278
     int RetGameWinner() const { return m_iGameWinner; }
     const SOwnerTally& RetTally(int iOwner) const { return m_aTally[iOwner]; }
+    // Game.SuddenDeath 0x821898d8
+    void CountSuddenDeath() {
+        if (RetCurrentPlayer() != kNoOwner) m_aTally[RetCurrentPlayer()].iSuddenDeaths += 1;
+    }
     int RetNumQuarrels() const { return m_iQuarrels; }  // +0x294 + +0x298
     // Ceremony flags of the last quarrel the local player won as attacker.
     const SQuarrelHistoryFlags& RetHistoryFlags() const { return m_historyFlags; }
@@ -231,9 +249,19 @@ public:
 private:
     void EnterState(EGameState e);
     void ExitCurrentState();
+    void ExitQuarrel();
+    void ApplyQuarrel(IGameController& controller);
+    void DetermineOrder();
+    void NextPlayer();
+    void SuddenDeathResults();
+    void ForceWinner(IGameController& controller);
+    void ScoreMatch();
+    void ClearVotes();
+    void SetReviewStat(EReviewStat eStat, int iOwner, int iValue);
     EGameState SelectingTerritory(IGameController& controller);
-    EGameState ResolveMultiQuarrel(IGameController& controller, bool bSuddenDeath);
-    void RecordElimination(int iOwner);
+    EGameState SelectingTarget(IGameController& controller);
+    EGameState Transfer(IGameController& controller);
+    void PlaySuddenDeath(IGameController& controller);
     void EvaluateChallenge();
     // 0x82193130: a state change, diverted to TutorialSuspend when the
     // tutorial asked to stop before eNext.
@@ -248,7 +276,18 @@ private:
     EGameState m_eState = EGameState::NoState;
     StateListener m_stateListener;
     int m_iTerritoriesAtTurnStart = 0;  // +0x2a4
+    bool m_bNoQuarrelThisTurn = true;   // +0x23b
+    bool m_bSuddenDeathPlayed = false;  // +0x23a
+    std::array<bool, kMaxOwners> m_abVoted{};         // +0x213
+    std::array<bool, kMaxOwners> m_abVotePending{};   // +0x22c
+    std::array<float, kMaxOwners> m_afVoteDelay{};    // +0x21c
+    float m_fVotedTime = 0.0f;                        // +0x370
+    std::vector<SSuddenDeathEntry> m_aSuddenDeath;    // +0x1a0 / +0x1b0
+    std::array<int, kMaxOwners> m_aiPlaces{};         // +0x1c0
+    int m_iFromTroops = 0, m_iToTroops = 0;           // +0x25c / +0x260
+    bool m_bFromUsed = false, m_bToUsed = false;      // +0x264 / +0x265
     int m_iFrom = -1, m_iTo = -1;       // map +0x34 / +0x30
+    int m_iAttackerOwner = kNoOwner;    // +0x08
     int m_iDefenderOwner = kNoOwner;    // +0x278
     int m_iEliminated = 0;              // +0x27c
     std::vector<int> m_aiFinalOrder;    // +0x280
@@ -259,7 +298,7 @@ private:
     SOwnerTally m_aTally[kMaxOwners];
     SQuarrelHistoryFlags m_historyFlags;
     SQuarrelResult m_lastQuarrel;
-    SPlayerMove m_pendingTransfer;
+    SPlayerMove m_move;  // the current player's decision
 
     const CChallengeData* m_pChallengeData = nullptr;
     EChallengeType m_eChallengeType = EChallengeType::Challenge;

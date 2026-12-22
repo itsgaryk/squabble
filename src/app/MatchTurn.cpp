@@ -28,39 +28,31 @@ std::vector<game::STerritorySpot> RetSelectorSpots() {
     return spots;
 }
 
-int MaxTransfer(int fromTroops, int toTroops) {
-    const int fromLimit = fromTroops - 1;
-    const int toLimit = game::kMaxTroops - toTroops;
-    return std::max(0, std::min(fromLimit, toLimit));
+ESelect RetSelect() {
+    const game::CGame* g = Game();
+    if (g && g->RetState() == game::EGameState::SelectingTargetTerritory) return ESelect::Target;
+    if (g && g->RetState() == game::EGameState::Transfer) return ESelect::Transfer;
+    return ESelect::Source;
 }
 
 void ResetSelection() {
     SHost& h = H();
-    h.select = ESelect::Source;
     h.source = h.target = -1;
-    h.transferCount = 1;
+    h.troopsMoved = 0;
+    h.reselect = -1;
     h.pendingMove.reset();
     h.cameraKey = -1;
 }
 
-namespace {
-
-// The level camera follows the selection (CGameCamera 6: over the selected
-// territory, 8: between source and target; back to the strategic view once
-// nothing is selected).
-void FollowSelection() {
+bool MoveTroop(bool bOut) {
     SHost& h = H();
-    CGameCamera* camera = CGameGlobals::RetGameCamera();
-    if (!camera) return;
-    int want = CGameCamera::kStrategic;
-    if (h.select == ESelect::Transfer && h.source >= 0 && h.target >= 0) want = CGameCamera::kTransfer;
-    else if (h.source >= 0) want = CGameCamera::kTerritory;
-    const int key = want == CGameCamera::kStrategic ? -1 : h.source * 256 + (want == CGameCamera::kTransfer ? h.target : 255);
-    if (key == h.cameraKey) return;
-    h.cameraKey = key;
-    if (want == CGameCamera::kStrategic) camera->SetState(want);
-    else camera->SetState(want, TerritoryWorld(h.source), want == CGameCamera::kTransfer ? TerritoryWorld(h.target) : XBJam::Vec3{});
+    if (!Game()->TransferTroop(bOut)) return false;
+    h.troopsMoved += bOut ? 1 : -1;
+    CGameGlobals::PlaySound(bOut ? "Transfer_In" : "Transfer_Out");  // 0x821889f0
+    return true;
 }
+
+namespace {
 
 // Presses the buttons for the move the computer would make for the local player.
 void Autoplay(SInput& in, float dt) {
@@ -68,14 +60,15 @@ void Autoplay(SInput& in, float dt) {
     if (h.pendingMove || !h.autoAi) return;
     if ((h.autoDelay -= dt) > 0.0f) return;
     h.autoDelay = 0.5f * h.pacing;
-    if (h.select == ESelect::Source) h.autoMove = h.autoAi->ChooseMove(*Game(), h.setup.localOwner);
+    const ESelect select = RetSelect();
+    if (select == ESelect::Source) h.autoMove = h.autoAi->ChooseMove(*Game(), h.setup.localOwner);
     const game::SPlayerMove& move = h.autoMove;
     if (move.eType == game::EPlayerMove::EndTurn || move.iFrom < 0) {
         in.y = true;
         return;
     }
     // The selector goes straight to the territory; then the buttons.
-    switch (h.select) {
+    switch (select) {
     case ESelect::Source:
         h.cursor = move.iFrom;
         in.a = true;
@@ -85,32 +78,154 @@ void Autoplay(SInput& in, float dt) {
         in.a = true;
         break;
     case ESelect::Transfer:
-        h.transferCount = move.iTroops;
-        in.y = true;
+        if (h.troopsMoved >= move.iTroops || !MoveTroop(true)) in.y = true;
         break;
+    }
+}
+
+void Decide(game::EPlayerMove eType, int iFrom = -1, int iTo = -1) {
+    H().pendingMove = game::SPlayerMove{eType, iFrom, iTo, 0};
+}
+
+// The tutorial decides which territories its player can choose (CTerritory +0x131).
+bool TutorialAllows(int territory) {
+    return !H().setup.tutorial || CGameGlobals::RetGameHost().RetTerritorySelectable(territory);
+}
+
+// CPlayerHuman::Update 0x821d0620, state SelectingTerritory.
+void SelectSource(const SInput& in) {
+    SHost& h = H();
+    game::CGame* g = Game();
+    const game::CMap& map = g->RetMap();
+    if (h.reselect >= 0) {  // another own squad was clicked while choosing a target
+        h.cursor = h.source = h.reselect;
+        h.reselect = -1;
+        Decide(game::EPlayerMove::Select, h.source);
+        return;
+    }
+    if (in.a && h.cursor >= 0) {
+        if (map.IsSelectable(h.cursor, h.setup.localOwner) && TutorialAllows(h.cursor)) {
+            h.source = h.cursor;
+            Decide(game::EPlayerMove::Select, h.source);
+            CGameGlobals::PlaySound("Territory_Selected_01");  // 0x82188850
+        } else {
+            CGameGlobals::PlaySound("Error");  // 0x821d0e34
+            CGameGlobals::PlaySound("Territory_Selected_Unselectable");  // 0x821f07f0, state 5
+        }
+    } else if (in.y && RetMayEndTurn()) {
+        Decide(game::EPlayerMove::EndTurn);
+    } else if (h.autoplay && in.y) {
+        Decide(game::EPlayerMove::EndTurn);
+    }
+}
+
+// State SelectingTargetTerritory.
+void SelectTarget(const SInput& in, bool clickedMap) {
+    SHost& h = H();
+    const game::CMap& map = Game()->RetMap();
+    const bool backOnSquad = clickedMap && h.cursor == h.source;  // the pad only has B for this
+    if (in.a && h.cursor >= 0 && h.cursor != h.source) {
+        const game::ESelectionType type = map.RetSelectionType(h.source, h.cursor);
+        if (type == game::ESelectionType::None) {
+            if (clickedMap && !h.setup.tutorial && map.IsSelectable(h.cursor, h.setup.localOwner)) {
+                h.reselect = h.cursor;
+                Decide(game::EPlayerMove::Cancel);
+            } else {
+                CGameGlobals::PlaySound("Error");
+            }
+        } else if (!TutorialAllows(h.cursor)) {
+            CGameGlobals::PlaySound("Error");  // 0x821d09d4
+        } else {
+            h.target = h.cursor;
+            const bool attack = type == game::ESelectionType::Attack;
+            Decide(attack ? game::EPlayerMove::Attack : game::EPlayerMove::Transfer, h.source, h.target);
+            CGameGlobals::PlaySound(attack ? "Territory_Selected_02" : "Transfer_Initiated");
+        }
+    } else if ((in.b || backOnSquad || map.RetTerritory(h.source).RetNumTroops() == 1) && !h.setup.tutorial) {
+        Decide(game::EPlayerMove::Cancel);
+        CGameGlobals::PlaySound("Territory_Deselected");  // 0x821887c0
+    }
+}
+
+// State Transfer: troops cross one at a time.
+void TransferTroops(const SInput& in, float dt) {
+    SHost& h = H();
+    const int step = h.human.UpdateTransfer(dt, in.map);
+    if (step != 0) {
+        MoveTroop(step > 0);
+    } else if (in.y) {
+        if (h.setup.tutorial && h.troopsMoved != 2) return;  // 0x8218a3a0
+        Decide(game::EPlayerMove::Transfer, h.source, h.target);
+        CGameGlobals::PlaySound(h.troopsMoved != 0 ? "Transfer_Complete" : "Transfer_Abort");
+    } else if (in.b && !h.setup.tutorial) {
+        Decide(game::EPlayerMove::Cancel);
+        CGameGlobals::PlaySound("Transfer_Abort");
     }
 }
 
 }  // namespace
 
+bool RetMayEndTurn() {
+    return !Game()->RetIsChallengeMode() && (!H().setup.tutorial || CGameGlobals::RetGameHost().RetEndTurnActive());
+}
+
+void FollowSelection() {
+    SHost& h = H();
+    CGameCamera* camera = CGameGlobals::RetGameCamera();
+    const ESelect select = RetSelect();
+    if (!camera || select == ESelect::Source || h.source < 0) return;
+    const bool transfer = select == ESelect::Transfer && h.target >= 0;
+    const int key = h.source * 256 + (transfer ? h.target : 255);
+    if (key == h.cameraKey) return;
+    h.cameraKey = key;
+    if (transfer) camera->SetState(CGameCamera::kTransfer, TerritoryWorld(h.source), TerritoryWorld(h.target));
+    else camera->SetState(CGameCamera::kTerritory, TerritoryWorld(h.source));
+}
+
+namespace {
+constexpr float kTurnTime = 30.99f;  // 0x821c4538
+
+bool TurnIsTimed() {
+    return H().setup.timer && !Game()->RetIsChallengeMode();
+}
+}  // namespace
+
+void ResetTurnTimer() { H().turnTimer.Reset(kTurnTime); }
+
+void StartTurnTimer() {
+    SHost& h = H();
+    if (!TurnIsTimed()) return;
+    h.turnTimer.Start();
+    // Nothing left to move: the clock runs fast.
+    if (Game()->RetMap().IsTurnOver(Game()->RetCurrentPlayer())) h.turnTimer.SpeedUp();
+}
+
+bool UpdateTurnTimer(float dt) {
+    SHost& h = H();
+    if (!TurnIsTimed()) return false;
+    h.turnTimer.Update(dt);
+    return h.turnTimer.RetState() == audio::CTimerSounds::EState::TimeUp;
+}
+
 void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     SHost& h = H();
-    game::CGame* g = Game();
-    const int owner = h.setup.localOwner;
-    game::CMap& map = g->RetMap();
+    if (h.pendingMove) return;
+    const ESelect select = RetSelect();
     if (h.autoplay) Autoplay(in, dt);
     // Mouse: hover moves the cursor, a click on a territory is A, a click on a
     // prompt is its button (Y end turn / confirm, B deselect / cancel).
     bool clickedMap = false;
     if (in.hover || in.click) {
         const int hit = ui::pointer::HitTerritory(screen, in.px, in.py);
-        if (h.select != ESelect::Transfer && hit >= 0 && hit < map.RetNumTerritories()) {
+        if (select != ESelect::Transfer && hit >= 0 && hit < Game()->RetMap().RetNumTerritories()) {
             h.cursor = hit;
             h.cursorByMouse = true;
         }
         if (in.click) {
-            if (hit >= 0 && h.select != ESelect::Transfer) {
+            if (hit >= 0 && select != ESelect::Transfer) {
                 in.a = clickedMap = true;
+            } else if (select == ESelect::Transfer && (hit == h.target || hit == h.source)) {
+                MoveTroop(hit == h.target);  // a click sends one troop to the clicked squad
             } else {
                 switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
                 case ui::pointer::EPrompt::EndTurn:
@@ -123,70 +238,18 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
             }
         }
     }
-    if (h.select == ESelect::Transfer) {
-        const int max = match::MaxTransfer(map.RetTerritory(h.source).RetNumTroops(),
-                                           map.RetTerritory(h.target).RetNumTroops());
-        if (in.mapPressed) h.human.ClearRepeat();
-        h.transferCount = std::clamp(h.transferCount + h.human.UpdateTransfer(dt, in.map), 1, std::max(1, max));
-        FollowSelection();
-        if (in.y) {
-            game::SPlayerMove move;
-            move.eType = game::EPlayerMove::Transfer;
-            move.iFrom = h.source;
-            move.iTo = h.target;
-            move.iTroops = h.transferCount;
-            h.pendingMove = move;
-        } else if (in.b) {
-            h.select = ESelect::Target;
-            h.target = -1;
-        }
+    if (in.mapPressed) h.human.ClearRepeat();
+    if (select == ESelect::Transfer) {
+        TransferTroops(in, dt);
         return;
     }
-    if (in.mapPressed) h.human.ClearRepeat();
     // The mouse may rest on any territory (docs/DIFFERENCES.md, mouse); the pad may not.
-    if (h.select == ESelect::Target) h.human.UpdateTarget(dt, in.map, RetSelectorSpots(), h.cursor);
+    if (select == ESelect::Target) h.human.UpdateTarget(dt, in.map, RetSelectorSpots(), h.cursor);
     else if (!in.hover && !in.click && (!h.cursorByMouse || in.map.Any()))
         h.human.UpdateSource(dt, in.map, RetSelectorSpots(), h.cursor);
     if (in.map.Any()) h.cursorByMouse = false;
-    if (in.a && h.cursor >= 0) {
-        if (h.select == ESelect::Source) {
-            if (map.IsSelectable(h.cursor, owner)) {
-                h.source = h.cursor;
-                h.select = ESelect::Target;
-            } else {
-                CGameGlobals::PlaySound("Error");  // 0x821d0e34
-                CGameGlobals::PlaySound("Territory_Selected_Unselectable");  // 0x821f07f0, state 5
-            }
-        } else if (h.cursor == h.source) {
-            if (clickedMap) {  // the pad only has B for this
-                h.select = ESelect::Source;
-                h.source = -1;
-            }
-        } else {
-            const game::ESelectionType type = map.RetSelectionType(h.source, h.cursor);
-            if (type == game::ESelectionType::Attack && g->CanAttack(h.source, h.cursor)) {
-                game::SPlayerMove move;
-                move.eType = game::EPlayerMove::Attack;
-                move.iFrom = h.source;
-                move.iTo = h.cursor;
-                h.pendingMove = move;
-            } else if (type == game::ESelectionType::Transfer &&
-                       match::MaxTransfer(map.RetTerritory(h.source).RetNumTroops(),
-                                          map.RetTerritory(h.cursor).RetNumTroops()) > 0) {
-                h.select = ESelect::Transfer;
-                h.target = h.cursor;
-                h.transferCount = 1;
-            } else if (map.IsSelectable(h.cursor, owner)) {
-                h.source = h.cursor;  // another own squad
-            }
-        }
-    } else if (in.b && h.select == ESelect::Target) {
-        h.select = ESelect::Source;
-        h.source = -1;
-    } else if (in.y && h.select == ESelect::Source && CGameGlobals::RetGameHost().RetEndTurnActive()) {
-        h.pendingMove = game::SPlayerMove{};  // EndTurn
-    }
-    FollowSelection();
+    if (select == ESelect::Target) SelectTarget(in, clickedMap);
+    else SelectSource(in);
 }
 
 bool UpdateArtificialTurn(float dt) {
@@ -199,13 +262,17 @@ bool UpdateArtificialTurn(float dt) {
     case EStep::Waiting:
         return false;
     case EStep::Decide: {
-        h.aiMove = h.ai->ChooseMove(*g, owner);
-        if (h.aiMove->eType == game::EPlayerMove::EndTurn || h.aiMove->iFrom < 0) return true;
+        const game::SPlayerMove move = h.ai->ChooseMove(*g, owner);
+        if (move.eType == game::EPlayerMove::EndTurn || move.iFrom < 0) {
+            h.pendingMove = game::SPlayerMove{};
+            return true;
+        }
         const std::vector<game::STerritorySpot> spots = RetSelectorSpots();
         if (h.cursor < 0 || h.cursor >= map.RetNumTerritories() || !spots[h.cursor].bOpen)
             h.cursor = game::NearestOpenTerritory(spots, h.cursor);  // 0x821cbe18
-        h.aiTurn.SetMove(*h.aiMove, h.ai->RetPlayer(owner)->RetPersona(), h.cursor,
-                         game::TerritoryPath(spots, h.cursor, h.aiMove->iFrom));
+        h.aiMove = move;
+        h.aiTurn.SetMove(move, h.ai->RetPlayer(owner)->RetPersona(), h.cursor,
+                         game::TerritoryPath(spots, h.cursor, move.iFrom));
         return false;
     }
     case EStep::MoveSelector:
@@ -213,12 +280,22 @@ bool UpdateArtificialTurn(float dt) {
         return false;
     case EStep::SelectSource:
         h.source = h.aiMove->iFrom;
-        return false;
+        h.pendingMove = game::SPlayerMove{game::EPlayerMove::Select, h.source, -1, 0};
+        CGameGlobals::PlaySound("Territory_Selected_01");  // 0x82188850
+        return true;
     case EStep::SelectTarget:
         h.target = h.aiMove->iTo;
+        h.pendingMove = h.aiMove;
+        CGameGlobals::PlaySound("Transfer_Initiated");
+        return true;
+    case EStep::MoveTroop:
+        MoveTroop(true);
         return false;
     case EStep::Commit:
-        h.source = h.target = -1;
+        h.pendingMove = h.aiMove;
+        CGameGlobals::PlaySound(h.aiMove->eType == game::EPlayerMove::Attack ? "Territory_Selected_02"
+                                : h.troopsMoved != 0                         ? "Transfer_Complete"
+                                                                             : "Transfer_Abort");
         return true;
     }
     return false;

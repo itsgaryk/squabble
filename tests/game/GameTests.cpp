@@ -396,24 +396,43 @@ TEST(GameTurnFlow) {
     CHECK_EQ(game.RetMap().RetNumTroops(0), 5);
     CHECK_EQ(game.RetMap().RetNumTroops(1), 4);
     game.SetPlayerOrder({1, 0});
+    SGameOptions options;
+    options.bKeepOrder = true;
+    game.SetOptions(options);
+    game.SetRandom(&r);
+    struct C : IGameController {
+        std::vector<SPlayerMove> moves = {{}, {EPlayerMove::Attack, 0, 1}};
+        SPlayerMove ChooseMove(CGame&, int) override {
+            const SPlayerMove move = moves.empty() ? SPlayerMove{} : moves.front();
+            if (!moves.empty()) moves.erase(moves.begin());
+            return move;
+        }
+        SQuarrelResult PlayQuarrel(CGame&, int, int) override {
+            SQuarrelResult win;
+            win.eWinner = EQuarrelWinner::Attacker;
+            return win;
+        }
+    } c;
+    game.StartGame();
+    auto until = [&](EGameState e) {
+        for (int i = 0; i < 20 && game.RetState() != e; ++i) game.Update(c);
+        CHECK(game.RetState() == e);
+    };
+    until(EGameState::SelectingTerritory);
     CHECK_EQ(game.RetCurrentPlayer(), 1);
     game.RetMap().RetTerritory(1).SetReinforcements(2);
-    CHECK_EQ(game.StartTurn(), 1);  // +2 banked, then +1 from the ceremony
+    // The turn ends with the new troops: 2 banked, then 1 from the ceremony.
+    until(EGameState::StartTurn);
     CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 7);
-    game.EndTurn();
     CHECK_EQ(game.RetCurrentPlayer(), 0);
     CHECK_EQ(game.RetRound(), 0);
-    game.StartTurn();
+    until(EGameState::SelectingTerritory);
     CHECK(game.CanAttack(0, 1));
     CHECK(!game.CanAttack(1, 0));
-    SQuarrelResult win;
-    win.eWinner = EQuarrelWinner::Attacker;
-    CHECK(game.ApplyQuarrelResult(0, 1, win));
+    until(EGameState::PlayerWipedOut);
     CHECK(game.IsGameOver());
-    CHECK_EQ(game.RetWinner(), 0);
-    game.EndTurn();  // player 1 is out: back to player 0, new round
-    CHECK_EQ(game.RetCurrentPlayer(), 0);
-    CHECK_EQ(game.RetRound(), 1);
+    until(EGameState::Finished);
+    CHECK_EQ(game.RetGameWinner(), 0);
     CHECK_EQ(std::string(RetGameStateName(EGameState::SuddenDeath)), std::string("SuddenDeath"));
     CHECK_EQ(std::string(RetQuarrelStateName(EQuarrelState::ShowWinner)), std::string("ShowWinner"));
 }

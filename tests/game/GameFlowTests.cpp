@@ -158,7 +158,7 @@ TEST(GameStateMachineWipeOutEndsGame) {
     game.Create(level);
     game.SetPlayerOrder({0, 1});
     SGameOptions options;
-    options.bSkipWhoGoesFirst = true;
+    options.bKeepOrder = true;
     options.iLocalOwner = 0;
     game.SetOptions(options);
     CScriptedController c;
@@ -169,11 +169,12 @@ TEST(GameStateMachineWipeOutEndsGame) {
     std::vector<EGameState> seen;
     while (game.RetState() != EGameState::Finished) seen.push_back(game.Update(c));
     const std::vector<EGameState> expected = {
-        EGameState::LevelAssemble, EGameState::StartTurn, EGameState::Reinforcements,
+        EGameState::WhoGoesFirst, EGameState::LevelAssemble, EGameState::StartTurn,
         EGameState::SelectingTerritory, EGameState::TerritorySelected,
         EGameState::SelectingTargetTerritory, EGameState::ZoomToFormation,
         EGameState::PrepareForQuarrel, EGameState::Quarrel, EGameState::PlayerWipedOut,
-        EGameState::GameOver, EGameState::Finished};
+        EGameState::GameOver, EGameState::GameReviewSync, EGameState::GameReview,
+        EGameState::Finished};
     CHECK(seen == expected);
     CHECK_EQ(game.RetGameWinner(), 0);
     CHECK_EQ(game.RetFinalOrder()[0], 0);
@@ -181,8 +182,12 @@ TEST(GameStateMachineWipeOutEndsGame) {
     CHECK_EQ(game.RetTally(0).iGamesWon, 1);
     CHECK_EQ(game.RetTally(0).iPlayersWipedOut, 1);
     CHECK_EQ(c.started.size(), size_t(1));
-    // Reinforcements: 3 + 1 each before the attack; 4 attackers vs 4.
-    CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 3);
+    // New troops only arrive when a turn ends, so 3 attackers met 3.
+    CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 2);
+    const CPlayerData& data = game.RetMap().RetPlayerData();
+    CHECK_EQ(data.RetGameReviewStat(EReviewStat::PlayersBeaten, 0), 1);
+    CHECK_EQ(data.RetGameReviewStat(EReviewStat::Place, 0), 0);
+    CHECK_EQ(data.RetGameReviewStat(EReviewStat::Place, 1), 1);
     CHECK(!game.RetIsDraw());
 }
 
@@ -196,7 +201,7 @@ TEST(GameStateMachineRampageEndedAndTurnPassing) {
     game.Create(level);
     game.SetPlayerOrder({0, 1});
     SGameOptions options;
-    options.bSkipWhoGoesFirst = true;
+    options.bKeepOrder = true;
     game.SetOptions(options);
     CScriptedController c;
     // Player 0: 1 takes 2, then 2 (now 3 troops) attacks 3 and loses.
@@ -220,20 +225,28 @@ TEST(GameStateMachineLocalPlayerOutEndsSinglePlayerGame) {
     game.Create(level);
     game.SetPlayerOrder({0, 1, 2});
     SGameOptions options;
-    options.bSkipWhoGoesFirst = true;
+    options.bKeepOrder = true;
     options.iLocalOwner = 2;
     game.SetOptions(options);
     game.RetMap().RetTerritory(5).SetOwnership(0);  // owner 2 keeps only territory 2
-    CScriptedController c;
+    SetScores();
+    struct CForced : CScriptedController {
+        std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame&, const std::vector<int>& owners,
+                                                        bool bSuddenDeath) override {
+            CHECK(!bSuddenDeath);
+            CHECK(owners == std::vector<int>({0, 1}));
+            return {{0, "quiz", 1.0f}, {1, "at", 1.0f}};
+        }
+    } c;
     c.moves = {SPlayerMove{}, Attack(1, 2)};
     c.winners = {EQuarrelWinner::Attacker};
     game.StartGame();
     game.RunToCompletion(c, 100);
-    // Player 0 ends its turn, player 1 wipes out player 2: game over with
-    // two owners left and no winner.
+    // Player 0 ends its turn, player 1 wipes out player 2: the match stops
+    // with two owners left, and the one with the better word wins (0x8218ad50).
     CHECK(game.RetState() == EGameState::Finished);
-    CHECK_EQ(game.RetGameWinner(), kNoOwner);
-    CHECK_EQ(game.RetFinalOrder()[2], 2);
+    CHECK_EQ(game.RetGameWinner(), 0);
+    CHECK(game.RetFinalOrder() == std::vector<int>({0, 1, 2}));
 
     // With local multiplayer the match goes on.
     CGame game2;
@@ -256,11 +269,23 @@ TEST(GameStateMachineSuddenDeath) {
     game.Create(level);
     game.SetPlayerOrder({0, 1});
     SGameOptions options;
-    options.bSkipWhoGoesFirst = true;
-    options.fTimeLimit = 10.0f;
+    options.bKeepOrder = true;
+    options.iLocalOwner = 0;
     game.SetOptions(options);
+    // Sudden death is voted for. The computer votes once every human player
+    // has, and it starts a second after the last vote.
+    auto vote = [](CGame& g, IGameController& controller) {
+        while (g.RetState() != EGameState::SelectingTerritory) g.Update(controller, 1.0f);
+        g.VoteSuddenDeath(1);
+        CHECK(!g.UpdateVotes(5.0f));
+        g.VoteSuddenDeath(0);
+        CHECK(g.RetHasVoted(1));
+        CHECK(!g.UpdateVotes(0.75f));
+        CHECK(g.UpdateVotes(0.75f));
+    };
     CScriptedController c;  // no words at all: a draw
     game.StartGame();
+    vote(game, c);
     std::vector<EGameState> seen;
     for (int i = 0; i < 50 && game.RetState() != EGameState::Finished; ++i)
         seen.push_back(game.Update(c, 1.0f));
@@ -291,33 +316,148 @@ TEST(GameStateMachineSuddenDeath) {
     g2.SetPlayerOrder({0, 1});
     g2.SetOptions(options);
     g2.StartGame();
+    vote(g2, w);
     for (int i = 0; i < 50 && g2.RetState() != EGameState::Finished; ++i) g2.Update(w, 1.0f);
     CHECK(!g2.RetIsDraw());
     CHECK_EQ(g2.RetGameWinner(), 1);
     CHECK_EQ(g2.RetFinalOrder()[0], 1);
+    CHECK_EQ(g2.RetMap().RetPlayerData().RetGameReviewStat(EReviewStat::Place, 0), 1);
+
+    // The computer votes by itself after up to two seconds.
+    CRandom rng(3);
+    CGame g3;
+    g3.Create(level);
+    g3.SetPlayerOrder({0, 1});
+    g3.SetOptions(options);
+    g3.SetRandom(&rng);
+    g3.StartGame();
+    while (g3.RetState() != EGameState::SelectingTerritory) g3.Update(c);
+    g3.VoteSuddenDeath(0);
+    float fTime = 0.0f;
+    while (!g3.UpdateVotes(0.05f) && fTime < 10.0f) fTime += 0.05f;
+    CHECK(g3.RetHasVoted(1));
+    CHECK(fTime > 0.9f && fTime < 3.2f);
 }
 
-TEST(WhoGoesFirstOrdersPlayers) {
+// A tie for first is a draw even when words were played.
+TEST(SuddenDeathTieIsADraw) {
     SetScores();
-    SLevelData level = MakeRing(6, 3, 2);
-    CGame game;
-    game.Create(level);
-    game.SetPlayerOrder({0, 1, 2});
-    struct C : CScriptedController {
+    struct CSame : CScriptedController {
         std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame&, const std::vector<int>& owners,
-                                                        bool bSuddenDeath) override {
-            CHECK(!bSuddenDeath);
+                                                        bool) override {
             std::vector<SSuddenDeathEntry> e;
-            const char* w[] = {"at", "quiz", "cat"};
-            for (int o : owners) e.push_back({o, w[o], 10.0f});
+            for (int o : owners) e.push_back({o, "zap", 5.0f});
             return e;
         }
     } c;
+    CGame game;
+    game.Create(MakeRing(4, 2, 3));
+    game.SetPlayerOrder({0, 1});
     game.StartGame();
-    CHECK(game.Update(c) == EGameState::WhoGoesFirstCeremony);
-    CHECK(game.Update(c) == EGameState::WhoGoesFirst);
-    CHECK(game.Update(c) == EGameState::LevelAssemble);
-    CHECK(game.RetPlayerOrder() == std::vector<int>({1, 2, 0}));
+    while (game.RetState() != EGameState::SelectingTerritory) game.Update(c);
+    game.VoteSuddenDeath(0);
+    game.VoteSuddenDeath(1);
+    CHECK(game.UpdateVotes(1.5f));
+    game.RunToCompletion(c, 20);
+    CHECK(game.RetIsDraw());
+    CHECK_EQ(game.RetSuddenDeathPlaces()[0], 1);
+    CHECK_EQ(game.RetSuddenDeathPlaces()[1], 1);
+}
+
+// KEEP(automatic-order): no mode plays a word for it (0x82189590).
+TEST(OrderOfPlayIsAutomatic) {
+    CRandom rng(11);
+    CScriptedController c;
+    auto order = [&](int n, SGameOptions options, const CChallengeData* pData = nullptr,
+                     EChallengeType eType = EChallengeType::Challenge) {
+        CGame game;
+        if (pData) game.SetChallenge(eType, 0, pData);
+        game.Create(MakeRing(2 * n, n, 2));
+        std::vector<int> seats;
+        for (int i = 0; i < n; ++i) seats.push_back(i);
+        game.SetPlayerOrder(seats);
+        game.SetOptions(options);
+        game.SetRandom(&rng);
+        game.StartGame();
+        CHECK(game.Update(c) == EGameState::WhoGoesFirst);
+        CHECK(game.Update(c) == EGameState::LevelAssemble);
+        return game.RetPlayerOrder();
+    };
+    const std::vector<int> seats = {0, 1, 2};
+    SGameOptions options;
+    // Three or more players never play in the same order twice running.
+    std::set<std::vector<int>> seen;
+    for (int i = 0; i < 100; ++i) {
+        const std::vector<int> now = order(3, options);
+        CHECK(!std::equal(now.begin(), now.end(), options.aiLastOrder.begin()));
+        CHECK(std::is_permutation(now.begin(), now.end(), seats.begin()));
+        std::copy(now.begin(), now.end(), options.aiLastOrder.begin());
+        seen.insert(now);
+    }
+    CHECK_EQ(seen.size(), size_t{6});
+    options.bTrial = true;
+    CHECK(order(3, options) == seats);
+    options.bTrial = false;
+    options.bTutorial = true;
+    CHECK(order(3, options) == seats);
+    options.bTutorial = false;
+    const CChallengeData data;
+    CHECK(order(3, options, &data, EChallengeType::Domination) == std::vector<int>({1, 2, 0}));
+}
+
+// The player's choices come one at a time, and a transfer can be put back.
+TEST(SelectingStatesAndTransfers) {
+    struct C : CScriptedController {
+        SPlayerMove target;
+        EPlayerMove eTransfer = EPlayerMove::Transfer;
+        int iMoved = 0;
+        SPlayerMove ChooseTarget(CGame&, int, int iFrom) override {
+            CHECK_EQ(iFrom, 0);
+            return target;
+        }
+        EPlayerMove PlayTransfer(CGame& game, const SPlayerMove&) override {
+            while (game.TransferTroop(true)) ++iMoved;
+            CHECK(game.TransferTroop(false));
+            return eTransfer;
+        }
+    } c;
+    SLevelData level = MakeRing(4, 2, 4);
+    level.aTerritories[1].iPlayer = 0;
+    CGame game;
+    game.Create(level);
+    game.SetPlayerOrder({0, 1});
+    SGameOptions options;
+    options.bKeepOrder = true;
+    options.iLocalOwner = 0;
+    game.SetOptions(options);
+    game.StartGame();
+    auto select = [&] {
+        while (game.RetState() != EGameState::SelectingTerritory) game.Update(c);
+        c.moves.push_back({EPlayerMove::Select, 0, -1, 0});
+        CHECK(game.Update(c) == EGameState::TerritorySelected);
+        CHECK(game.Update(c) == EGameState::SelectingTargetTerritory);
+    };
+    select();
+    c.target = {EPlayerMove::Cancel, -1, -1, 0};
+    CHECK(game.Update(c) == EGameState::SelectingTerritory);
+    // Cancelled: the troops and the squads are as before.
+    select();
+    c.target = {EPlayerMove::Transfer, 0, 1, 0};
+    c.eTransfer = EPlayerMove::Cancel;
+    CHECK(game.Update(c) == EGameState::Transfer);
+    CHECK(game.Update(c) == EGameState::SelectingTerritory);
+    CHECK_EQ(c.iMoved, 3);
+    CHECK_EQ(game.RetMap().RetTerritory(0).RetNumTroops(), 4);
+    CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 4);
+    CHECK(game.RetMap().IsSelectable(0, 0));
+    // Confirmed: the statistic counts the troops, both squads are used up.
+    select();
+    c.eTransfer = EPlayerMove::Transfer;
+    game.Update(c);
+    game.Update(c);
+    CHECK_EQ(game.RetMap().RetTerritory(1).RetNumTroops(), 6);
+    CHECK(!game.RetMap().IsSelectable(0, 0));
+    CHECK_EQ(game.RetMap().RetPlayerData().RetGameReviewStat(EReviewStat::TroopsTransferred, 0), 2);
 }
 
 TEST(AIAttackOptionsAndThreats) {

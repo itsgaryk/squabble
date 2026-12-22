@@ -10,6 +10,8 @@
 #include "app/LevelView.h"
 #include "app/LittlePeople.h"
 #include "app/MatchHost.h"
+#include "app/PlayerProfile.h"
+#include "input/TactileFeedback.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
 #include "audio/GameSounds.h"
@@ -127,6 +129,11 @@ struct SState {
     std::vector<std::function<void()>> initSteps;
     std::vector<std::function<void(float)>> updateSteps;
 
+    // 0x8284b604; the vibration option silences it (0x821ee378(profile, 1)).
+    XBJam::CTactileFeedback tactileFeedback{
+        {}, [] { return CPlayerProfile::RetStorage().Get(XBJam::CStorage::kVibration) != 0; }};
+
+    std::string levelName;  // CMap +0x6c, without ".txt"
     std::optional<engine::data::Level> level;
     std::unique_ptr<game::CGame> game;  // gGame (0x8283fe40)
     std::unique_ptr<CLevelView> levelView;
@@ -173,6 +180,10 @@ struct SState {
         services.playerName = [](int owner) { return CMatchHost::RetPlayerName(owner); };
         services.localOwner = [] { return CMatchHost::RetLocalOwner(); };
         services.transferSize = [] { return CMatchHost::RetTransferSize(); };
+        services.text = [this](std::string_view key) { return gameTextHost->RetText(key); };
+        services.levelFile = [this] { return levelName + ".txt"; };
+        services.vibrate = [this](int pattern) { tactileFeedback.SetPattern(pattern); };
+        services.personaType = [](int owner) { return CMatchHost::RetPersona(owner) - 1; };
         gameHost = std::make_unique<script::CGameHost>(std::move(services), StubSink());
         quarrelHost = std::make_unique<script::CQuarrelHost>(StubSink());
         quarrelHost->SetReturnAmbience([] { audio::CGameSounds::ReturnAmbience(); });
@@ -289,20 +300,42 @@ void DestroyGameObjects() {
 // CGlobals::Update (0x821a7ed8): step 4 is the music manager (0x8284b5f8),
 // before the entity manager.
 void UpdateBeforeEntities(float dt) {
+    S().tactileFeedback.Update(dt);
     if (CMusicManager* music = S().musicManager.get()) music->Update(dt);
+}
+
+// 0x821c1d20: the k-th of the owner numbers the level uses (some levels count from 1) is the player
+// positions[k], or player k.
+void AssignPositions(game::SLevelData& data, const std::vector<int>& positions) {
+    std::array<bool, game::kMaxOwners> used{};
+    const auto valid = [&used](int owner) { return owner >= 0 && owner < static_cast<int>(used.size()); };
+    for (const game::STerritoryInfo& t : data.aTerritories)
+        if (valid(t.iPlayer)) used[t.iPlayer] = true;
+    std::array<int, game::kMaxOwners> player{};
+    int k = 0;
+    for (size_t owner = 0; owner < used.size(); ++owner) {
+        if (!used[owner]) continue;
+        player[owner] = k < static_cast<int>(positions.size()) ? positions[k] : k;
+        ++k;
+    }
+    for (game::STerritoryInfo& t : data.aTerritories)
+        if (valid(t.iPlayer)) t.iPlayer = player[t.iPlayer];
 }
 
 // The camera state each game state enters (CGame::EnterState 0x8218e4a8,
 // jump table 0x8218e558). SelectingTargetTerritory (6) and Transfer (8) need
 // territories: the HUD sets them through CGameGlobals::RetGameCamera().
-int RetCameraStateFor(game::EGameState state) {
+int RetCameraStateFor(game::EGameState previous, game::EGameState state) {
     using E = game::EGameState;
     switch (state) {
         case E::StartGame: return CGameCamera::kOrbit;
         case E::LevelAssemble: return CGameCamera::kAssemble;
-        case E::SuddenDeathCeremony: case E::StartTurn: case E::Reinforcements: case E::SelectingTerritory:
+        case E::SuddenDeathCeremony: case E::StartTurn: case E::Reinforcements:
         case E::PlayerWipedOut: case E::GameOver: return CGameCamera::kStrategic;
+        case E::SelectingTerritory:  // 0x8218fce4: back from a selected squad
+            return previous == E::SelectingTargetTerritory || previous == E::Transfer ? 7 : CGameCamera::kStrategic;
         case E::EndTurn: return CGameCamera::kEndTurn;
+        case E::GameReview: return 23;
         default: return -1;
     }
 }
@@ -312,8 +345,8 @@ void UpdateLevelView(float dt) {
     if (s.game && s.levelCamera) {
         const game::EGameState state = s.game->RetState();
         if (state != s.lastGameState) {
+            int camera = RetCameraStateFor(s.lastGameState, state);
             s.lastGameState = state;
-            int camera = RetCameraStateFor(state);
             // CGame::EnterState 0x8218e87c: the level's fly-through, if any.
             if (camera == CGameCamera::kOrbit && s.levelCamera->HasTrack()) camera = CGameCamera::kTrack;
             if (camera >= 0) s.levelCamera->SetState(camera);
@@ -528,7 +561,7 @@ void CGameGlobals::SetCategoryVolume(std::string_view category, float linear) {
     }
 }
 
-bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
+bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::vector<int>& positions) {
     SState& s = S();
     bool ok = false;
     const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll("Levels/" + std::string(name) + ".json", &ok);
@@ -541,6 +574,7 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
         return false;
     }
     s.level = std::move(level);
+    s.levelName = name;
     if (s.game) CGameAudio::OnGameEnded();
     s.game = std::make_unique<game::CGame>();
     if (s.nextChallengeType >= 0) {
@@ -549,7 +583,9 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
         s.nextChallengeType = -1;
     }
     CGameAudio::Attach(*s.game, name);  // DECOMP-61: ambience and state cues
-    s.game->Create(game::LevelDataFromLevel(*s.level));
+    game::SLevelData data = game::LevelDataFromLevel(*s.level);
+    AssignPositions(data, positions);
+    s.game->Create(data);
     s.gameHost->ResetLevelAssemble();
     if (!assemble) s.game->FillStartingTroops(false, s.random);
 
@@ -589,6 +625,7 @@ int CGameGlobals::StartScriptThread(std::string_view function) {
     return lua ? lua->StartThread(function) : -1;
 }
 
+XBJam::CTactileFeedback& CGameGlobals::RetTactileFeedback() { return S().tactileFeedback; }
 game::CGame* CGameGlobals::RetGame() { return S().game.get(); }
 const engine::data::Level* CGameGlobals::RetLevel() { return S().level ? &*S().level : nullptr; }
 CLevelView* CGameGlobals::RetLevelView() { return S().levelView.get(); }

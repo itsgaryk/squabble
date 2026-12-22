@@ -108,7 +108,7 @@ CArtificialTurn::EStep CArtificialTurn::Update(float fDeltaTime, const CMap& map
             --m_iTroopsLeft;
             const bool bSlow = m_iPersona == kPersonaBookworm || m_iPersona == kPersonaMoron;
             m_fWait = bSlow ? kSlowTroopWait : kTroopWait;
-            return EStep::Waiting;
+            return EStep::MoveTroop;
         }
         m_ePhase = EPhase::Decide;
         m_fWait = kTransferWait;
