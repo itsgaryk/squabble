@@ -21,15 +21,23 @@ struct SInfoLine {
     std::string text;
     float width = 0.0f;   // on screen
     float wait = 0.0f;    // before it moves on
+    float delay = 0.0f;   // before a long line starts to scroll
+    float endWait = 2.0f; // after a long line has shown its end
     float x = 640.0f;     // centre when it fits, else its left edge
     float alpha = 1.0f;
-    bool scrolls = false, atEnd = false;
+    bool scrolls = false, atEnd = false, leaving = false;
 
-    void Start(const std::string& s, float textWidth);
-    // Moves the line on; `stick` scrolls it by hand (-1..1). True when a scrolling line has
-    // shown its end and waited, or a short one has had its time.
-    bool Update(float dt, float stick = 0.0f);
+    void Start(const std::string& s, float textWidth, float waitAtEnd = 2.0f);
+    // Moves the line on; `stick` scrolls it by hand (-1..1, right goes back). True when a
+    // scrolling line has shown its end and waited, or a short one has had its time. A short
+    // line with no other to give way to (`turns` false) has no time: it stays.
+    bool Update(float dt, float stick = 0.0f, bool turns = true);
+    void Leave();  // fades out at once, for another page
 };
+
+// A definition's markup as CInfoBar shows it (0x821acd18): <sub> and <sup> digits, <mac> and
+// <Gphi> letters and the pronunciation marks. <b> and <i> are left for the text to draw.
+std::string InfoMarkup(const std::string& text);
 
 // The height of the bar's two halves and how they slide (0x821a94c8, 0x821a99b8).
 struct SInfoSlide {
@@ -41,7 +49,9 @@ struct SInfoSlide {
 
 class CInfoBar {
 public:
-    enum EMode { kHidden = 0, kTitle = 1, kPages = 2 };
+    // kRaised (the original's 4) is the taller bar with no words behind the quarrel's face-off
+    // (0x821d4c40).
+    enum EMode { kHidden = 0, kTitle = 1, kPages = 2, kRaised = 4 };
 
     CInfoBar(XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font);
     ~CInfoBar();
@@ -50,10 +60,13 @@ public:
 
     void SetColour(int owner);  // 0x821a92a0; -1 is the plain bar
     void SetTitle(const std::string& title);                                       // 0x821aa298
-    void SetPages(const std::vector<std::string>& pages);                          // 0x821ab958
+    // 0x821ab958. Pages added after those already there leave the one on screen up; `yours`
+    // is the page with the local player's word, shown first, or next after the one up.
+    void SetPages(const std::vector<std::string>& pages, int yours = -1);
+    void ForgetPages() { mPages.clear(); }  // the next SetPages starts afresh
     void SetMode(EMode mode);                                                      // 0x821a9650
     void Clear();                                                                  // 0x821ab730
-    void Page(int delta);
+    void Page(int delta);  // the page fades out, then the next or previous one comes
     void SetHints(const std::string& previous, const std::string& next);  // beside the pages
     void Update(float dt, float stick = 0.0f);
 
@@ -77,6 +90,7 @@ private:
     EMode meMode = kHidden;
     int miColour = -2;
     int miPage = 0;
+    int miNext = -1;  // the page to turn to, when not the one after
     std::string mTitleText, mPreviousHint, mNextHint;
     std::vector<std::string> mPages;
     SInfoLine mTitle, mPage;
