@@ -276,6 +276,13 @@ TEST(TutorialPlaysFromTheMenus) {
     CHECK_EQ(setup.level, std::string("Q0_Paradise_3Player"));
     CHECK_EQ(setup.numPlayers, 3);
     game::CGame* g = app::CMatchHost::RetGame();
+    // One person fewer than the level says on each territory (4, 5 or 6 there).
+    int fewest = 8, most = 0;
+    for (int i = 0; i < g->RetMap().RetNumTerritories(); ++i) {
+        fewest = std::min(fewest, g->RetMap().RetTerritory(i).RetStartingTroops());
+        most = std::max(most, g->RetMap().RetTerritory(i).RetStartingTroops());
+    }
+    CHECK(fewest == 3 && most == 5);
     script::CGameHost& host = app::CGameGlobals::RetGameHost();
     const int before = app::CMatchHost::RetMatchesFinished();
     int marked = 0, transfers = 0;

@@ -66,9 +66,11 @@ TEST(HoldingADirectionRepeats) {
     int iCursor = 0;
     CHECK(human.UpdateSource(0.01f, right, spots, iCursor));
     CHECK_EQ(iCursor, 1);
+    CHECK(!human.RetQuickMove());
     CHECK(!human.UpdateSource(0.3f, right, spots, iCursor));  // 1/3 s before the first repeat
     CHECK(human.UpdateSource(0.05f, right, spots, iCursor));
     CHECK_EQ(iCursor, 2);
+    CHECK(human.RetQuickMove());
     CHECK(!human.UpdateSource(0.15f, right, spots, iCursor));  // then every 1/6 s
     CHECK(human.UpdateSource(0.03f, right, spots, iCursor));
     CHECK_EQ(iCursor, 3);

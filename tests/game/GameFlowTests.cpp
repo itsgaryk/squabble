@@ -479,6 +479,9 @@ TEST(AIAttackOptionsAndThreats) {
     CHECK_EQ(th.iTargetThreat, 2);
     std::vector<int> sources = map.RetAttackSources(0, 0);
     CHECK(sources == std::vector<int>({0, 3}));
+    map.RetTerritory(0).SetUsed(true);  // it was part of a transfer this turn
+    CHECK(map.RetAttackSources(0, 0) == std::vector<int>({3}));
+    map.RetTerritory(0).SetUsed(false);
     CHECK_EQ(map.RetNumGroups(0), 1);  // 0 and 3 are joined by a chord
     CHECK_EQ(map.RetNumBrokenTerritories(1), 1);
 }
