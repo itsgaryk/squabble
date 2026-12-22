@@ -332,6 +332,7 @@ void CTimerSounds::SpeedUp() {
     mbFast = true;
 }
 
+// 0x821e90e0
 void CTimerSounds::AddTime(float seconds) {
     mfTime += seconds;
     meState = EState::Fast;
