@@ -140,6 +140,9 @@ public:
     // LoadLevel plays (CGame::SetChallenge before Create, with the
     // ChallengeLevelData). iType < 0 clears it. One LoadLevel uses it.
     static void SetNextChallenge(int iType, int iLevelId);
+    // 0x82139730: how many more people than the level says the next one starts with on each territory
+    // (never fewer than 2 or more than 8). One fewer in the tutorial.
+    static void SetNextStartingPeople(int iMore);
     // Starts a global Lua function as a script thread (CLuaManager::StartThread
     // 0x82219668), e.g. "Ceremony_LevelAssemble". Returns the thread id or -1.
     static int StartScriptThread(std::string_view function);

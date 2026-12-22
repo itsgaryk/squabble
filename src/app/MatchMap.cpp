@@ -481,7 +481,7 @@ void UpdateMapPresentation(float dt) {
         gArrowPlayer = player;
     } else if (cursor != gArrowCursor || (entered && state == EGameState::SelectingTerritory)) {
         // The computer's hops are short, and so are the ones while a direction is held (0x821d0620).
-        const bool quick = source < 0 && !IsLocal(player);
+        const bool quick = source < 0 && (!IsLocal(player) || (!h.cursorByMouse && h.human.RetQuickMove()));
         arrow.MoveTo(cursor, home, height, selectable || cursor == source, quick);
     }
     gArrowCursor = cursor;

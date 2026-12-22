@@ -238,7 +238,7 @@ std::vector<int> CMap::RetAttackSources(int iOwner, int iRiskValue) const {
     std::vector<int> ai;
     for (size_t i = 0; i < m_aTerritories.size(); ++i) {
         const CTerritory& t = m_aTerritories[i];
-        if (t.m_iOwner != iOwner || t.m_iTroops < 2 || t.m_bExhausted) continue;
+        if (t.m_iOwner != iOwner || t.m_iTroops < 2 || t.m_bUsed || t.m_bExhausted) continue;
         if (!RetAttackOptions(iRiskValue, static_cast<int>(i)).empty())
             ai.push_back(static_cast<int>(i));
     }
@@ -315,8 +315,10 @@ int CMap::RetOptimalPathTarget(int iOwner, const std::vector<int>& aiOptions, in
     const int n = RetNumTerritories();
     const std::vector<int> aiGroup = RetGroupIds(iOwner);
     std::vector<int> aiBest;  // the lightest path of each option that has one
+    // How far each territory is from an option (CTerritory +0x5c). Not cleared from one option to
+    // the next, so later ones only go where they arrive sooner.
+    std::vector<int> aiLevel(n, -1);
     for (int iOption : aiOptions) {
-        std::vector<int> aiLevel(n, -1);  // the original reuses CTerritory +0x5c
         std::vector<SPath> aPaths(1);
         aPaths[0].aiTerritories.push_back(iOption);
         std::deque<int> territoryQueue{iOption};

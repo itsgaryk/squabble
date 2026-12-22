@@ -91,6 +91,7 @@ struct SState {
     SStartupOptions options;
     bool installed = false;
     bool deferLoading = false;
+    int nextStartingPeople = 0;  // 0x82847a94
     int nextChallengeType = -1, nextChallengeLevelId = -1;  // SetNextChallenge (DECOMP-66)
     bool loadedInitial = false, loaded = false, loadedExtra = false;
 
@@ -401,7 +402,8 @@ void UpdateLevelView(float dt) {
             }
             // CGame::EnterState 0x8218e87c: the level's fly-through, if any.
             if (camera == CGameCamera::kOrbit && s.levelCamera->HasTrack()) camera = CGameCamera::kTrack;
-            if (camera >= 0) s.levelCamera->SetState(camera);
+            // A turn starts with a slower move (+0x24c, set at 0x8218f2f0).
+            if (camera >= 0) s.levelCamera->SetState(camera, state == game::EGameState::StartTurn ? 100.0f : 0.0f);
             // 0x8218e4a8: what is behind these states is blurred, until the game is over.
             using E = game::EGameState;
             if (state == E::SuddenDeath || state == E::GameReview) s.levelCamera->SetFocused(false);
@@ -656,6 +658,9 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
     CGameAudio::Attach(*s.game, name);  // DECOMP-61: ambience and state cues
     game::SLevelData data = game::LevelDataFromLevel(*s.level);
     AssignPositions(data, positions);
+    for (game::STerritoryInfo& t : data.aTerritories)
+        t.iStartingPeople = std::clamp(t.iStartingPeople + s.nextStartingPeople, 2, game::kMaxTroops);
+    s.nextStartingPeople = 0;
     s.game->Create(data);
     s.gameHost->ResetLevelAssemble();
     if (!assemble) s.game->FillStartingTroops(false, s.random);
@@ -695,6 +700,8 @@ void CGameGlobals::SetNextChallenge(int iType, int iLevelId) {
     S().nextChallengeType = iType;
     S().nextChallengeLevelId = iLevelId;
 }
+
+void CGameGlobals::SetNextStartingPeople(int iMore) { S().nextStartingPeople = iMore; }
 
 int CGameGlobals::StartScriptThread(std::string_view function) {
     XBJam::CLuaManager* lua = script::RetEngineLuaManager();

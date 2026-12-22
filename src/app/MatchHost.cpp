@@ -283,6 +283,14 @@ void OnStateEntered(EGameState prev, EGameState next) {
         break;
     case EGameState::SelectingTerritory:
         if (prev == EGameState::Transfer && h.troopsMoved != 0) ResetTurnTimer();
+        // The selector is on the squad that was picked (CMap +0x2c), or on the one just taken (0x821bcfb0).
+        if (h.source >= 0 && !h.cursorByMouse) {
+            const game::CGame* g = Game();
+            const bool taken = prev != EGameState::SelectingTargetTerritory && prev != EGameState::Transfer &&
+                               h.target >= 0 &&
+                               g->RetMap().RetTerritory(h.target).RetOwnership() == g->RetCurrentPlayer();
+            h.cursor = taken ? h.target : h.source;
+        }
         h.source = h.target = -1;
         h.troopsMoved = 0;
         h.cameraKey = -1;
@@ -419,6 +427,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     Stop();
     h.setup = setup;
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
+    CGameGlobals::SetNextStartingPeople(setup.tutorial ? -1 : 0);  // 0x821a2ff0
     if (!CGameGlobals::LoadLevel(setup.level, true, StartingPositions(setup))) return false;
     game::CGame* g = Game();
     std::vector<int> order;

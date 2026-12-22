@@ -35,7 +35,7 @@ bool CPlayerHuman::UpdateSource(float fDeltaTime, const SMapInput& input,
     const bool bValid = iCursor >= 0 && iCursor < static_cast<int>(aSpots.size());
     if (!bValid || !aSpots[iCursor].bOpen) {
         const int iNearest = NearestOpenTerritory(aSpots, iCursor);
-        if (iNearest != -1) iCursor = iNearest;
+        if (iNearest != -1) iCursor = iNearest, m_bQuickMove = true;
     }
     if (m_fRepeat > 0.0f) m_fRepeat -= fDeltaTime;
     float fX, fZ;
@@ -45,6 +45,7 @@ bool CPlayerHuman::UpdateSource(float fDeltaTime, const SMapInput& input,
         const int iNext = NextTerritory(aSpots, iCursor, fX, fZ);
         if (iNext != iCursor) {
             iCursor = iNext;
+            m_bQuickMove = !m_bFresh;
             m_fRepeat = m_bFresh ? kFirstRepeat : kNextRepeat;
             m_bFresh = false;
         }

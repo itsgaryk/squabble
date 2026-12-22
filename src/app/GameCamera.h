@@ -80,6 +80,8 @@ public:
     // 0x82199410 + 0x82197c38; nothing happens when the state is already set. `focus` and `focus2` are world points used by
     // the territory states (6: the territory, 8: source and target).
     void SetState(int state, XBJam::Vec3 focus = {}, XBJam::Vec3 focus2 = {});
+    // The same with a move of `length` hundredths of a second, unless 0 (+0x24c).
+    void SetState(int state, float length);
     int RetState() const { return miState; }
     // Game.GetCameraFinished (0x8218a4b0): !+0x194.
     bool RetFinished() const { return !mbMoving; }
@@ -154,6 +156,7 @@ private:
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;
     float mfEyeLength = 0, mfEyeElapsed = 0;
     float mfLookLength = 0, mfLookElapsed = 0;
+    float mfNextLength = 0;               // +0x24c
     float mfDelay = 0;                    // +0x1dc
     bool mbLookOnTheWay = false;          // +0x1e1: LookAt does not restart the look's time
     // Orbit (state 1).

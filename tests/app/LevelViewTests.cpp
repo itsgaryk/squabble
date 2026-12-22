@@ -216,6 +216,17 @@ TEST(GameCameraMovesWithSineEase) {
     game.Update(5.0f);
     CHECK(game.RetState() == app::CGameCamera::kStrategicFar && NearF(game.RetEye().y, 125.0f));
 
+    // At the start of a turn it comes back in a full second.
+    game.SetLocalTurn(true);
+    game.SetState(app::CGameCamera::kStrategic, 100.0f);
+    game.Update(0.8f);
+    CHECK(game.RetEye().y > 100.5f);
+    game.Update(5.0f);
+    CHECK(NearF(game.RetEye().y, 100.0f));
+    game.SetLocalTurn(false);
+    game.SetState(app::CGameCamera::kStrategic);
+    game.Update(5.0f);
+
     // The review backs away along the view for ten seconds.
     const XBJam::Vec3 eye = game.RetEye(), look = game.RetLookAt(), view = game.RetView();
     game.SetState(app::CGameCamera::kReview);
