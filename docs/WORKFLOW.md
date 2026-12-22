@@ -14,8 +14,16 @@ Applies to both `quarrel-game` and `squabble`.
    Push progress there as you go.
 4. Before merging, rebase on the latest `main` at least once (`git fetch origin main && git rebase origin/main`),
    build and run the tests again, then force-push your own branch with `--force-with-lease`.
-5. Merge with a squash merge once the build is green. Then move the ticket to *Done*
+5. Merge with a squash merge once the Windows build and its tests are green. Then move the ticket to *Done*
    and comment with the PR link and a summary.
+
+## Platforms
+
+Windows is the only platform to build and test for now. Porting to the others comes later. Pull
+requests and `main` run only the Windows job, so don't wait for or fix other platforms. Their jobs
+are still there for porting: start them by hand in squabble under Actions > CI > Run workflow, or
+Test builds > Run workflow for Android. Keep code portable all the same: platform code stays in
+`src/platform/` and the render and audio backends.
 
 ## Asset rule
 

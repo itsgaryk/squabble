@@ -40,8 +40,8 @@ ticket numbers below are `DECOMP-n`.
 | Platform | Status | Ticket |
 |---|---|---|
 | Windows x64 | 🟡 Builds and runs; first test build played by the owner | 102 |
-| Linux | 🟡 Builds and passes tests in CI; runs headless | 103 |
-| macOS | 🟡 Builds and passes tests in CI; not yet run on a Mac | 104 |
+| Linux | 🟡 Built and passed its tests in CI (22 December 2026); runs headless; not built automatically for now | 103 |
+| macOS | 🟡 Built and passed its tests in CI (21 December 2026); not yet run on a Mac; not built automatically for now | 104 |
 | Web (WebGL2) | 🟠 Compiles with Emscripten; not yet run in a browser | 105 |
 | Android | 🟠 APK builds; crashes on first launch on a test phone | 106 |
 | iOS | ⚪ Not started | 107 |
