@@ -48,19 +48,24 @@ std::string UpperWord(std::string w) {
 // 0x821abca8
 // A definition as CInfoBar lays it out. The word list's "*N text" parts are, by N:
 // 0 a label, 1 the part of speech, 2 what it is said of, 3 the meaning, 4 a lead-in to the
-// meaning, 5 the root word, whose own definition follows. The labels come in brackets.
-std::string DefinitionText(const std::string& word, int depth = 0) {
+// meaning, 5 the root word. <ID> (the bullet between senses) and <IR> (the arrow before a root)
+// become icons in the bar, and <i> is drawn in italics. After the last sense comes the
+// definition of its root word, if that has no more than eight letters.
+std::string DefinitionText(const std::string& word, std::vector<std::string> seen = {}) {
     const std::string_view def = CGameGlobals::RetWordList().RetDefinition(word);
-    if (def.empty()) return depth == 0 ? std::string(" ...NO DEFINITION FOUND!") : std::string();  // 0x8200df38
-    std::string out, part[6];
+    if (def.empty()) return " ...NO DEFINITION FOUND!";  // 0x8200df38
+    seen.push_back(UpperWord(word));
+    std::string out, root, part[6];  // root as the list writes it, to look up
+    int sense = 0;
     auto flush = [&] {
-        if (!part[0].empty()) out += " (" + part[0] + ")";
-        if (!part[1].empty()) out += " (" + part[1] + ")";      // 0x8200df60
-        if (!part[2].empty()) out += " (as in " + part[2] + ")";  // 0x8200df68
+        if (sense++ > 0) out += " <ID>";                             // 0x8200df50
+        if (!part[0].empty()) out += " <i>(" + part[0] + ")</i>";    // 0x8200df60, 0x8200df58
+        if (!part[1].empty()) out += " <i>(" + part[1] + ")</i>";
+        if (!part[2].empty()) out += " <i>(as in " + part[2] + ")</i>";  // 0x8200df68
         if (!part[3].empty()) out += " " + part[3];
-        if (!part[4].empty()) out += " (" + part[4] + ")";
-        if (!part[5].empty() && part[5] != word && depth < 2)
-            out += " > " + UpperWord(part[5]) + DefinitionText(part[5], depth + 1);  // 0x8200df78
+        if (!part[4].empty()) out += " <i>(" + part[4] + ")</i>";
+        root = part[5];  // shown in capitals if it has no more than eight letters
+        if (!root.empty()) out += " <IR> " + (root.size() <= 8 ? UpperWord(root) : root);  // 0x8200df78
         for (std::string& p : part) p.clear();
     };
     for (size_t i = 0; i + 1 < def.size(); ++i) {
@@ -76,6 +81,8 @@ std::string DefinitionText(const std::string& word, int depth = 0) {
         i = end - 1;
     }
     flush();
+    if (!root.empty() && root.size() <= 8 && std::find(seen.begin(), seen.end(), UpperWord(root)) == seen.end())
+        out += DefinitionText(root, seen);
     return out;
 }
 

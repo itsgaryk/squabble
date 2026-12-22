@@ -55,6 +55,7 @@ public:
     // 0x821a2178: the menu font (GenericFont).
     XBJam::CBitmapFont* RetMenuFont() override { return CGameGlobals::RetMenuFont(); }
     XBJam::CBitmapFont* RetBlackFont() override { return CGameGlobals::RetBlackFont(); }
+    XBJam::CBitmapFont* RetBlackFontItalic() override { return CGameGlobals::RetBlackFontItalic(); }
     void LogoSparkle(float x, float y) override {
         if (effects::Installed()) effects::Spawn<effects::CRainbowSparkle>(1.0f, XBJam::Vec2{x, y}, 0, 7);
     }

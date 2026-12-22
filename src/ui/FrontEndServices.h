@@ -41,6 +41,7 @@ public:
     virtual XBJam::CBitmapFont* RetMenuFont() = 0;
     // 0x821a2188, the headings' font; null when the app has none.
     virtual XBJam::CBitmapFont* RetBlackFont() { return nullptr; }
+    virtual XBJam::CBitmapFont* RetBlackFontItalic() { return nullptr; }
     // 0x8219fc60 CGameText lookup on the CGlobals game text (0x821a2278).
     virtual std::string RetGameText(std::string_view key) = 0;
     // 0x82202a30: plays a cue on the UI sound bank.

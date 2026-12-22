@@ -177,6 +177,7 @@ void CMainMenuScene::OnInit() {
             mpInfo = std::make_unique<CInfoBar>(rm, FrontEnd().RetTree(),
                                                 Services().RetBlackFont() ? Services().RetBlackFont()
                                                                           : Services().RetMenuFont());
+            mpInfo->SetItalicFont(Services().RetBlackFontItalic());
             mpInfo->SetTitle(word);
             mpInfo->SetPages({meaning});
         }
