@@ -120,6 +120,7 @@ int CLevelView::Build(const engine::data::Level& level, effects::CAmbientEffects
     return RetNumModels();
 }
 
+// One object of the level file (0x821c18f8).
 void CLevelView::AddObject(const engine::data::LevelObject& object, int territory) {
     // Territory objects are numbered depth-first in file order, like
     // engine::data::Territories and CMap.
@@ -258,6 +259,10 @@ void CLevelView::ApplyOwner(STerritory& t, int owner) {
         const std::string path = "Models/Textures/Territory" + std::string(colour) + suffix + ".png";
         if (XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(path)) mesh.texture = texture;
     }
+}
+
+void CLevelView::SetAllOwners(int owner) {
+    for (int i = 0; i < RetNumTerritories(); ++i) SetTerritoryOwner(i, owner);
 }
 
 void CLevelView::SyncOwners(const game::CMap& map) {

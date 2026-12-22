@@ -60,6 +60,8 @@ public:
     // 2 yellow, 3 green, otherwise neutral): the texture sets StartLoadExtra
     // preloads (0x827e4ae8, 0x827e4afc, 0x827e4b10).
     void SetTerritoryOwner(int territory, int owner);
+    // Every territory in one owner's colour: the winner's, once the game is over (0x821bae10).
+    void SetAllOwners(int owner);
     // Applies every territory's current owner from the game map.
     void SyncOwners(const game::CMap& map);
     // What the territory shows (CMap sets the states). A territory dropping in, shaking or being

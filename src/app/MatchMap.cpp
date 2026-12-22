@@ -329,6 +329,13 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);
+    // Every five seconds of a turn some of the player's people fidget (0x82193608).
+    static float idle = 0.0f;
+    idle = turn ? idle + dt : 0.0f;
+    if (people && idle >= 5.0f) {
+        idle = 0.0f;
+        people->Fidget(g->RetCurrentPlayer());
+    }
     gRefused = -1;
     view->SetFootprints(Footprints(engine::data::Territories(*level), map.RetPlayerData().RetSquadLinks()));
 

@@ -645,13 +645,13 @@ void CLittlePeopleView::LayOut(STerritory& territory) {
     }
 }
 
-void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn) {
+void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
     const int count = std::min(RetNumTerritories(), map.RetNumTerritories());
     for (int i = 0; i < count; ++i) {
         STerritory& t = mTerritories[i];
         const game::CTerritory& territory = map.RetTerritory(i);
-        const int troops = std::clamp(territory.RetNumTroops(), 0, 8);
         const int owner = territory.RetOwnership();
+        const int troops = winner >= 0 && owner != winner ? 0 : std::clamp(territory.RetNumTroops(), 0, 8);
         bool changed = false;
         if (owner != t.owner) {
             // A new owner: the people are replaced by the conqueror's.
@@ -701,6 +701,17 @@ void CLittlePeopleView::SetTerritoryHighlight(int territory, bool highlighted) {
 
 void CLittlePeopleView::PlayAllAction(int action) {
     for (int i = 0; i < RetNumTerritories(); ++i) PlayTerritoryAction(i, action);
+}
+
+void CLittlePeopleView::Fidget(int owner) {
+    std::vector<SGuy*> team;
+    for (auto& t : mTerritories) {
+        if (t.owner != owner) continue;
+        for (auto& guy : t.guys) team.push_back(guy.get());
+    }
+    if (team.empty()) return;
+    const int count = static_cast<int>(team.size());
+    for (int n = std::max(1, count * 10 / 100); n > 0; --n) StartAction(*team[RandInt(count)], 0x11, true);
 }
 
 }  // namespace app

@@ -131,7 +131,8 @@ public:
     // Adds and removes people so each territory shows its troops in its
     // owner's skin, then lays the changed territories out (0x821b7018). With
     // `dropIn` new people fall in (action kDropIn) instead of standing.
-    void Sync(const game::CMap& map, bool dropIn);
+    // With a `winner`, everyone else's people are taken away (0x821bd5b0).
+    void Sync(const game::CMap& map, bool dropIn, int winner = -1);
     void Update(float dt);
 
     // ---- API for the HUD and the game flow (DECOMP-67) ----
@@ -147,6 +148,9 @@ public:
     void SetTerritoryHighlight(int territory, bool highlighted);
     // Plays an action on everyone (Game.WaveLittlePeople 0x821ba328: kWaving).
     void PlayAllAction(int action);
+    // A tenth of an owner's people, at least one, picked at random, play action 0x11
+    // (CMap, 0x821bcbe8).
+    void Fidget(int owner);
     int RetNumPeople(int territory) const;
     int RetNumTerritories() const { return static_cast<int>(mTerritories.size()); }
     // Lifts a territory's people with the territory (CLevelView::SetTerritoryRaise).
