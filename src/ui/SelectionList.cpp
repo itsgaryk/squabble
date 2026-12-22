@@ -37,6 +37,7 @@ constexpr float kPickedY = 317.0f;
 constexpr float kRiseTime = 0.5f;
 }  // namespace
 
+// 0x82161a88: one entry
 // 0x8215fc30
 CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* frontEndTree, int count,
                                const SListEntry* entries, float x, float y, int type)
@@ -127,6 +128,7 @@ CSelectionList::~CSelectionList() {
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
 }
 
+// 0x8215ed58: where an entry is
 // 0x82160c68: an entry's place on the ellipse (radii from 0x821612a8).
 void CSelectionList::RetEntryPosition(int index, float* x, float* y) const {
     float rx = 180.0f, ry = 180.0f;
@@ -150,6 +152,7 @@ bool CSelectionList::RetIsScrolling() const {
            (RetIsLevelWheel() && miState != State_Selected && mfOpen < kOpenDelay + kOpenTime);
 }
 
+// 0x821605e0: the turn forward
 // Each entry shows the table's place `entry - current`; a turn moves it there
 // the short way round.
 // 0x82160550, 0x821605e0
@@ -193,6 +196,9 @@ int CSelectionList::HitTest(float x, float y) const {
     return Hit_None;
 }
 
+// 0x821609f0: taken entries
+// 0x82160bc8: the entry's text
+// 0x82160490: a lock in place of the picture
 // 0x821609f0 (taken entries in Draw), 0x82160bc8
 void CSelectionList::Refresh() {
     if (mEntries.empty()) return;
@@ -218,6 +224,7 @@ void CSelectionList::Refresh() {
     Draw();
 }
 
+// 0x82160740: each entry's fade
 // 0x82160670, 0x821609f0
 void CSelectionList::Draw() {
     const float alpha = RetOpenFactor();
@@ -283,6 +290,7 @@ void CSelectionList::Select() {
     mfWobble = kWobbleTime;
 }
 
+// 0x8215f3c8: one entry forward
 // 0x8215f050 / 0x8215f3c8: the wheel turns one entry; the play pal names it
 // and the option cue plays (pitch from the scroll speed on the console).
 bool CSelectionList::Scroll(int step) {
@@ -309,6 +317,8 @@ bool CSelectionList::Scroll(int step) {
 bool CSelectionList::ScrollLeft() { return Scroll(-1); }
 bool CSelectionList::ScrollRight() { return Scroll(1); }
 
+// 0x82161060: each entry's turn
+// 0x821602f0: the entry coming to the front
 // 0x8215f758, 0x82161060
 void CSelectionList::Update(float dt) {
     if (RetIsLevelWheel() && miState == State_Selected) mfOpen = std::max(mfOpen - dt, kOpenDelay);
@@ -350,6 +360,7 @@ bool CSelectionList::RetIsUsed(int value) const {
     return false;
 }
 
+// 0x8215eb98: an entry is taken
 void CSelectionList::SetIsUsed(int value, bool used) {
     for (int i = 0; i < RetCount(); ++i)
         if (mEntries[i].value == value) mUsed[i] = used;
@@ -359,6 +370,8 @@ bool CSelectionList::RetIsLocked(int index) const {
     return index >= 0 && index < RetCount() && mLocked[index];
 }
 
+// 0x82160b58: the lock flag
+// 0x8215eda8: the lock picture
 // 0x8215ec38, 0x82160b58, 0x8215eda8
 void CSelectionList::SetLocked(int index, bool locked) {
     if (index < 0 || index >= RetCount()) return;
@@ -378,6 +391,7 @@ int CSelectionList::RetMedal(int index) const {
     return index >= 0 && index < RetCount() ? mMedals[index] : Medal_None;
 }
 
+// 0x8215ecf0: an entry's line
 void CSelectionList::SetPlayPal(int index, std::string key) {
     if (index >= 0 && index < RetCount()) mPals[index] = std::move(key);
 }

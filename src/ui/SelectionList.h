@@ -86,7 +86,7 @@ public:
     void SetState(int state) { miState = state; }
     // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
     void Select();
-    void Unselect() { miState = State_Browsing; }
+    void Unselect() { miState = State_Browsing; }  // 0x8215ea20
     void SetIndex(int index);
     // 0x8215edc0: turns the wheel to an entry instead of jumping to it.
     void TurnTo(int index);

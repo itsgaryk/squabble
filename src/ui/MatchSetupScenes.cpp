@@ -662,6 +662,8 @@ std::string ProgressLine(int challengeType, int level, int medal) {
 }
 }  // namespace
 
+// 0x82157738: player cup
+// 0x82157cd0: challenges
 // 0x82157170 (cup), 0x82157738 (player cup), 0x82157cd0 (challenge). The
 // console also built the preview texts (Script_QuarrelPreview,
 // GameModeComplete), the play pal avatar with a trophy for the lowest medal,
@@ -682,11 +684,16 @@ void CChallengeSelectScene::OnInit() {
     mfAutoStart = 0.0f;
 }
 
+// 0x82142e50: world cup
+// 0x82143818: player cup
+// 0x82143910: challenges
 void CChallengeSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
 }
 
+// 0x8214c910: player cup
+// 0x8214cb80: challenges
 // 0x8214be00 / 0x8214c910 / 0x8214cb80: arriving shows the progress, plays
 // the mode's music (its winner's once every level is passed) and the line of
 // the level shown.
@@ -705,6 +712,8 @@ void CChallengeSelectScene::OnTransitionStart(int type) {
     if (!line.empty()) Services().PlayPal(line);
 }
 
+// 0x82159c08: player cup
+// 0x8215a618: challenges
 // 0x82159320 / 0x82159c08 / 0x8215a618: a selected level starts by
 // itself after 10 s.
 void CChallengeSelectScene::Update(float dt) {
@@ -722,6 +731,9 @@ void CChallengeSelectScene::Update(float dt) {
     CXuiScene::Update(dt);
 }
 
+// 0x821433d8: world cup progress
+// 0x8214ae38: player cup progress
+// 0x8214b520: challenge progress
 void CChallengeSelectScene::ShowProgress() {
     using XBJam::CStorage;
     const int type = miChallengeType;  // 0 challenge, 1 showdown, 2 domination
@@ -800,6 +812,8 @@ void CChallengeSelectScene::Confirm() {
     NavigateForward("GameConnectScene.xur");
 }
 
+// 0x82159e28: player cup
+// 0x8215a8e0: challenges
 // 0x82159628 / 0x82159e28 / 0x8215a8e0
 void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
     const bool press = IsPress(vk);
@@ -860,6 +874,7 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
     if (!*handled) CXuiScene::OnKeyDown(vk, user, handled);
 }
 
+// 0x8214a9d0: player cup
 // 0x8214b280: Back.
 void CChallengeSelectScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
