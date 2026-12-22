@@ -212,6 +212,26 @@ TEST(QuarrelTimerRaisesAmbiencePitch) {
     timer.Update(15.0f);
     CHECK(timer.RetState() == CTimerSounds::EState::TimeUp);
     for (const auto& r : log) CHECK(r.action != CTimerSounds::kPlay);  // the loops are only stopped
+    // Told that time is up, an onlooker gets a moment more.
+    timer.AddTime(1.5f);
+    CHECK(timer.RetState() == CTimerSounds::EState::Fast && timer.RetTimeLeft() == 1.5f);
+}
+
+// The local player hears the last seconds of a quarrel also when the timer runs fast.
+TEST(QuarrelTimerTicksWhenFast) {
+    std::vector<SRecorded> log;
+    CTimerSounds::SOptions o;
+    o.quarrelTimer = true;
+    o.fastRate = 1.5f;
+    CTimerSounds timer(o);
+    timer.SetSink([&](ESound s, int a, float v) { log.push_back({s, a, v}); });
+    timer.Reset(6.5f);
+    timer.Start();
+    timer.SpeedUp();
+    log.clear();
+    timer.Update(0.5f);  // 5.75
+    CHECK_EQ(log.size(), size_t(4));
+    CHECK(log[1].sound == ESound::TimerWarning && log[1].action == CTimerSounds::kPlay);
 }
 
 TEST(GameSoundsFacadePlaysOnBoundBank) {

@@ -26,6 +26,8 @@
 // / RetWasDownToOneTerritory flags (globals 0x8284cd6c..0x8284cd70), which are
 // set only when the local player attacks and wins (see UpdateQuarrelHistory).
 #include <array>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace game {
@@ -60,6 +62,67 @@ struct SSquad {
     std::vector<int> aiTerritories;  // +0x10 territory indices, in join order
 };
 
+// The match statistics of CPlayerData::SetGameReviewStat (0x821cdea0). Gaps in the numbers are
+// values nothing reads or writes.
+enum class EReviewStat {
+    WordsPlayed = 0,         // +0x10 counts quarrels; the averages below divide by it
+    PlayersBeaten = 1,       // +0x14 set: players already out when this one's match ended
+    Place = 2,               // +0x18 set: final place, 0 is first
+    GiantKills = 3,          // +0x1c counts: won with 3 or more troops fewer
+    BestWordScore = 4,       // +0x20 through SetGameReviewStatBestWord
+    BestRampage = 5,         // +0x24 highest: attacks won in a row by one squad
+    RampageTroops = 6,       // +0x28 set: troops that rampage beat
+    RampagePoints = 7,       // +0x2c set
+    LostOnTime = 8,          // +0x30 counts: the same score, but the slower answer
+    Prisoners = 9,           // +0x34 adds
+    LastPrisoners = 10,      // +0x38 set, also by Prisoners
+    PrisonerPoints = 11,     // +0x3c adds
+    TroopsKilled = 12,       // +0x40 adds
+    LastTroopsKilled = 13,   // +0x44 set, also by TroopsKilled
+    TroopsTransferred = 14,  // +0x48 adds
+    Count15 = 15,            // +0x4c counts; nothing uses it
+    TurnsEnded = 16,         // +0x50 counts
+    AnagramsSolved = 17,     // +0x54 adds
+    AverageWordScore = 18,   // +0x58 read only, rounded
+    AverageBestScore = 19,   // +0x60 read only, rounded: the Word IQ's possible score
+    QuarrelPoints = 20,      // +0x68 adds: the spoils that words earned
+    BiggestUpset = 21,       // +0x6c highest: fewer troops than the defender and still won
+    QuarrelsWon = 22,        // +0x70 adds, when both sides had a word
+    AttacksWon = 23,         // +0x74 adds, the same for an attacker
+    AverageWordLength = 24,  // +0x78 average
+    DamageTaken = 25,        // +0x7c adds
+    AverageAnswerTime = 26,  // +0x80 average, in hundredths of a second
+    AnswerTime = 27,         // +0x84 adds, in hundredths of a second
+    Count28 = 28,            // +0x88 counts; nothing uses it
+    BackupsCalled = 29,      // +0x8c counts
+    MatchTime = 30,          // +0x90 set, seconds
+    LastRound = 32,          // +0xb0 set: the last round the player took part in
+    QuarrelScore = 33,       // +0xb4 adds
+    FinalScore = 34,         // +0xb8 set
+};
+
+// 0xb0-byte review record of one owner (CPlayerData +0x0c + owner * 0xb0).
+struct SGameReview {
+    std::array<int, 35> aiValues{};  // by EReviewStat, except the averages
+    int iAnswers = 0;                // +0x0c answers in fAverageAnswerTime
+    std::string sBestWord;           // +0x94
+    float fAverageWordScore = 0.0f;  // +0x58
+    int iWordIQSamples = 0;          // +0x5c
+    float fAveragePossible = 0.0f;   // +0x60
+    float fAverageAchieved = 0.0f;   // +0x64
+    float fAverageWordLength = 0.0f; // +0x78
+    float fAverageAnswerTime = 0.0f; // +0x80 seconds
+    float fAnswerTime = 0.0f;        // +0x84 seconds
+};
+
+// A territory in a squad's chain, for the line of dots drawn between them (0x821f1d88).
+struct SSquadLink {
+    int iTerritory = -1;
+    bool bActive = false;  // the squad has won an attack this turn
+    int iNext = -1;        // the squad's next territory in the order they joined, -1 at the end
+    int iPrevious = -1;
+};
+
 // 0x1c-byte per-owner turn record (+0x2dc + owner * 0x1c).
 struct SOwnerTurnData {
     int iWins = 0;        // +0x2dc attacks won this turn (reset each turn)
@@ -88,6 +151,12 @@ public:
     int RetSquadWins(int iSquadId) const;
     const std::vector<SSquad>& RetSquads() const { return m_aSquads; }
 
+    // 0x821cf4e8: every squad's win count back to 0, when the turn's reinforcements arrive.
+    void ClearSquadWins();
+    // 0x821cef50: the chains of all squads. The original redraws them after a win, a rampage's
+    // end, ClearSquadWins and InitNewRound.
+    std::vector<SSquadLink> RetSquadLinks() const;
+
     // 0x821cf060 CPlayerData::SetGameReviewStat (AttackerWins): squad
     // iSquadId took iNewTerritory, beating iKilled troops and taking
     // iPrisoners. iDefenderDifficulty indexes the multiplier table.
@@ -104,14 +173,22 @@ public:
     int EndRampage(CMap& map);
 
     const SOwnerTurnData& RetOwnerData(int iOwner) const { return m_aOwners[iOwner]; }
-    // +0x24 (0xb0-byte review record): longest rampage this match.
-    int RetBestRampage(int iOwner) const { return m_aiBestRampage[iOwner]; }
+    // ---- match statistics (the review screen) ----
+    // 0x821cdea0: counts, adds, keeps or averages iValue, depending on the statistic.
+    void SetGameReviewStat(EReviewStat eStat, int iOwner, int iValue = 0);
+    // 0x821ce3e8: 0 for the statistics the original cannot read back.
+    int RetGameReviewStat(EReviewStat eStat, int iOwner) const;
+    // 0x821cf640: keeps the word when it beats the best one. In a quarrel it also joins the
+    // average (bAverage), after WordsPlayed counted it; onlookers' words do not.
+    void SetGameReviewStatBestWord(int iOwner, std::string_view sWord, int iScore, bool bAverage);
+    const std::string& RetBestWord(int iOwner) const { return m_aReview[iOwner].sBestWord; }  // 0x821bf410
+    int RetBestRampage(int iOwner) const { return RetGameReviewStat(EReviewStat::BestRampage, iOwner); }
     // Review stat 9 (+0x34, SetGameReviewStat 0x821cdea0 case 9 adds, +0x38
     // keeps the last amount): prisoners taken. CMap::AttackerWins and
     // DefenderWins add the troops by which the loser outnumbered the winner.
     // The Prisoners challenges (ids 9..11) score this.
     void AddPrisoners(int iOwner, int iPrisoners);
-    int RetPrisoners(int iOwner) const { return m_aiPrisoners[iOwner]; }  // 0x821ce3e8(9)
+    int RetPrisoners(int iOwner) const { return RetGameReviewStat(EReviewStat::Prisoners, iOwner); }
 
     // 0x821ce6a0: after each quarrel (CQuarrel 0x821dc4b8) both sides add the
     // best score they could have made with their troops (iPossible) and the
@@ -121,6 +198,9 @@ public:
     // 0x821ce780 Word IQ: avg achieved / (avg possible * 0.5) * 100 + 0.5,
     // truncated, never negative. Domination levels score this.
     int RetWordIQ(int iOwner) const;
+    // 0x821cf8f8: the text key of the rank for a Word IQ. A new rank starts at 11, 21 and so
+    // on; the last at 200.
+    static std::string RetWordIQRankText(int iWordIQ);
 
     // 0x821cdd08 (via CAvatar::AddSpoilsOfWar): every 50 spoils is a powerup.
     void AddSpoilsOfWar(int iOwner, int iSpoils);
@@ -186,11 +266,7 @@ public:
 
 private:
     std::array<SOwnerTurnData, kMaxOwners> m_aOwners{};
-    std::array<int, kMaxOwners> m_aiBestRampage{};
-    std::array<int, kMaxOwners> m_aiPrisoners{};      // review +0x34
-    std::array<int, kMaxOwners> m_aiWordIQSamples{};  // review +0x5c
-    std::array<float, kMaxOwners> m_afAvgPossible{};  // review +0x60
-    std::array<float, kMaxOwners> m_afAvgAchieved{};  // review +0x64
+    std::array<SGameReview, kMaxOwners> m_aReview{};
     std::vector<SSquad> m_aSquads;
     std::array<std::vector<SQuarrelHistoryEntry>, kMaxOwners> m_aHistory;
     int m_iBaseSkill = 50;  // +0x3c0

@@ -136,6 +136,9 @@ public:
     const CPlayerData& RetPlayerData() const { return m_playerData; }
     // Difficulty index of each owner's player (CPlayer vtable +0x48), used
     // for the review points CPlayerData keeps. Defaults to 0.
+    int RetOwnerDifficulty(int iOwner) const {
+        return iOwner >= 0 && iOwner < kMaxOwners ? m_aiOwnerDifficulty[iOwner] : 0;
+    }
     void SetOwnerDifficulty(int iOwner, int iDifficulty) { m_aiOwnerDifficulty[iOwner] = iDifficulty; }
 
     // Territory indices held by iOwner, in map order.

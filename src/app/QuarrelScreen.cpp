@@ -511,6 +511,7 @@ bool UpdateOnlooker(float dt) {
     if (answered == 2 || q.elapsed >= kOnlookerLimit) {
         q.onlookerCall = EOnlookerCall::TimeUp;
         q.onlookerTime = kNoticeTime;
+        if (q.timed) q.timer.AddTime(kNoticeTime);
         ShowNotice("Script_TimeUp", 175.0f, 0.9f);
         audio::CGameSounds::StopMusic();
         CGameGlobals::PlaySound("Time_Up");
@@ -700,6 +701,11 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     }
     // 0x821d5858: players not quarrelling still make a word.
     if (q.localSide < 0 && !multi && LocalCanWatch()) q.onlookerOwner = h.setup.localOwner;
+    // 0x821db988: nobody has beaten any troops yet.
+    for (const SQuarrelSideUi& s : q.sides) {
+        map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastPrisoners, s.owner);
+        map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastTroopsKilled, s.owner);
+    }
     EnterQuarrelState(EQuarrelState::WaitingToStart);
 }
 

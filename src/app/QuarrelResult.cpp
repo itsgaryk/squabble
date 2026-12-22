@@ -27,6 +27,12 @@ constexpr float kScoresTime = 1.0f;          // 0x82001584
 constexpr float kSuddenDeathScoresTime = 4.0f;  // 0x820084e4
 constexpr float kGestureFrameRate = 30.0f;
 
+// The statistics (0x821d7188).
+constexpr float kFirstWinFactor = 0.5f;      // 0x82002528
+constexpr float kWinsFactor = 0.5f;          // 0x82002528
+constexpr int kMostWins = 5;                 // at 0x821d7288
+constexpr float kOnlookerShare = 0.2f;       // 0x82006f6c
+
 // The scores of a multi-player quarrel (0x821e39d0, state 12). The original counts frames.
 constexpr float kFrameTime = 1.0f / 60.0f;
 constexpr float kScoreScale = 0.6f;          // 0x82006d3c
@@ -125,7 +131,7 @@ void Resolve() {
         game::CGame* g = Game();
         for (int owner = 0; owner < h.setup.numPlayers; ++owner) {
             if (owner == q.sides[0].owner || owner == q.sides[1].owner) continue;
-            if (g->RetIsEliminated(owner) || !g->RetMap().HasTerritories(owner)) continue;
+            if (owner != q.onlookerOwner && (g->RetIsEliminated(owner) || !g->RetMap().HasTerritories(owner))) continue;
             game::SOnlookerWord w;
             w.iOwner = owner;
             if (owner == q.onlookerOwner) w.sWord = q.onlookerWord;
@@ -244,6 +250,90 @@ void ShowReactions(bool draw) {
     }
 }
 
+constexpr float kReviewTimeScale = 100.0f;   // 0x82006f7c
+
+// 0x821dc998 to 0x821dcb74: a word that counts towards the player's averages.
+void RecordWord(int owner, const std::string& word) {
+    using E = game::EReviewStat;
+    game::CPlayerData& data = Game()->RetMap().RetPlayerData();
+    data.SetGameReviewStat(E::WordsPlayed, owner);
+    data.SetGameReviewStat(E::AverageWordLength, owner, static_cast<int>(word.size()));
+    data.SetGameReviewStatBestWord(owner, word, game::CWordList::RetScoreForWord(word), true);
+    if (word.size() == H().quarrel.rack.size()) data.SetGameReviewStat(E::AnagramsSolved, owner, 1);
+}
+
+// 0x821dc4b8: what the review at the end of the match knows about a quarrel. CGame adds the
+// Word IQ of two fighters.
+void RecordStatistics() {
+    using E = game::EReviewStat;
+    const SQuarrelUi& q = H().quarrel;
+    game::CMap& map = Game()->RetMap();
+    game::CPlayerData& data = map.RetPlayerData();
+    int best = 0;
+    if (q.multi) {
+        const game::CWordList& list = CGameGlobals::RetWordList();
+        const int size = static_cast<int>(q.rack.size());
+        best = game::CQuarrel::RetBestWordScore(list.RetWordsFromLetters(list.RetMaxRating(), q.rack, size), size);
+    }
+    for (const SQuarrelSideUi& s : q.sides) {
+        const int score = game::CWordList::RetScoreForWord(s.word);
+        RecordWord(s.owner, s.word);
+        data.SetGameReviewStat(E::AverageAnswerTime, s.owner, static_cast<int>(s.time * kReviewTimeScale));
+        if (q.multi) data.AddWordIQSample(s.owner, best, score);
+        else data.SetGameReviewStat(E::QuarrelPoints, s.owner, score);
+    }
+    if (q.multi) return;
+    for (const game::SOnlookerWord& w : q.result.aOnlookers) {
+        if (w.sWord.empty()) continue;
+        data.SetGameReviewStat(E::QuarrelPoints, w.iOwner, static_cast<int>(static_cast<float>(w.iScore) * kOnlookerShare));
+        if (w.sWord.size() < 2) continue;
+        if (map.HasTerritories(w.iOwner)) {
+            RecordWord(w.iOwner, w.sWord);
+            continue;
+        }
+        // A player who is out can still find the best word.
+        data.SetGameReviewStatBestWord(w.iOwner, w.sWord, w.iScore, false);
+        if (w.sWord.size() == q.rack.size()) data.SetGameReviewStat(E::AnagramsSolved, w.iOwner, 1);
+    }
+    if (q.sides[0].word.empty() || q.sides[1].word.empty()) return;
+    const SQuarrelSideUi& winner = q.sides[AttackerWon() ? 0 : 1];
+    const SQuarrelSideUi& loser = q.sides[AttackerWon() ? 1 : 0];
+    if (AttackerWon()) {
+        if (winner.troops < loser.troops) data.SetGameReviewStat(E::BiggestUpset, winner.owner, loser.troops - winner.troops);
+        data.SetGameReviewStat(E::AttacksWon, winner.owner, 1);
+    }
+    data.SetGameReviewStat(E::QuarrelsWon, winner.owner, 1);
+    if (q.result.bDecidedOnTime || q.result.bIdenticalWords) data.SetGameReviewStat(E::LostOnTime, loser.owner);
+    if (q.result.bGiantKiller) data.SetGameReviewStat(E::GiantKills, winner.owner);
+}
+
+// 0x821d7188: the points of a quarrel, once the map has changed hands. A fighter also gets
+// points for the troops, and an attacker for the squad's wins this turn.
+void RecordQuarrelScore() {
+    using E = game::EReviewStat;
+    const SQuarrelUi& q = H().quarrel;
+    const game::CMap& map = Game()->RetMap();
+    game::CPlayerData& data = Game()->RetMap().RetPlayerData();
+    for (size_t i = 0; i < q.sides.size(); ++i) {
+        const SQuarrelSideUi& s = q.sides[i];
+        int score = game::CWordList::RetScoreForWord(s.word);
+        if (!q.multi) {
+            float factor = 0.0f;
+            if (i == 0 && AttackerWon()) {
+                const int wins = map.RetSquadWins(s.territory);
+                if (wins == 1) factor = kFirstWinFactor;
+                else if (wins > 1) factor = static_cast<float>(std::min(wins, kMostWins) - 1);
+            }
+            const int troops = data.RetGameReviewStat(E::LastPrisoners, s.owner) * 2 +
+                               data.RetGameReviewStat(E::LastTroopsKilled, s.owner);
+            score += static_cast<int>(static_cast<float>(score) * (factor * kWinsFactor)) +
+                     troops * game::CPlayerData::RetDifficultyMultiplier(map.RetOwnerDifficulty(q.sides[1 - i].owner));
+        }
+        data.SetGameReviewStat(E::QuarrelScore, s.owner, score);
+        data.SetGameReviewStat(E::AnswerTime, s.owner, static_cast<int>(s.time * kReviewTimeScale));
+    }
+}
+
 // 0x821dc4b8: everyone whose word uses the whole rack, onlookers too.
 void SetAnagramSolvers(script::SQuarrelCeremonyState& cs) {
     const SQuarrelUi& q = H().quarrel;
@@ -259,7 +349,8 @@ void SetAnagramSolvers(script::SQuarrelCeremonyState& cs) {
     cs.numAnagramSolvers = static_cast<int>(cs.anagramSolvers.size());
 }
 
-// What the result ceremonies ask about (EnterState(ShowWinner), 0x821e0a38).
+// 0x821d95b0, and what the other result ceremonies ask about (EnterState(ShowWinner),
+// 0x821e0a38).
 void SetResultState() {
     const SQuarrelUi& q = H().quarrel;
     const game::SQuarrelResult& r = q.result;
@@ -380,6 +471,7 @@ void EnterResultState(EQuarrelState state) {
         SquadAction(1, RetGesture(q.sides[1].word).action);
         break;
     case EQuarrelState::ShowWinner:
+        RecordStatistics();
         ShowWinner();
         break;
     case EQuarrelState::Attack:
@@ -431,8 +523,10 @@ void UpdateResultState(float dt) {
         }
         if (RetScriptRunning()) break;
         if (H().fx) H().fx->ClearResult();
-        if (q.multi) q.done = true;
-        else EnterQuarrelState(AfterWinner());
+        if (q.multi) {
+            RecordQuarrelScore();
+            q.done = true;
+        } else EnterQuarrelState(AfterWinner());
         break;
     case EQuarrelState::Attack:
         if (cs.attackCeremonyState == 1) {  // the shot has landed
@@ -464,7 +558,9 @@ void ApplyQuarrelResult() {
     const bool shown = h.last.words.size() == 2;  // the quarrel had its own screen
     h.last.words.clear();
     h.last.surrendered = false;
-    if (!shown || r.eWinner == game::EQuarrelWinner::None || r.bNoWords) return;
+    if (!shown) return;
+    RecordQuarrelScore();
+    if (r.eWinner == game::EQuarrelWinner::None || r.bNoWords) return;
     const SQuarrelUi& q = h.quarrel;
     const bool attackerWon = r.eWinner == game::EQuarrelWinner::Attacker;
     const SQuarrelSideUi& winner = q.sides[attackerWon ? 0 : 1];

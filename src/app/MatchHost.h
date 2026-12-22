@@ -31,6 +31,7 @@
 #include "engine/Managers.h"
 #include "game/AIData.h"
 #include "game/Game.h"
+#include "game/MapCursor.h"
 #include "ui/HudModel.h"
 
 namespace app {
@@ -89,10 +90,8 @@ public:
 
 // Pure helpers (tested without a match).
 namespace match {
-// The territory the selector moves to from `from` in screen direction
-// (dx, dy): the nearest visible one within 60 degrees of the direction,
-// else -1.
-int NextTerritoryInDirection(const std::vector<ui::SHudTerritory>& territories, int from, float dx, float dy);
+// Where the territories stand and where the current player's selector may stop now.
+std::vector<game::STerritorySpot> RetSelectorSpots();
 // Troops a transfer from iFrom to iTo may move (CMap::TransferTroop needs
 // 2+ troops in the source and 7 or fewer in the target).
 int MaxTransfer(int fromTroops, int toTroops);

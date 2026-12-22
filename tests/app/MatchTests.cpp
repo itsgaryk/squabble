@@ -80,10 +80,10 @@ bool RunUntil(F pred, int maxFrames) {
 
 // The d-pad presses that take the selector from `from` to `to`, searched
 // over the same direction rule the HUD uses.
-std::vector<XBJam::EInputButton> PathTo(const std::vector<ui::SHudTerritory>& t, int from, int to) {
+std::vector<XBJam::EInputButton> PathTo(const std::vector<game::STerritorySpot>& t, int from, int to) {
     static const struct { int dx, dy; XBJam::EInputButton b; } kDirs[] = {
         {-1, 0, XBJam::INPUT_BUTTON_DPAD_LEFT}, {1, 0, XBJam::INPUT_BUTTON_DPAD_RIGHT},
-        {0, -1, XBJam::INPUT_BUTTON_DPAD_UP},   {0, 1, XBJam::INPUT_BUTTON_DPAD_DOWN}};
+        {0, 1, XBJam::INPUT_BUTTON_DPAD_UP},    {0, -1, XBJam::INPUT_BUTTON_DPAD_DOWN}};
     std::map<int, std::pair<int, XBJam::EInputButton>> prev;
     std::queue<int> q;
     q.push(from);
@@ -93,9 +93,8 @@ std::vector<XBJam::EInputButton> PathTo(const std::vector<ui::SHudTerritory>& t,
         q.pop();
         if (at == to) break;
         for (const auto& d : kDirs) {
-            const int next = app::match::NextTerritoryInDirection(t, at, static_cast<float>(d.dx),
-                                                                  static_cast<float>(d.dy));
-            if (next < 0 || prev.count(next)) continue;
+            const int next = game::NextTerritory(t, at, static_cast<float>(d.dx), static_cast<float>(d.dy));
+            if (prev.count(next)) continue;
             prev[next] = {at, d.b};
             q.push(next);
         }
@@ -107,20 +106,6 @@ std::vector<XBJam::EInputButton> PathTo(const std::vector<ui::SHudTerritory>& t,
 }
 
 }  // namespace
-
-TEST(SelectorMovesByScreenDirection) {
-    std::vector<ui::SHudTerritory> t(4);
-    t[0].x = 100; t[0].y = 100;
-    t[1].x = 300; t[1].y = 110;   // right of 0
-    t[2].x = 100; t[2].y = 300;   // below 0
-    t[3].x = 600; t[3].y = 100;   // further right
-    CHECK_EQ(app::match::NextTerritoryInDirection(t, 0, 1, 0), 1);
-    CHECK_EQ(app::match::NextTerritoryInDirection(t, 0, 0, 1), 2);
-    CHECK_EQ(app::match::NextTerritoryInDirection(t, 0, -1, 0), -1);
-    CHECK_EQ(app::match::NextTerritoryInDirection(t, 1, 1, 0), 3);
-    t[1].visible = false;
-    CHECK_EQ(app::match::NextTerritoryInDirection(t, 0, 1, 0), 3);
-}
 
 TEST(TransferLimits) {
     // CMap::TransferTroop: 2+ troops in the source, 7 or fewer in the target.
@@ -224,7 +209,7 @@ TEST(LocalTurnThroughTheHud) {
     if (from < 0) return Shutdown();
     auto moveTo = [&](int territory) {
         const ui::SHudModel& hud = app::CMatchHost::RetHud();
-        const std::vector<XBJam::EInputButton> path = PathTo(hud.territories, hud.cursor, territory);
+        const std::vector<XBJam::EInputButton> path = PathTo(app::match::RetSelectorSpots(), hud.cursor, territory);
         for (XBJam::EInputButton b : path) {
             app::CMatchHost::InjectButton(b);
             Frames(2);
@@ -409,6 +394,16 @@ TEST(QuarrelOnlookerIsHurried) {
     CHECK(Quarrel().onlookerDone);
     CHECK(std::fabs(Quarrel().elapsed - (stopped + 1.5f)) < 0.1f);
     CHECK(RunQuarrelTo(EQuarrelState::ShowWinner) >= 0.0f);
+    // The review at the end of the match knows both words and who won.
+    using E = game::EReviewStat;
+    const game::CPlayerData& data = app::CMatchHost::RetGame()->RetMap().RetPlayerData();
+    int won = 0;
+    for (const auto& side : Quarrel().sides) {
+        CHECK_EQ(data.RetBestWord(side.owner), side.word);
+        CHECK(data.RetGameReviewStat(E::AverageAnswerTime, side.owner) >= 1000);
+        won += data.RetGameReviewStat(E::QuarrelsWon, side.owner);
+    }
+    CHECK_EQ(won, Quarrel().sides[0].word.empty() || Quarrel().sides[1].word.empty() ? 0 : 1);
     CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f || Quarrel().result.bNoWords);
     Shutdown();
 }

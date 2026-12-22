@@ -320,10 +320,10 @@ void CTimerSounds::Reset(float timeLeft, float total) {
 }
 
 void CTimerSounds::Start(bool fast) {
-    if (meState != EState::Idle && meState != EState::Stopped) return;
+    if (meState != EState::Idle && (mOptions.quarrelTimer || meState != EState::Stopped)) return;
     if (fast) mbFast = true;
     meState = mbFast ? EState::Fast : EState::Running;
-    Emit(ESound::TimerCountdown, kPlay);
+    if (mOptions.localPlayer) Emit(ESound::TimerCountdown, kPlay);
 }
 
 void CTimerSounds::SpeedUp() {
@@ -332,7 +332,15 @@ void CTimerSounds::SpeedUp() {
     mbFast = true;
 }
 
+void CTimerSounds::AddTime(float seconds) {
+    mfTime += seconds;
+    meState = EState::Fast;
+    mbFast = true;
+}
+
 void CTimerSounds::Stop() {
+    // 0x821e9058: a quarrel's time that is up stays up.
+    if (mOptions.quarrelTimer && meState != EState::Running && meState != EState::Fast) return;
     meState = EState::Stopped;
     StopAll();
 }
@@ -344,18 +352,15 @@ void CTimerSounds::TimeIsUp() {
 }
 
 void CTimerSounds::Update(float dt) {
-    if (meState == EState::Fast) {
-        mfTime -= dt * mOptions.fastRate;
-        if (mfTime <= 0.0f) {
-            if (mOptions.quarrelTimer) mfTime = 0.0f;
-            TimeIsUp();
-        }
-        return;
-    }
-    if (meState != EState::Running) return;
+    const bool fast = meState == EState::Fast;
+    if (!fast && meState != EState::Running) return;
 
     const int before = static_cast<int>(mfTime);
-    mfTime -= dt;
+    mfTime -= fast ? dt * mOptions.fastRate : dt;
+    if (fast && !mOptions.quarrelTimer) {
+        if (mfTime <= 0.0f) TimeIsUp();
+        return;
+    }
     const auto ticks = [&] {
         const int now = static_cast<int>(mfTime);
         if (now == before) return;
@@ -374,7 +379,7 @@ void CTimerSounds::Update(float dt) {
             mfTime = 0.0f;
             TimeIsUp();
         }
-        if (mfTotal > 0.0f)
+        if (!fast && mfTotal > 0.0f)
             Emit(ESound::QuarrelAmbience, kSetPitch, (1.0f - mfTime / mfTotal) * kQuarrelAmbiencePitch);
         if (mOptions.localPlayer) ticks();
         return;
