@@ -59,9 +59,7 @@ CMapHud::CMapHud(CHudCanvas& canvas)
       mConfirmText(canvas.RetText("GameOption_Transfer_Confirm")),
       mDeselectText(canvas.RetText("GameOption_Map_Deselect")),
       mCancelText(canvas.RetText("GameOption_Transfer_Cancel")),
-      mpReinforce(canvas.MakeText("GameText_Reinforce", kCentreX, kReinforceY, kPulseLarge, kCentre, kReinforceDepth)),
-      // squabble's own line: CInfoBar's text (0x821aab10) without the bar.
-      mpBanner(canvas.MakeText("", 640.0f, 40.0f, 0.4f, kCentre, kPromptDepth)) {
+      mpReinforce(canvas.MakeText("GameText_Reinforce", kCentreX, kReinforceY, kPulseLarge, kCentre, kReinforceDepth)) {
     XBJam::CTexture* texture = canvas.LoadTexture("Textures/HUD.xbjampack");
     mpTransferUp = canvas.MakeSprite(texture, kTransferArrow, kPromptDepth);
     mpTransferDown = canvas.MakeSprite(texture, kTransferArrow, kPromptDepth);
@@ -74,7 +72,6 @@ void CMapHud::Sync(const SHudModel& m, float dt) {
     SyncPrompts(m, map, dt);
     SyncTargetArrows(m, map && !m.transferArrows, dt);
     SyncTransferArrows(m, map && m.transferArrows, dt);
-    CHudCanvas::SetText(mpBanner, m.visible ? m.banner : std::string());
 }
 
 // 0x82186850 places the prompts, 0x8218daa8 shows and moves them.

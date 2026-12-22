@@ -69,6 +69,7 @@ public:
     static std::string RetPlayerName(int owner);
     static int RetPersona(int owner);  // AIData list index; -1 for a human
     static const ui::SHudModel& RetHud();
+    static std::string RetInfoTitle();  // the line on the info bar
     // Matches finished since start-up (tests).
     static int RetMatchesFinished();
 

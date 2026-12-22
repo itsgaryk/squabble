@@ -232,8 +232,6 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         return;
     }
     const bool selecting = IsSelecting(state);
-    // Not before the first turn: the badges are still showing who has it.
-    if (current >= 0 && state >= EGameState::StartTurn && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
     if (selecting && !waiting) {
         const ESelect select = RetSelect();
@@ -266,6 +264,42 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
 
 // ---- the state machine pump ---------------------------------------------------
 
+// The info bar's part of 0x82192160 (leaving a state) and 0x8218e4a8 (entering one).
+void UpdateInfoBar(EGameState prev, EGameState next) {
+    SHost& h = H();
+    const game::CGame& g = *Game();
+    const int current = g.RetCurrentPlayer();
+    if (!h.fx) return;
+    if (prev == EGameState::WhoGoesFirst) h.fx->SetInfoColour(h.setup.localOwner);
+    if (prev == EGameState::LevelAssemble || prev == EGameState::PlayerWipedOut || prev == EGameState::Quarrel)
+        h.fx->OpenInfoBar();
+    // A challenge's or a showdown's count has moved on.
+    if (prev == EGameState::Quarrel && IsLocal(current) &&
+        (g.RetIsChallengeMode() || (g.RetIsChallengeLevel() && g.RetChallengeType() == game::EChallengeType::Showdown)))
+        h.fx->SetInfoTitle(InfoBarText(g, current));
+    switch (next) {
+    case EGameState::WhoGoesFirst:
+    case EGameState::SuddenDeathCeremony:
+    case EGameState::SuddenDeath:
+    case EGameState::Finished:
+        h.fx->Clear();
+        break;
+    case EGameState::StartTurn:
+        h.fx->OpenInfoBar();
+        h.fx->SetInfoTitle(InfoBarText(g, current));  // 0x8218b410
+        break;
+    case EGameState::PlayerWipedOut:
+    case EGameState::GameReview:
+        h.fx->HideInfoBar();
+        break;
+    case EGameState::GameOver:
+        h.fx->ShowInfoTitleOnly();
+        break;
+    default:
+        break;
+    }
+}
+
 void OnStateEntered(EGameState prev, EGameState next) {
     SHost& h = H();
     game::CGame* g = Game();
@@ -282,6 +316,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
         ResetSelection();
         ResetTurnTimer();
     }
+    UpdateInfoBar(prev, next);
     if (prev == EGameState::LevelAssemble)
         if (CLevelView* view = CGameGlobals::RetLevelView()) view->SetAllTerritoriesVisible(true);
     switch (next) {
@@ -290,7 +325,6 @@ void OnStateEntered(EGameState prev, EGameState next) {
             h.lastOrder[i] = i < g->RetPlayerOrder().size() ? g->RetPlayerOrder()[i] : -1;
         break;
     case EGameState::StartTurn:
-        h.fx->Clear();  // no info bar into a turn
         ResetSelection();
         ResetTurnTimer();
         h.cursor = -1;
@@ -577,6 +611,7 @@ void CMatchHost::Update(float dt) {
         h.injectedText.clear();
         BuildHud(screen, true);
         if (h.hud) h.hud->Sync(h.model, dt);
+        if (h.fx) h.fx->SetShown(false);
         UpdateCeremonyFx(dt);
         return;
     }
@@ -633,6 +668,7 @@ void CMatchHost::Update(float dt) {
     }
     BuildHud(TerritoriesOnScreen(), false);
     if (h.hud) h.hud->Sync(h.model, dt);
+    if (h.fx) h.fx->SetShown(true);
     UpdateCeremonyFx(dt);
 }
 
@@ -642,6 +678,8 @@ const SMatchSetup& CMatchHost::RetSetup() { return H().setup; }
 game::CGame* CMatchHost::RetGame() { return H().active ? Game() : nullptr; }
 int CMatchHost::RetLocalOwner() { return H().active ? H().setup.localOwner : -1; }
 const ui::SHudModel& CMatchHost::RetHud() { return H().model; }
+
+std::string CMatchHost::RetInfoTitle() { return H().fx ? H().fx->RetInfoTitle() : std::string(); }
 int CMatchHost::RetMatchesFinished() { return H().matchesFinished; }
 
 int CMatchHost::RetTransferSize() {

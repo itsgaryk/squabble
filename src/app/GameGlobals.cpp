@@ -101,7 +101,6 @@ struct SState {
     XBJam::CRenderManager* renderManager = nullptr;  // owned by ISystem
     std::unique_ptr<CScriptRenderer> scriptRenderer;
     XBJam::CRenderTree* gameTree2D = nullptr;        // 0x821f35d8
-    XBJam::CRenderTree* scriptTree = nullptr;        // ms2D.mpcScriptRenderTree
     XBJam::CCamera* gameCamera = nullptr;
     XBJam::CRenderTree3D* gameTree3D = nullptr;      // 0x821f35e8
 
@@ -243,8 +242,7 @@ void OnRenderManagerCreated(XBJam::CRenderManager& manager) {
     SState& s = S();
     s.renderManager = &manager;
     s.gameTree2D = manager.CreateRenderTree();
-    s.scriptTree = manager.CreateRenderTree();
-    manager.SetScriptRenderTree(s.scriptTree);
+    manager.SetScriptRenderTree(s.gameTree2D);  // 0x821f3518: the scripts draw among the game's own
     s.gameCamera = manager.CreateCamera();
     s.gameTree3D = manager.CreateRenderTree3D(s.gameCamera);
     CEntity::SetDefaultRenderTree(s.gameTree2D);
@@ -340,12 +338,11 @@ void DestroyGameObjects() {
         s.renderManager->SetScriptRenderTree(nullptr);
         s.renderManager->DestroyRenderTree3D(s.gameTree3D);
         s.renderManager->DestroyCamera(s.gameCamera);
-        s.renderManager->DestroyRenderTree(s.scriptTree);
         s.renderManager->DestroyRenderTree(s.gameTree2D);
     }
     s.gameTree3D = nullptr;
     s.gameCamera = nullptr;
-    s.scriptTree = s.gameTree2D = nullptr;
+    s.gameTree2D = nullptr;
     s.renderManager = nullptr;
     s.loadedInitial = s.loaded = s.loadedExtra = false;
 }
