@@ -81,6 +81,7 @@ struct SQuarrelUi {
     game::ESuddenDeathOutcome outcome = game::ESuddenDeathOutcome::Ranked;
     std::vector<ui::SHudScoreRow> scoreRows;  // the multi-player quarrel counting up
     float scoreFrame = 0.0f, scoresTime = 0.0f;
+    int jumbled = 0;           // cards swapped by the shuffle so far
     std::string anagram;       // the word the rack was jumbled from
     int attackerWins = 0;      // the attacking squad's wins in a row before this quarrel
     // The local human is watching someone else's quarrel and builds a word of their own (DECOMP-141).

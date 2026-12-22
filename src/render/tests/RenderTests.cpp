@@ -339,6 +339,7 @@ void TestFontGlyphs() {
     CHECK(FontDescriptionPathFor("Textures\\BlackFont.xbjampack") == "Textures/BlackFont.font.json");
     CHECK(ExpandGameTextTags("Press <A> or <LB>/<RS>, <ID> x<q>") ==
           "Press \xE2\x85\xA0 or \xE2\x85\xA4/\xE2\x85\xA8, \xE2\x85\xA9 xq");
+    CHECK(ExpandGameTextTags("3 > 2") == "3 > 2");  // only a text with a tag loses its '>'
 
     // CRenderManager::LoadBitmapFont: the description when present, the
     // built-in table otherwise.

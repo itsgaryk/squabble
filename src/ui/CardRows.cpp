@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <utility>
 
 #include "game/WordList.h"
 #include "render/Sprite.h"
@@ -82,7 +83,13 @@ constexpr float kBurstX = 0.5f, kBurstY = 1.0f;  // the puffs where a card lands
 constexpr float kTossSeconds = 0.5f, kTossRise = 37.0f, kTossSpread = 34.0f, kTossScale = 1.75f;
 constexpr float kBadWobble = 80.0f, kBadRate = 150.0f * 0.15923566f;  // 0x821ae358, a bad word
 constexpr float kBumpSeconds = 0.5f, kBumpSize = 0.7f;  // the cursor arriving (0x821b0858)
-constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
+constexpr float kTrailFade = 0.15f;              // each trail fainter than the one before
+constexpr float kTrailSide = 30.0f;              // the second and third trail's puffs, to the sides
+constexpr float kPersonRise = -10.0f;            // a card lands this far above the hands
+constexpr int kCursorDepth = 0x34;               // 0x821b0878
+constexpr int kFlightDepth = 0x32;
+// 0x821aee20: a card lies over the ones to its right.
+int CardDepth(size_t i) { return 0x37 + 3 * static_cast<int>(i); }
 
 }  // namespace
 
@@ -91,7 +98,7 @@ constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 // 0x821b0878: the cursor
 CCardRows::CCardRows(CHudCanvas& canvas)
     : mCanvas(canvas), mpCards(canvas.LoadTexture("Textures/Cards.xbjampack")) {
-    mpCardCursor = mCanvas.MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
+    mpCardCursor = mCanvas.MakeSprite(mpCards, cards::kGlowGrey, kCursorDepth);
     XBJam::CTexture* bubbles = canvas.LoadTexture("Textures/Bubbles.xbjampack");
     for (int i = 0; i < 3; ++i) {
         const float angle = static_cast<float>(i) * 0.7857143f;
@@ -153,14 +160,15 @@ void CCardRows::SyncThought(const SHudModel& m, float dt) {
         float x = kPuffStretch[i], y = 1.0f;
         if (p.popTime > 0.0f) {
             p.popTime = std::max(p.popTime - dt, 0.0f);
-            const float swell = 1.0f + std::sin((kPuffPopTime - p.popTime) / kPuffPopTime * kTwoPi * 0.5f);
+            const float t = (kPuffPopTime - p.popTime) / kPuffPopTime;
+            const float swell = t * (1.0f + std::sin(t * kTwoPi * 0.5f));  // it grows from nothing
             x *= swell;
             y *= swell;
         } else if (idle) {
             float more = std::sin(mfSwayPhase) * kSwaySize[i] + mfPulse * kPulseSize;
             if (i == 0 && mfWobble > 0.0f) {
                 mfWobblePhase += kShakeRate * dt;
-                more += mfWobble * std::sin(mfWobblePhase) * kShakeSize;
+                more = std::sin(mfSwayPhase) * kSwaySize[i] + mfWobble * std::sin(mfWobblePhase) * kShakeSize;
                 mfWobble -= kShakeDecay * dt;
             }
             x += more;
@@ -228,9 +236,10 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
         const size_t n = row ? row->letters.size() : 0;
         while (cardsRow.size() < n) {
             SCard c;
-            c.face = mCanvas.MakeSprite(mpCards, cards::kFaceGrey, kCardDepth);
-            c.letter = mCanvas.MakeSprite(mpCards, cards::kLetterA, kCardDepth - 1);
-            c.score = mCanvas.MakeSprite(mpCards, cards::kScore1, kCardDepth - 1);
+            const int depth = CardDepth(cardsRow.size());
+            c.face = mCanvas.MakeSprite(mpCards, cards::kFaceGrey, depth);
+            c.letter = mCanvas.MakeSprite(mpCards, cards::kLetterA, depth - 2);
+            c.score = mCanvas.MakeSprite(mpCards, cards::kScore1, depth - 1);
             cardsRow.push_back(c);
         }
         const float rowScale = row ? row->scale : 1.0f;
@@ -239,7 +248,7 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
         const bool dealt = before.empty() && now.size() > 1;
         const bool shuffled = before != now && before.size() == now.size() &&
                               std::is_permutation(before.begin(), before.end(), now.begin());
-        before = now;
+        const std::string old = std::exchange(before, now);
         for (size_t i = 0; i < cardsRow.size(); ++i) {
             SCard& c = cardsRow[i];
             if (i >= n) {
@@ -270,7 +279,7 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             }
             if (dealt) c.wait = kDealGap * static_cast<float>(i);
             c.x = c.size > 0.0f ? c.x + (to - c.x) * std::min(dt / kMoveSeconds, 1.0f) : to;
-            if (shuffled && !used) c.pop = kShufflePopSeconds;
+            if (shuffled && !used && old[i] != letter) c.pop = kShufflePopSeconds;
             if (c.used && !used) {
                 c.wobble = kBackWobble;
                 c.wobblePhase = 0.0f;
@@ -353,22 +362,25 @@ void CCardRows::Fly(const SWordCard& card, XBJam::Vec2 to, bool toPerson, bool t
     SFlight f;
     f.from = card.place;
     f.to = to;
+    if (toPerson) f.to.y += kPersonRise;
     f.fromScale = card.scale;
     f.toPerson = toPerson;
     f.tossed = tossed;
     for (size_t i = 0; i < (tossed ? 1u : f.sprites.size()); ++i)
     {
         if (mSpare[i].empty()) {
-            f.sprites[i] = mCanvas.MakeSprite(mpCards, cards::kFaceGrey, kCardDepth - 2 + static_cast<int>(i));
+            f.sprites[i] = mCanvas.MakeSprite(mpCards, cards::kFaceGrey, kFlightDepth + static_cast<int>(i));
         } else {
             f.sprites[i] = mSpare[i].back();
             mSpare[i].pop_back();
         }
-        if (f.sprites[i]) f.sprites[i]->SetFrame(cards::FaceForOwner(card.owner));
+        if (!f.sprites[i]) continue;
+        f.sprites[i]->SetFrame(cards::FaceForOwner(card.owner));
+        f.sprites[i]->SetOpacity(1.0f - kTrailFade * static_cast<float>(i));
     }
     if (const int frame = cards::LetterFrame(card.letter); frame >= 0) {
         if (mSpare[5].empty()) {
-            f.letter = mCanvas.MakeSprite(mpCards, cards::kLetterA, kCardDepth - 3);
+            f.letter = mCanvas.MakeSprite(mpCards, cards::kLetterA, kFlightDepth - 1);
         } else {
             f.letter = mSpare[5].back();
             mSpare[5].pop_back();
@@ -402,11 +414,12 @@ void CCardRows::UpdateFlights(float dt) {
             if (!sprite) continue;
             const float length = f.tossed ? kTossSeconds : kFlightSeconds * static_cast<float>(i + 1);
             const float t = std::min(f.time / length, 1.0f);
-            float scale = f.fromScale + (kFlownScale - f.fromScale) * t;
+            // The card itself only shrinks on its way to a person; its trails always do.
+            float scale = i > 0 || f.toPerson ? f.fromScale + (kFlownScale - f.fromScale) * t : f.fromScale;
             float along = t;
             if (f.tossed) {
                 along = std::sin(t * kTwoPi * 0.25f);
-                scale = f.fromScale * kTossScale + std::sin(along * kTwoPi * 0.5f);
+                scale = f.fromScale * kTossScale + std::sin(t * kTwoPi * 0.5f);
             }
             const XBJam::Vec2 at{f.from.x + (f.to.x - f.from.x) * along, f.from.y + (f.to.y - f.from.y) * along};
             sprite->SetPosition(at);
@@ -418,7 +431,13 @@ void CCardRows::UpdateFlights(float dt) {
                 f.letter->SetVisible(t < 1.0f);
             }
             // Each trail leaves puffs behind it.
-            if (i > 0 && t < 1.0f && effects::Installed()) effects::Spawn<effects::CShotPuff>(at, XBJam::Vec2{0.0f, 0.0f});
+            if (i == 0 || t >= 1.0f || !effects::Installed()) continue;
+            XBJam::Vec2 puff = at;
+            if (i == 2 || i == 3) {
+                const float angle = std::atan2(f.from.y - f.to.y, f.from.x - f.to.x) + kTwoPi * (i == 2 ? 0.25f : -0.25f);
+                puff = puff + XBJam::Vec2{std::cos(angle), std::sin(angle)} * kTrailSide;
+            }
+            effects::Spawn<effects::CShotPuff>(puff, XBJam::Vec2{0.0f, 0.0f});
         }
         if (f.toPerson && before < kFlightSeconds && f.time >= kFlightSeconds && effects::Installed())
             for (int i = 0; i < 4; ++i)

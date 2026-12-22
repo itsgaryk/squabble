@@ -20,6 +20,7 @@
 
 namespace game {
 class CRandom;
+class CWordList;
 }
 
 namespace ui {
@@ -54,9 +55,10 @@ public:
     // Mouse: a click on a placed letter takes that letter (and its card) out.
     bool RemoveAt(int iPosition);
     void Clear();
-    // RB: one shuffle pass over the rack order, as the rack was jumbled
-    // (CQuarrel::ShuffleLetters). The word keeps its cards.
-    void Jumble(game::CRandom& rng);
+    // RB: two cards of the rack that are not in the word change places, never so that the letters
+    // spell something rude (0x821af790). A shuffle is kJumbleSteps of these, one a frame.
+    static constexpr int kJumbleSteps = 15;
+    void Jumble(game::CRandom& rng, const game::CWordList& words);
 
 private:
     std::string msRack;
