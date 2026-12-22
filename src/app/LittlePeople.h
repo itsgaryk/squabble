@@ -246,6 +246,7 @@ private:
     void Jump(SGuy& guy, int territory);
     void UpdateJump(SGuy& guy, float dt);
     void Sparkle(SGuy& guy, float dt);
+    void Fall(SGuy& guy, float ground, float dt);
     std::unique_ptr<SGuy> CreateGuy(int territory, int owner, XBJam::Vec3 position);
     void DestroyGuy(SGuy& guy);
     float RandFloat(float max);

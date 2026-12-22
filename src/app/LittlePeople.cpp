@@ -266,6 +266,7 @@ constexpr std::array<const char*, kNumLittleAnimations> kGenericAnimations = {
 constexpr int kDropCardQuiet = 38;
 
 // Part of 0x821b3548: the frame at which each shout (actions 0x29 to 0x2d) stops.
+constexpr float kFallHeight = 5.1f;
 constexpr int kLandFrame = 0x20;                     // of the drop-in
 constexpr float kRowSpacing = 1.5f, kRowDepth = 0.1f;  // a lined up squad
 constexpr int kJumpAnimation = 0x31;
@@ -389,6 +390,9 @@ struct CLittlePeopleView::SGuy {
     float speed = 1.0f;            // +0x94 of the animation
     float sparkle = 0;             // +0x250 towards the next sparkle
     bool landed = false;           // the drop-in has shaken its territory
+    float height = 0;              // above the territory's resting height
+    float fallDelay = 0, fallSpeed = 0;
+    int bounces = 0;               // > 0 while falling
     bool holding = false;          // +0x10 holds a card: table 0x827e6300
     char letter = 0;               // +0x12 on its face
     bool thrown = false;           // +0x98 the action's one throw is done
@@ -791,6 +795,33 @@ void CLittlePeopleView::Resize(SGuy& guy) {
     if (guy.group) guy.group->mfPlaneScale = guy.size;
 }
 
+// 0x821b1690: a territory that drops away leaves its people in the air. They hang for a
+// moment, fall and bounce twice.
+void CLittlePeopleView::Fall(SGuy& guy, float ground, float dt) {
+    if (guy.bounces == 0) {
+        if (guy.height - ground > kFallHeight) {
+            guy.bounces = 2;
+            guy.fallDelay = RandFloat(0.1f);
+            guy.fallSpeed = 0.0f;
+        } else {
+            guy.height = ground;
+        }
+        return;
+    }
+    if (guy.fallDelay > 0.0f) {
+        guy.fallDelay -= dt;
+        return;
+    }
+    const float frames = dt * kFrameRate;
+    guy.height += guy.fallSpeed * frames;
+    guy.fallSpeed -= 0.8f * frames;
+    if (guy.height < ground) {
+        guy.height = ground;
+        guy.fallSpeed *= -0.5f;
+        --guy.bounces;
+    }
+}
+
 // 0x821b3338: the more attacks a squad has won, the faster it sparkles.
 void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
     const int streak = mTerritories[guy.territory].streak;
@@ -954,6 +985,8 @@ void CLittlePeopleView::Jump(SGuy& guy, int territory) {
     if (mBounce) mBounce(guy.territory, false);
     SetHolding(guy, false);
     guy.territory = territory;
+    guy.height = to;
+    guy.bounces = 0;
     guy.walkTime = -1.0f;
     guy.walkFrom = guy.position + XBJam::Vec3{0.0f, from - to, 0.0f};
     guy.walkTo = guy.position;
@@ -1043,8 +1076,9 @@ void CLittlePeopleView::Update(float dt) {
     for (STerritory& t : mTerritories)
         for (auto& guy : t.guys) {
             UpdateGuy(*guy, dt);
-            if (guy->group && t.raise != 0.0f)
-                guy->group->SetWorldMatrix(XBJam::Mat4::Translation(guy->position + XBJam::Vec3{0.0f, t.raise, 0.0f}));
+            Fall(*guy, t.raise, dt);
+            if (guy->group)
+                guy->group->SetWorldMatrix(XBJam::Mat4::Translation(guy->position + XBJam::Vec3{0.0f, guy->height, 0.0f}));
         }
 }
 
