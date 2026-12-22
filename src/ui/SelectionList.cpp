@@ -157,7 +157,7 @@ float CSelectionList::RetOpenFactor() const {
 }
 
 bool CSelectionList::RetIsScrolling() const {
-    return mfMove < kScrollTime ||
+    return mfMove < mfMoveTime ||
            (RetIsLevelWheel() && miState != State_Selected && mfOpen < kOpenDelay + kOpenTime);
 }
 
@@ -178,7 +178,8 @@ void CSelectionList::Place(float time) {
         item.toAlpha = slot.depth;
         if (time <= 0.0f) item.angle = slot.angle, item.scale = slot.scale, item.alpha = slot.depth;
     }
-    mfMove = time > 0.0f ? 0.0f : kScrollTime;
+    mfMoveTime = time > 0.0f ? time : kScrollTime;
+    mfMove = time > 0.0f ? 0.0f : mfMoveTime;
 }
 
 int CSelectionList::HitTest(float x, float y) const {
@@ -291,9 +292,10 @@ void CSelectionList::TurnTo(int index) {
     const int n = RetCount();
     index = ((index % n) + n) % n;
     if (index == miIndex) return;
+    const int back = (miIndex - index + n) % n;
     miIndex = index;
     mfGlow = 1.3f;
-    Place(kScrollTime);
+    Place(kScrollTime * 0.5f * static_cast<float>(back)); // 0x8215edc0
     Refresh();
 }
 
@@ -321,11 +323,14 @@ bool CSelectionList::Scroll(int step) {
         for (int tries = 0; tries < n && passed(next); ++tries) next = (next + step + n) % n;
         if (next == miIndex || passed(next)) return false;
     }
+    const int steps = ((next - miIndex) * step + n) % n;
     miIndex = next;
     mfGlow = 1.3f;
-    Place(kScrollTime);
+    // 0x8215f050, 0x8215f3c8: passing over taken entries goes by 0x8215edc0.
+    Place(steps > 1 ? kScrollTime * 0.5f * static_cast<float>(steps) : kScrollTime);
     Refresh();
     mServices.PlaySound("Product_Option_Changed");
+    mServices.SetSoundPitch("Product_Option_Changed", step > 0 ? 1428.0f : 0.0f);
     if (!mPals[miIndex].empty()) mServices.PlayPal(mPals[miIndex]);
     return true;
 }
@@ -347,10 +352,10 @@ void CSelectionList::Update(float dt) {
         item.unlocking -= dt;
         if (item.unlocking <= 0.0f && item.lock) item.lock->SetVisible(false);
     }
-    if (mfMove < kScrollTime) {
-        mfMove = std::min(mfMove + dt, kScrollTime);
-        const float t = mfMove >= kScrollTime - 0.001f ? 1.0f : mfMove / kScrollTime;
-        if (t >= 1.0f) mfMove = kScrollTime;
+    if (mfMove < mfMoveTime) {
+        mfMove = std::min(mfMove + dt, mfMoveTime);
+        const float t = mfMove >= mfMoveTime - 0.001f ? 1.0f : mfMove / mfMoveTime;
+        if (t >= 1.0f) mfMove = mfMoveTime;
         for (SItem& item : mItems) {
             item.angle = item.fromAngle + (item.toAngle - item.fromAngle) * t;
             item.scale = item.fromScale + (item.toScale - item.fromScale) * t;

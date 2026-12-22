@@ -142,7 +142,7 @@ private:
     XBJam::CBitmapText* mpcLabel = nullptr;
     XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
     float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen
-    float mfOpen = 0.0f, mfMove = 1.0f;
+    float mfOpen = 0.0f, mfMove = 1.0f, mfMoveTime = 0.2f;
     float mfPulse = 0.0f, mfWobble = 0.0f, mfGlow = 1.3f;
 };
 

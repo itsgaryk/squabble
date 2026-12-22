@@ -45,6 +45,8 @@ public:
     virtual std::string RetGameText(std::string_view key) = 0;
     // 0x82202a30: plays a cue on the UI sound bank.
     virtual void PlaySound(std::string_view cue) = 0;
+    // 0x82202a48: the cue's "Pitch" variable, in cents.
+    virtual void SetSoundPitch(std::string_view /*cue*/, float /*cents*/) {}
     // 0x821c51c0 CMusicManager::CrossfadeMusic on the music manager
     // (0x8284b5f8): most scenes start "Product_Ambience" this way when they
     // arrive. An empty cue fades the music out.

@@ -10,6 +10,7 @@
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
+#include "audio/SoundBank.h"
 #include "game/Random.h"
 #include "game/WordList.h"
 #include "script/hosts/GameHost.h"
@@ -59,6 +60,9 @@ public:
     }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
+    void SetSoundPitch(std::string_view cue, float cents) override {
+        audio::CGameSounds::RetBank()->SetPitch(cue, cents);
+    }
     void CrossfadeMusic(float fadeTime, std::string_view cue) override {
         audio::CGameSounds::CrossfadeMusic(fadeTime, cue);
     }

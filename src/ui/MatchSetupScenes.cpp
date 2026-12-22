@@ -994,7 +994,9 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
         const bool canSelect = !mpcList->RetIsLocked(mpcList->RetIndex());
         prompt->MoveTo(canSelect ? kPromptX : kPromptHiddenX, 662.0f, 0.15f, 0.0f, false, false);
     }
-    if (state != CSelectionList::State_Hidden && !mpcList->RetIsScrolling()) {
+    // Only the player cup waits for its wheel to stop (0x82159e28).
+    const bool busy = miChallengeType == 1 && mpcList->RetIsScrolling();
+    if (state != CSelectionList::State_Hidden && !busy) {
         if (press) {
             miValue = mpcList->RetValue();
             if (state == CSelectionList::State_Selected) {
@@ -1017,7 +1019,7 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
             *handled = true;
         }
     }
-    if ((state == CSelectionList::State_Hidden || mpcList->RetIsScrolling()) && press) {
+    if ((state == CSelectionList::State_Hidden || busy) && press) {
         *handled = true;
         return;
     }
