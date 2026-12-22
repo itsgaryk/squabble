@@ -188,6 +188,9 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             // round them (+0x196).
             if (std::fabs(a.x - b.x) <= std::fabs(a.z - b.z) && a.z > b.z) StartOrbit(eye, look, a, b);
             else MoveTo(eye, look);
+            mbFarSide = false;
+            mvSavedEye = eye;  // the kick (15) starts from here
+            mvSavedLook = look;
             break;
         }
         case kQuarrelSideFar: {
@@ -198,6 +201,9 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             const float angle = std::atan2(first.z - second.z, first.x - second.x);
             MoveTo({mid.x + 30.0f * std::cos(angle), h + 15.0f, mid.z + 30.0f * std::sin(angle)},
                    {mid.x, h, mid.z});
+            mbFarSide = true;
+            mvFarFirst = first;
+            mvFarSecond = second;
             break;
         }
         case kQuarrelHold:
@@ -208,12 +214,20 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             break;
         case kQuarrelKick:
         case kQuarrelNudge: {
-            // Case 15 (kick, 50) and 18 (nudge, 30): the saved or current
-            // shot shifted sideways by (-12, 20) or (-10, 10) in the frame
-            // of the quarrel axis, and 5 / -2 in height.
             const bool kick = state == kQuarrelKick;
+            if (kick && mbFarSide) {
+                // Case 15 after the far side shot: round the middle, 40 out.
+                const XBJam::Vec3 mid = LerpV(mvFarFirst, mvFarSecond, 0.5f);
+                const float angle =
+                    std::atan2(mvFarFirst.z - mvFarSecond.z, mvFarFirst.x - mvFarSecond.x) - 0.3926991f - 0.2f;
+                MoveTo({mid.x + 40.0f * std::cos(angle), h + 15.0f, mid.z + 40.0f * std::sin(angle)},
+                       {mid.x, h, mid.z});
+                break;
+            }
+            // Case 15 (kick, 50) and 18 (nudge, 30): the saved or current shot shifted sideways
+            // by (-12, 20) or (-10, 10) in the frame of the quarrel axis, and 5 / -2 in height.
             const XBJam::Vec3 eye = kick ? mvSavedEye : mvEye, look = kick ? mvSavedLook : mvLook;
-            const float angle = std::atan2(a.z - b.z, a.x - b.x);
+            const float angle = kick ? std::atan2(b.z - a.z, b.x - a.x) : std::atan2(a.z - b.z, a.x - b.x);
             const float sx = kick ? -12.0f : -10.0f, sz = kick ? 20.0f : 10.0f;
             const float c = std::cos(angle), sn = std::sin(angle);
             MoveTo({eye.x + sx * c - sz * sn, eye.y + (kick ? 5.0f : -2.0f), eye.z + sx * sn + sz * c}, look);

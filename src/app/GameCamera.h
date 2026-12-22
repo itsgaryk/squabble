@@ -108,6 +108,8 @@ private:
     XBJam::Vec3 mvLevelLook, mvEstablishing, mvStrategic, mvVictoryLook, mvVictoryPos;
     XBJam::Vec3 mvEye, mvLook;
     XBJam::Vec3 mvSavedEye, mvSavedLook;  // +0x104 / +0xf8: shot saved by states 13 and 16
+    bool mbFarSide = false;               // +0x21d: the last side shot was state 14
+    XBJam::Vec3 mvFarFirst, mvFarSecond;
     // Move (0x82196c58).
     bool mbMoving = false;
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;

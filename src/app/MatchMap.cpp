@@ -186,7 +186,7 @@ void UpdateMapPresentation(float dt) {
     const EGameState state = g->RetState();
     const bool playing = h.phase == EMatchPhase::Playing;
     const bool turn = playing && (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
-                                  state == EGameState::SelectingTargetTerritory);
+                                  state == EGameState::SelectingTargetTerritory || state == EGameState::Transfer);
     if (CGameCamera* c = CGameGlobals::RetGameCamera()) c->SetShotResolver(ShotPoints);
     const bool quarrel = playing && (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
                                      state == EGameState::Quarrel);
@@ -196,11 +196,11 @@ void UpdateMapPresentation(float dt) {
     const game::CMap& map = g->RetMap();
     const int count = std::min(view->RetNumTerritories(), map.RetNumTerritories());
     const int cursor = h.model.visible && !h.model.quarrel && !quarrel ? h.model.cursor : -1;
-    const int source = turn ? h.model.source : -1;
+    const int source = turn && state != EGameState::SelectingTerritory ? h.source : -1;
     for (int i = 0; i < count; ++i) {
         const EVisual before = view->RetTerritoryVisual(i).RetState();
         const bool wasOn = view->RetTerritoryVisual(i).RetIndicated();
-        const bool on = i == cursor || (turn && i == h.model.target);
+        const bool on = i == cursor || (source >= 0 && i == h.target);
         EVisual want = VisualOf(*g, i, turn, quarrel, source);
         if (i == gRefused && turn) want = EVisual::Refused;  // 0x821bb3c0
         view->SetTerritoryState(i, want, on);
@@ -242,10 +242,11 @@ void UpdateMapPresentation(float dt) {
         view->DetachFlag(h.moveTo, b);
     }
     float zoom = 1.0f;
-    if (camera && h.model.source >= 0 && h.model.source < count &&
+    if (camera && h.source >= 0 && h.source < count &&
         (shot == CGameCamera::kTerritory || shot == CGameCamera::kTransfer))
-        zoom = camera->RetZoom(TerritoryWorld(h.model.source).y + view->RetTerritoryRaise(h.model.source));
-    view->SetFlags(h.model.visible && !h.model.quarrel && !quarrel && state != EGameState::RampageEnded &&
+        zoom = camera->RetZoom(TerritoryWorld(h.source).y + view->RetTerritoryRaise(h.source));
+    view->SetFlags(h.model.visible && !h.model.quarrel && !quarrel && state > EGameState::LevelAssemble &&
+                       state != EGameState::RampageEnded &&
                        state != EGameState::PlayerWipedOut && state != EGameState::GameOver,
                    zoom);
 
