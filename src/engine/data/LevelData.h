@@ -42,6 +42,7 @@ struct LevelTerritory {
 // <Scale>, <Rot> (degrees), optional <Glow R G B/> (0-255), <Particle Type/>
 // emitters, <TerritoryInfo> and nested child objects (positions of children
 // are in the same space as their parents' in the shipped data).
+// 0x821c18a0: the level file, as read by CMap.
 struct LevelObject {
     std::string name;
     std::string model;  // media/Models/<model>

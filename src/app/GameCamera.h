@@ -40,6 +40,7 @@
 
 namespace app {
 
+// 0x82195dc8
 class CGameCamera {
 public:
     enum EState {

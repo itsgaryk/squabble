@@ -121,6 +121,7 @@ int CLevelView::Build(const engine::data::Level& level, effects::CAmbientEffects
 }
 
 // One object of the level file (0x821c18f8).
+// 0x821c18f8
 void CLevelView::AddObject(const engine::data::LevelObject& object, int territory) {
     // Territory objects are numbered depth-first in file order, like
     // engine::data::Territories and CMap.
@@ -274,6 +275,8 @@ void CLevelView::UpdateTerritory(STerritory& t, float dt) {
     t.visual.Update(dt);
     t.flagTime += dt;
     if (t.owner != t.takenBy && t.visual.RetState() != CTerritoryVisual::EState::Captured) ApplyOwner(t, t.takenBy);
+    // Everything on a territory moves with it (0x821effe0).
+    // 0x821effe0
     const XBJam::Mat4 lift = XBJam::Mat4::Translation(XBJam::Vec3{0.0f, t.visual.RetOffset(), 0.0f});
     const float shade = t.visual.RetBrightness(), glow = t.visual.RetGlow();
     for (size_t i = 0; i < t.models.size(); ++i) {
@@ -293,6 +296,8 @@ void CLevelView::SetDecorations(int territory, bool shown) {
 
 // 0x821f0ab8 and 0x821f03d0. The times are the camera moves' (75 and 25 from 0x82195fe8) taken
 // as sixtieths of a second (0x821efe30).
+// 0x821efe30: the fade.
+// 0x821f03d0: fading out.
 void CLevelView::UpdateDecorations(STerritory& t, float dt) {
     const float before = t.decoration;
     t.decoration = t.decorated ? std::min(1.0f, t.decoration + dt * 60.0f / 75.0f)
@@ -358,6 +363,8 @@ void CLevelView::UpdateFlag(STerritory& t) {
 
 // 0x82183df0 (the picture), 0x82184120 (the places) and 0x82184320 (20 pictures a second, the
 // size following the zoom).
+// 0x82184120: the places.
+// 0x82184320: the frames and size.
 void CLevelView::UpdateTokens(STerritory& t) {
     const bool shown = mbFlags && t.visible && t.owner >= 0 && t.owner < 4 && mpFlagTexture;
     const int count = shown ? t.reinforcements : 0;
@@ -434,6 +441,7 @@ void CLevelView::UpdateFootprints() {
     }
 }
 
+// 0x821e9f90: the arrow takes the owner's texture.
 void CLevelView::SetSelectorOwner(int owner) { mArrowOwner = owner; }
 
 void CLevelView::UpdateSelector(float dt) {

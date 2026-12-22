@@ -45,8 +45,10 @@ public:
     };
 
     // 0x8219a8b0 GameCameraData.SetGameCameraData / 0x8219a6b8
+    // 0x8219a6b8
     void SetGameCameraData(int key, float value);
     // 0x8219a960 GameCameraData.SetFrontEndCameraData / 0x8219a788
+    // 0x8219a788
     void SetFrontEndCameraData(int key, float value);
 
     const std::vector<SCameraVec3>& RetTable(ETable table) const { return mVec3[table]; }

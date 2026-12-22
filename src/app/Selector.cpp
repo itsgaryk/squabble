@@ -91,6 +91,7 @@ void CSelector::Update(float dt) {
     case EState::Hidden:
     case EState::Unused:
         break;
+    // 0x821ea800
     case EState::Drop:  // 0x821ea800
         mvPosition.y -= frames * 9.0f;
         if (mvPosition.y < mvRest.y) {
@@ -98,6 +99,7 @@ void CSelector::Update(float dt) {
             SetState(meNext);
         }
         break;
+    // 0x821ea740
     case EState::Hop:  // 0x821ea740
         mfHop -= dt;
         if (mfHop > 0.0f) {
@@ -119,6 +121,7 @@ void CSelector::Update(float dt) {
         }
         break;
     }
+    // 0x821e9e40
     case EState::Sway:  // 0x821e9e40
         if (mbSwayBack) {
             mvRotation.z -= frames * 0.04f;
@@ -142,6 +145,7 @@ void CSelector::Update(float dt) {
         }
         break;
     }
+    // 0x821ea878
     case EState::Rise:  // 0x821ea878
         mvPosition.y += frames * 6.0f;
         if (mvRest.y + kDropFrom < mvPosition.y) meState = EState::Hidden;

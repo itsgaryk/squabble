@@ -841,6 +841,7 @@ void CLittlePeopleView::LayOut(STerritory& territory) {
     }
 }
 
+// 0x821bd5b0: with a winner, the losers are cleared away.
 void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
     const int count = std::min(RetNumTerritories(), map.RetNumTerritories());
     for (int i = 0; i < count; ++i) {
@@ -954,6 +955,7 @@ void CLittlePeopleView::PlayAllAction(int action) {
     for (int i = 0; i < RetNumTerritories(); ++i) PlayTerritoryAction(i, action);
 }
 
+// 0x821bcbe8
 void CLittlePeopleView::Fidget(int owner) {
     std::vector<SGuy*> team;
     for (auto& t : mTerritories) {
