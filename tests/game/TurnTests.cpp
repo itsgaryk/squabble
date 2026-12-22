@@ -100,6 +100,26 @@ TEST(SelectorLeavesAClosedTerritory) {
     CHECK_EQ(iCursor, 2);
 }
 
+TEST(ComputerPlayersVisitSquadsTheyTurnDown) {
+    using EStep = CArtificialTurn::EStep;
+    CGame game;
+    game.Create(MakeRing(4, 2, 1));
+    CRandom rng;
+    CArtificialTurn turn;
+    float fTime = 0.0f;
+    turn.StartTurn();
+    CHECK(RunStep(turn, game.RetMap(), rng, fTime) == EStep::Decide);
+    turn.SetLook(2, {3});
+    CHECK(RunStep(turn, game.RetMap(), rng, fTime) == EStep::MoveSelector);
+    CHECK(Near(fTime, 0.5f));
+    CHECK_EQ(turn.RetSelector(), 3);
+    CHECK(RunStep(turn, game.RetMap(), rng, fTime) == EStep::Decide);  // and nothing is selected
+    CHECK(Near(fTime, 1.0f));
+    turn.SetLook(3, {});
+    CHECK(RunStep(turn, game.RetMap(), rng, fTime) == EStep::Decide);
+    CHECK(Near(fTime, 0.5f));
+}
+
 TEST(ComputerPlayersTakeTheirTime) {
     using EStep = CArtificialTurn::EStep;
     CGame game;

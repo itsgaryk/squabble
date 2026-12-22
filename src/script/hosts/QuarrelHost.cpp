@@ -42,12 +42,15 @@ void CQuarrelHost::SetLinkingVerb() {
 }
 
 // 0x821d7100: the names of the players who solved the anagram, joined as
-// "A", "A and B" or "A, B and C" (dynamic text 1).
+// "A", "A AND B" or "A, B, C" (dynamic text 1). The text is made at 0x821dc4b8.
 void CQuarrelHost::SetAnagramSolverNames() {
     const std::vector<std::string>& n = mState.anagramSolvers;
+    std::string joiner = mState.anagramAnd;
+    for (char& c : joiner)
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
     std::string text;
     for (size_t i = 0; i < n.size(); ++i) {
-        if (i > 0) text += i + 1 == n.size() ? " and " : ", ";
+        if (i > 0) text += n.size() == 2 ? " " + joiner + " " : ", ";
         text += n[i];
     }
     if (mSetDynamicText) mSetDynamicText(1, text);

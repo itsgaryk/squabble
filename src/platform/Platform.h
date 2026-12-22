@@ -18,6 +18,8 @@ void Shutdown();
 
 // Pumps OS events. Returns false when the user asked to quit.
 bool PumpEvents();
+// True once after a gamepad was unplugged or lost its connection.
+bool TakeGamepadLost();
 
 // Seconds since Init, monotonic.
 double TimeSeconds();

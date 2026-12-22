@@ -356,6 +356,9 @@ void ShowReactions(bool draw) {
     const SQuarrelUi& q = H().quarrel;
     const int winner = AttackerWon() ? 0 : 1;
     const int difference = std::abs(q.result.iAttackerScore - q.result.iDefenderScore);
+    const auto strength = [&q](int side) {
+        return Game()->RetMap().RetTerritory(q.sides[static_cast<size_t>(side)].territory).RetSkillStrength();
+    };
     for (int side = 0; side < 2; ++side) {
         if (draw) {
             SquadAction(side, kDrawAction);
@@ -364,7 +367,7 @@ void ShowReactions(bool draw) {
         } else {
             HoldCards(side, false);
             int action = kLostAction;
-            if (q.sides[side].troops - q.sides[1 - side].troops >= 3) action = kLostToFewerAction;
+            if (strength(side) - strength(1 - side) >= 3) action = kLostToFewerAction;
             else if (difference == 0) action = kLostNarrowlyAction;
             else if (difference < 6) action = little_action::kDistraught;
             SquadAction(side, action);
@@ -457,14 +460,15 @@ void RecordQuarrelScore() {
     }
 }
 
-// 0x821dc4b8: everyone whose word uses the whole rack, onlookers too.
+// 0x821dc4b8: everyone whose word uses the whole rack, onlookers too. "You" come first.
 void SetAnagramSolvers(script::SQuarrelCeremonyState& cs) {
     const SQuarrelUi& q = H().quarrel;
     cs.anagramSolvers.clear();
     cs.anagramSolver = false;
+    cs.anagramAnd = CGameGlobals::RetGameText().get("Script_And");
     const auto add = [&](int owner, const std::string& word) {
         if (word.size() != q.rack.size()) return;
-        cs.anagramSolvers.push_back(CMatchHost::RetPlayerName(owner));
+        cs.anagramSolvers.insert(IsLocal(owner) ? cs.anagramSolvers.begin() : cs.anagramSolvers.end(), RetNameInQuarrel(owner));
         if (IsLocal(owner)) cs.anagramSolver = true;
     };
     for (const SQuarrelSideUi& side : q.sides) add(side.owner, side.word);
@@ -637,7 +641,6 @@ void EnterResultState(EQuarrelState state) {
     switch (state) {
     case EQuarrelState::TransitionAfterBothWords:
         Resolve();
-        audio::CGameSounds::StopMusic();
         CGameGlobals::PlaySound(q.multi ? "Sudden_Death_Results_Drama" : "Results_Drama");
         if (q.multi) break;
         SetCamera(CGameCamera::kQuarrelKick);

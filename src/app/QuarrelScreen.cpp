@@ -112,7 +112,10 @@ void MoveFaceOffBadges() {
         return;
     }
     FightersToCorners();
-    if (q.localSide < 0) SetBadge(H().setup.localOwner, badge::kOnlooker);
+    if (q.localSide < 0) {
+        SetBadge(H().setup.localOwner, badge::kOnlooker);
+        if (H().fx) H().fx->RaiseInfoBar();
+    }
 }
 
 // What the Quarrel.* calls of the ceremony scripts do on this screen.
@@ -802,7 +805,10 @@ void EnterQuarrelState(EQuarrelState state) {
     case EQuarrelState::BadWordEntered:
         ShowBadWord();
         break;
-    case EQuarrelState::WaitForAllPlayers:
+    case EQuarrelState::WaitForAllPlayers:  // the local player's word is in: quiet
+        audio::CGameSounds::StopMusic();
+        if (!q.timed) audio::CGameSounds::FadeAmbience(0.0f, 1.0f);
+        break;
     case EQuarrelState::Jumble:
         break;
     default:

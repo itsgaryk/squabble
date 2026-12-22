@@ -112,6 +112,9 @@ public:
         int iTroops = 0;  // Transfer: troops moved from iFrom to iTo
     };
     SMoveChoice ChooseMove(CMap& map, CRandom& rng);
+    // The squads the last ChooseMove turned down before it settled, in order. The selector visits
+    // them, except with precise cursor movement (0x821ccbcc).
+    const std::vector<int>& RetLooks() const { return m_aiLooks; }
 
     // ---- transfers ----
     // An allocation of 0x821ca980 (list at +0x1e8): iTroops > 0 sends
@@ -188,6 +191,7 @@ private:
     int m_iPowerupRV = 0;        // +0x150
     bool m_bPowerupAttack = false;  // +0x154 attacking on the powerup RV
     bool m_bFreeTrial = false;
+    std::vector<int> m_aiLooks;
     // transfers
     std::vector<STransfer> m_aTransfers;  // +0x1e8
     size_t m_iNextTransfer = 0;

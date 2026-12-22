@@ -40,6 +40,16 @@ void CArtificialTurn::SetMove(const SPlayerMove& move, int iPersona, int iSelect
     m_iPersona = iPersona;
     m_iSelector = iSelector;
     m_aiPath.assign(aiPath.begin(), aiPath.end());
+    m_bLook = false;
+    m_ePhase = EPhase::Walk;
+    m_fWait = kBeforeWalk;
+}
+
+// 0x821ccbe4: the attack on this squad's neighbours was turned down
+void CArtificialTurn::SetLook(int iSelector, std::vector<int> aiPath) {
+    m_iSelector = iSelector;
+    m_aiPath.assign(aiPath.begin(), aiPath.end());
+    m_bLook = true;
     m_ePhase = EPhase::Walk;
     m_fWait = kBeforeWalk;
 }
@@ -81,6 +91,10 @@ CArtificialTurn::EStep CArtificialTurn::Update(float fDeltaTime, const CMap& map
             m_aiPath.pop_front();
             m_fWait = m_aiPath.empty() ? kArrived : kWalkStep;
             return EStep::MoveSelector;
+        }
+        if (m_bLook) {  // 0x821cc7dc
+            m_ePhase = EPhase::Decide;
+            return EStep::Waiting;
         }
         m_ePhase = EPhase::Target;
         m_fWait = kSourceSelected;

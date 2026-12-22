@@ -104,17 +104,34 @@ TEST(GameHostDrivesTheMap) {
     services.game = [&g] { return &g; };
     services.random = &random;
     services.playSound = [&cues](std::string_view cue) { cues.emplace_back(cue); };
+    std::vector<int> shown;
+    services.territoryAdded = [&shown](int territory) { shown.push_back(territory); };
     script::CGameHost host(services, {});
-    CHECK(host.AddTerritory());   // one of two revealed, more remain
-    CHECK(!host.AddTerritory());  // last one
-    CHECK(!host.AddTerritory());
+    CHECK(host.AddTerritory());
+    CHECK(host.AddTerritory());
+    CHECK(!host.AddTerritory());  // none left
     CHECK_EQ(cues.size(), size_t{2});
+    CHECK(shown == std::vector<int>({0, 1}) || shown == std::vector<int>({1, 0}));
     int added = 0;
     while (host.AddLittlePerson(0.0f)) ++added;
     CHECK_EQ(added, 4);
     CHECK_EQ(g.RetMap().RetNumTroops(0), 2);
     host.SetNextAnagram("stragint", "rating", "string", "grit");
     CHECK_EQ(host.RetNextAnagramWords().size(), size_t{3});
+}
+
+// 0x821dc4b8: "You AND Ann", but only commas between more than two.
+TEST(AnagramSolversAreNamed) {
+    script::CQuarrelHost host(script::LogSink{});
+    std::string text;
+    host.SetDynamicTextSink([&](int, std::string_view t) { text = t; });
+    host.RetState().anagramAnd = "und";
+    host.RetState().anagramSolvers = {"You", "Ann"};
+    host.SetAnagramSolverNames();
+    CHECK_EQ(text, std::string("You UND Ann"));
+    host.RetState().anagramSolvers = {"You", "Ann", "Bob"};
+    host.SetAnagramSolverNames();
+    CHECK_EQ(text, std::string("You, Ann, Bob"));
 }
 
 TEST(QuarrelHostFlags) {

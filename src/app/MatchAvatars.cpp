@@ -44,7 +44,6 @@ struct SAvatarUi : SBadgeFlight {
     float angle = 0, drawn = 0, turn = 0, acceleration = 0, lag = 0, radius = 0, spin = 0;
     bool catchingUp = false;
     int leaveSlot = -1;  // the corner to make for once the circle passes its way out
-    bool called = true;  // its place in the order of play, on the way to the corner
     int badge = -1;      // the state of 0x82176550 (+0x250)
     bool bare = false;   // without its meter and what goes with it
     bool plain = false;  // the flat ring of the match review
@@ -84,7 +83,6 @@ void Step(SAvatarUi& a, float dt) {
             if (Turned(a.drawn) < out && out < Turned(angle)) {
                 Move(a, corner[0], corner[1], 1.0f, kFlyTime);
                 a.badge = badge::kLanding;
-                a.called = false;
                 a.leaveSlot = -1;
                 return;
             }
@@ -170,8 +168,10 @@ void ShowSlot(int owner, int slot) {
     Light(gAvatars[owner], owner, kCorners[slot & 3][0], kCorners[slot & 3][1], effects::CHudIndicator::kAppear);
 }
 
-// Part of 0x82177ff0: a badge that has landed in its corner throws out stars.
+// Part of 0x82177ff0: a badge that has landed in its corner throws out stars, and its place in
+// the order of play is called.
 void Land(SAvatarUi& a, int owner) {
+    CallOrder(SlotOf(owner));
     for (int i = 0; effects::Installed() && i < kLandingStars; ++i)
         effects::Spawn<effects::CThrownStar>(XBJam::Vec2{a.x, a.y}, kLandingRadius, kLandingColours[owner], kLandingDepth);
     SetBadge(owner, badge::kHome);
@@ -444,7 +444,6 @@ void UpdateAvatars(float dt) {
                 [[fallthrough]];
             case 5:
                 a.badge = action == 3 ? badge::kLanding : badge::kLandingQuick;
-                a.called = false;
                 Move(a, kCorners[number][0], kCorners[number][1], 1.0f, kFlyTime);
                 break;
             case 4: ShowBadgePowerups(owner, true); break;
@@ -467,7 +466,6 @@ void UpdateAvatars(float dt) {
         if (landing && moving && a.state == SAvatarUi::Still) Land(a, owner);
         if (moving && a.state == SAvatarUi::Still && a.badge >= badge::kPlacing && a.badge < badge::kPlacing + 4)
             CallPlacing(a.badge - badge::kPlacing);
-        if (!std::exchange(a.called, true)) CallOrder(SlotOf(owner));
         UpdateGlow(a, owner, dt);
         if (owner >= g->RetNumPlayers()) continue;
         SBadgeMotion motion;

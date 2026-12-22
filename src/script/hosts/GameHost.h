@@ -184,7 +184,7 @@ public:
     int RetNextAIMoveTo() const { return miNextAIMove[1]; }
     // Territories revealed so far by Game.AddTerritory (level assemble ceremony).
     int RetNumTerritoriesAdded() const { return miTerritoriesAdded; }
-    void ResetLevelAssemble() { miTerritoriesAdded = 0; }
+    void ResetLevelAssemble() { mabTerritoryAdded.clear(); miTerritoriesAdded = 0; }
 
 protected:
     std::string PlayerName(int owner) const;
@@ -196,6 +196,7 @@ protected:
     SServices mServices;
 
 private:
+    std::vector<bool> mabTerritoryAdded;
     int miTerritoriesAdded = 0;
     int miFinalPlacing = -1;      // 0x82848150
     int miUnlockedPlayer = -1;    // 0x82848158

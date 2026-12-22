@@ -106,6 +106,7 @@ struct SState {
     XBJam::CRenderTree3D* gameTree3D = nullptr;      // 0x821f35e8
 
     game::CRandom random;
+    int playPalSkin = -1;
     game::CAIData aiData;
     script::CAvatarCameraData avatarCameraData;
     script::CGameCameraData gameCameraData;
@@ -612,6 +613,12 @@ void CGameGlobals::StartLoadExtra() {
 bool CGameGlobals::RetLoadFinished() { return S().loadedExtra; }
 
 game::CRandom& CGameGlobals::RetRandom() { return S().random; }
+
+int CGameGlobals::RetPlayPalSkin() {
+    SState& s = S();
+    if (s.playPalSkin < 0) s.playPalSkin = s.random.RetRandInt(kNumPlayableSkins - 1);
+    return s.playPalSkin;
+}
 game::CAIData& CGameGlobals::RetAIData() { return S().aiData; }
 script::CAvatarCameraData& CGameGlobals::RetAvatarCameraData() { return S().avatarCameraData; }
 script::CGameCameraData& CGameGlobals::RetGameCameraData() { return S().gameCameraData; }
@@ -694,7 +701,15 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
         s.lastGameState = s.game->RetState();
         if (!s.littlePeople) s.littlePeople = std::make_unique<CLittlePeopleView>(*s.renderManager, *s.gameTree3D);
         s.littlePeople->Build(*s.level, index);
-        s.littlePeople->RandomiseSkins(static_cast<uint32_t>(index) * 2654435761u + 1u);
+        s.littlePeople->SetRandomSeed(static_cast<uint32_t>(s.random.RetRandInt(0x7fff)) + 1u);
+        // 0x82131c98: the player's units look like the play pal; the others' like nobody else's.
+        std::vector<int> skins = {CGameGlobals::RetPlayPalSkin()};
+        while (skins.size() < 4) {
+            const int skin = s.random.RetRandInt(kNumPlayableSkins - 1);
+            if (std::find(skins.begin(), skins.end(), skin) == skins.end()) skins.push_back(skin);
+        }
+        for (size_t i = 0; i < skins.size(); ++i)
+            s.littlePeople->SetSkin(static_cast<int>(i), static_cast<ELittleSkin>(skins[i]));
         s.littlePeople->SetSoundPlayer([](std::string_view cue) { CGameGlobals::PlaySound(cue); });
         s.littlePeople->SetBouncer([](int territory, bool big) {
             if (CLevelView* view = CGameGlobals::RetLevelView())

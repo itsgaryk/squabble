@@ -87,6 +87,9 @@ TEST(GameAudioFollowsStateChanges) {
     CHECK(Near(f.AmbienceVolume(0), 0));
     change(EGameState::Quarrel, EGameState::RampageEnded);
     f.Run(1.1f);
+    CHECK(Near(f.AmbienceVolume(0), 0));  // until the ceremony returns it
+    CGameSounds::ReturnAmbience();
+    f.Run(1.1f);
     CHECK(Near(f.AmbienceVolume(0), 100));
 
     // No local player stuck: no end-of-turn prompt.

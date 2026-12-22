@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "app/MatchState.h"
 #include "audio/GameSounds.h"
 
 namespace app {
@@ -21,6 +22,11 @@ bool EndTurnPromptDue(const game::CGame& game) {
     return current != game::kNoOwner && current == game.RetOptions().iLocalOwner &&
            game.RetMap().IsTurnOver(current) && !game.RetIsChallengeMode();
 }
+
+bool LocalFights(const game::CGame& game) {
+    const int local = game.RetOptions().iLocalOwner;
+    return local != game::kNoOwner && (game.RetCurrentPlayer() == local || game.RetDefender() == local);
+}
 }  // namespace
 
 void CGameAudio::Attach(game::CGame& game, std::string_view levelName) {
@@ -37,8 +43,10 @@ void CGameAudio::Attach(game::CGame& game, std::string_view levelName) {
 void CGameAudio::OnStateChange(const game::CGame& game, EGameState eFrom, EGameState eTo, int world) {
     // ExitCurrentState (0x82192160) of the state being left.
     switch (eFrom) {
+    case EGameState::Quarrel:  // 0x821928a0; otherwise the ceremony brings it back (Quarrel.ReturnAmbience)
+        if (game.RetIsChallengeOver()) CGameSounds::FadeAmbience(0.5f, kFadeTime, 0);
+        break;
     case EGameState::StartTurn:       // 0x82192404
-    case EGameState::Quarrel:         // 0x82192744
     case EGameState::PlayerWipedOut:  // 0x82192a04
         CGameSounds::FadeAmbience(1.0f, kFadeTime, 0);
         break;
@@ -70,7 +78,8 @@ void CGameAudio::OnStateChange(const game::CGame& game, EGameState eFrom, EGameS
         }
         break;
     case EGameState::Quarrel:  // 0x82190398
-        CGameSounds::FadeAmbience(0.0f, kFadeTime, 0);
+        // Half as loud under the local player's own quarrel when it is not timed.
+        CGameSounds::FadeAmbience(LocalFights(game) && !match::H().setup.timer ? 0.5f : 0.0f, kFadeTime, 0);
         break;
     case EGameState::GameReview:  // 0x821911c4
         CGameSounds::PlayAmbience(0, ESound::GameReview);

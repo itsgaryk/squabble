@@ -155,7 +155,7 @@ public:
     // match default (0x821a2ff0) gives each player a different random skin.
     void SetSkin(int owner, ELittleSkin skin);
     ELittleSkin RetSkin(int owner) const { return maSkins[owner & 3]; }
-    void RandomiseSkins(uint32_t seed);
+    void SetRandomSeed(uint32_t seed);
 
     // Adds and removes people so each territory shows its troops in its
     // owner's skin, then lays the changed territories out (0x821b7018). With

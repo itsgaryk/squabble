@@ -178,7 +178,10 @@ CPlayerArtificial::SAttackChoice CPlayerArtificial::NextAttack(CMap& map, CRando
         }
         const int iSource = aiSources[iIndex];
         const int iTarget = Attack(map, rng, iSource);
-        if (iTarget == -1) continue;  // the source is now exhausted
+        if (iTarget == -1) {  // the source is now exhausted
+            if (m_data.iCursorMovement != 0) m_aiLooks.push_back(iSource);
+            continue;
+        }
         if (m_iAttacksLeft > 0) m_iAttacksLeft -= 1;
         m_bIdle = false;  // 0x821cc498
         return {iSource, iTarget};
@@ -189,6 +192,7 @@ CPlayerArtificial::SAttackChoice CPlayerArtificial::NextAttack(CMap& map, CRando
 // 0x821cbe18 CPlayerArtificial::Update(SelectingTerritory)
 CPlayerArtificial::SMoveChoice CPlayerArtificial::ChooseMove(CMap& map, CRandom& rng) {
     SMoveChoice move;
+    m_aiLooks.clear();
     if (m_bAttacking) {
         SAttackChoice attack = NextAttack(map, rng);
         if (attack.iSource >= 0) {

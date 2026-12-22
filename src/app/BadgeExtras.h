@@ -28,7 +28,7 @@ void CallBadgePowerup(int owner);
 // The badge moves on: the text beside it goes.
 void HideBadgeText(int owner);
 
-// 0x821736b0 and 0x821779a0: the badge flies to its corner, and its place is called.
+// 0x821736b0 and 0x821779a0: the badge has landed in its corner, and its place is called.
 void CallOrder(int slot);
 // The badge arrived in its row of the final placing; `place` 0 is the winner's.
 void CallPlacing(int place);

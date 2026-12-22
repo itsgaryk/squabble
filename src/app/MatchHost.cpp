@@ -25,6 +25,7 @@
 #include "engine/Globals.h"
 #include "engine/System.h"
 #include "input/TactileFeedback.h"
+#include "platform/Platform.h"
 #include "effects/Context.h"
 #include "game/ArtificialController.h"
 #include "game/PlayerArtificial.h"
@@ -60,6 +61,8 @@ public:
         h.ai->StartTurn(game, owner);
         h.aiTurn.StartTurn();
         h.aiMove.reset();
+        h.aiLooks.clear();
+        h.aiMoveWaits = false;
     }
     // The selecting states wait in Step until HandleSelect or UpdateArtificialTurn has decided.
     game::SPlayerMove ChooseMove(game::CGame& game, int) override { return TakeMove(game); }
@@ -126,7 +129,10 @@ game::CPlayerArtificial MakePlayer(int owner, int persona) {
     CFrontEndHost::RetChallengeOverrides().ApplyToArtificialPlayer(persona, d);
     const auto& memory = data.RetMemoryLevels();
     const int rounds = d.iMemory >= 0 && d.iMemory < static_cast<int>(memory.size()) ? memory[d.iMemory] : 0;
-    return game::CPlayerArtificial(owner, d, persona, rounds);
+    game::CPlayerArtificial player(owner, d, persona, rounds);
+    const int local = H().setup.localOwner;
+    if (local >= 0 && local != owner) player.SetHumanOwners({local});  // CPlayer +0x08, for "hate humans"
+    return player;
 }
 
 bool IsSelecting(EGameState state) {
@@ -184,8 +190,9 @@ void SetArrows(ui::SHudModel& m, ESelect select) {
         m.transferArrows = true;
         m.arrowsTo.push_back(h.target);
         const int from = map.RetTerritory(h.source).RetNumTroops(), to = map.RetTerritory(h.target).RetNumTroops();
-        m.transferOut = from != 1 && to != game::kMaxTroops;
-        m.transferIn = to != 1 && from != game::kMaxTroops;
+        m.transferUp = from != 1 && to != game::kMaxTroops;
+        m.transferDown = to != 1 && from != game::kMaxTroops;
+        if (!TransferUpIsOut()) std::swap(m.transferUp, m.transferDown);
     } else {
         for (int i = 0; i < map.RetNumTerritories(); ++i)
             if (i != h.source && map.RetSelectionType(h.source, i) != game::ESelectionType::None && TutorialAllows(i))
@@ -242,6 +249,12 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
             m.promptSelect = (select == ESelect::Source && !m.promptEndTurnCentre) ||
                              (select == ESelect::Target && h.cursor >= 0 && h.cursor != h.source);
             m.promptDeselect = select == ESelect::Target;
+            if (select == ESelect::Transfer) m.promptSelect = m.promptDeselect = true;  // confirm and cancel
+            if (h.setup.tutorial) {  // only what the lesson lets the player do
+                m.promptSelect = select == ESelect::Transfer ? h.troopsMoved == 2
+                                                             : m.promptSelect && h.cursor >= 0 && TutorialAllows(h.cursor);
+                m.promptDeselect = false;
+            }
             m.promptsFast = nothingLeft;
         }
     }
@@ -390,9 +403,10 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
 std::vector<int> StartingPositions(const SMatchSetup& setup) {
     if (setup.tutorial) return {1, 2, 0};
     std::vector<int> positions;
-    for (int i = 0; i < setup.numPlayers; ++i) positions.push_back(i);
-    for (int i = setup.numPlayers - 1; i > 0; --i)
-        std::swap(positions[i], positions[CGameGlobals::RetRandom().RetRandInt(i)]);
+    while (static_cast<int>(positions.size()) < setup.numPlayers) {
+        const int position = CGameGlobals::RetRandom().RetRandInt(setup.numPlayers - 1);
+        if (std::find(positions.begin(), positions.end(), position) == positions.end()) positions.push_back(position);
+    }
     return positions;
 }
 
@@ -549,6 +563,7 @@ void CMatchHost::Update(float dt) {
             return;
         }
     }
+    const bool padLost = platform::TakeGamepadLost();
     const bool paused = !InGameScene();
     XBJam::CGameInput::Get().allowed = !paused;  // 0x8218e41c
     CGameGlobals::RetGameHost().Update(dt);
@@ -573,7 +588,8 @@ void CMatchHost::Update(float dt) {
         --h.inputHold;
         in = SInput{};
     }
-    if (in.start && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
+    // 0x821371f0: a match also pauses when the player's pad is gone.
+    if ((in.start || padLost) && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
         fe->NavigateForward(fe->RetCurrentScene(), "PauseScene.xur", 0);
         return;
     }

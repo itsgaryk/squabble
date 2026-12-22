@@ -28,6 +28,11 @@ void CCeremonyHud::SetInfoBar(const std::string& text) {
     }
 }
 
+void CCeremonyHud::RaiseInfoBar() {
+    Clear();
+    if (mpInfo) mpInfo->SetMode(CInfoBar::kRaised);
+}
+
 void CCeremonyHud::ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages, int yours) {
     if (mInfoExpanded && pages == mInfoPages && anagramLine == mInfoAnagram) return;
     if (!mInfoExpanded && mpInfo) mpInfo->ForgetPages();

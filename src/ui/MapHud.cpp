@@ -88,9 +88,9 @@ void CMapHud::SyncPrompts(const SHudModel& m, bool map, float dt) {
     }
     mTransfer.motion.SetShown(map && transfer);
     mTransfer.motion.SetTarget({kPromptX, hud::kPromptSelectY}, kTransferScale);
-    mSelect.motion.SetShown(map && (transfer || m.promptSelect));
+    mSelect.motion.SetShown(map && m.promptSelect);
     mSelect.motion.SetTarget({kPromptX, transfer ? hud::kPromptDeselectY : hud::kPromptSelectY}, kPromptScale);
-    mDeselect.motion.SetShown(map && (transfer || m.promptDeselect));
+    mDeselect.motion.SetShown(map && m.promptDeselect);
     mDeselect.motion.SetTarget({kPromptX, transfer ? hud::kPromptCancelY : hud::kPromptDeselectY}, kSmallScale);
     mSuddenDeath.motion.SetShown(map && m.promptSuddenDeath && !transfer);
     mSuddenDeath.motion.SetTarget({kPromptX, hud::kPromptSuddenDeathY}, kSmallScale);
@@ -150,8 +150,8 @@ void CMapHud::SyncTargetArrows(const SHudModel& m, bool map, float dt) {
 // An arrow up on the right and one down on the left, between the two squads.
 void CMapHud::SyncTransferArrows(const SHudModel& m, bool map, float dt) {
     const bool on = map && m.arrowsFrom >= 0 && !m.arrowsTo.empty();
-    CHudCanvas::Show(mpTransferUp, on && m.transferOut);
-    CHudCanvas::Show(mpTransferDown, on && m.transferIn);
+    CHudCanvas::Show(mpTransferUp, on && m.transferUp);
+    CHudCanvas::Show(mpTransferDown, on && m.transferDown);
     if (!on || !mpTransferUp || !mpTransferDown) return;
     mfTransferTime += dt;
     if (mfTransferTime > kTransferTime) mfTransferTime -= kTransferTime;
