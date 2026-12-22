@@ -1,9 +1,16 @@
 #include "ui/MatchSetupScenes.h"
 
+#include <algorithm>
 #include <string>
+
+#include "render/BitmapText.h"
+#include "render/RenderManager.h"
+#include "render/Sprite.h"
+#include "render/Texture.h"
 
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
+#include "ui/HudCanvas.h"
 
 namespace ui {
 
@@ -374,6 +381,44 @@ void CTimerSelectScene::OnButtonPressed(CButton* button, int user, bool* handled
 
 // ---- CGameReadyScene ------------------------------------------------------------
 
+namespace {
+constexpr float kOffScreenX = -200.0f;   // 0x82006d28
+constexpr float kPlayerY = 485.0f;       // 0x82156d78
+constexpr float kPlayerFirstX = 200.0f;
+constexpr float kPlayerSpacing = 173.0f;
+constexpr float kPlayerScale = 0.8f;
+constexpr float kPreviewX = 460.0f;      // 0x82156240
+constexpr float kPreviewY = 290.0f;
+constexpr float kPreviewScale = 1.2f;
+constexpr float kSlideTime = 0.25f;
+constexpr float kPromptSlideTime = 0.15f;
+constexpr float kNameOffsetY = -75.0f;   // 0x8200a314
+constexpr float kShufflePromptX = 350.0f;  // the Back prompt home
+constexpr int kPreviewDepth = 0x21;
+
+// 0x82156240: the General.xbjampack picture of a level file.
+int PreviewFrame(const std::string& levelName, int players) {
+    static constexpr struct {
+        const char* prefix;
+        int frames[3];
+    } kMaps[] = {{"Q0_Paradise_", {0x92, 0x93, 0x94}},
+                 {"Q1_Forest_", {0x89, 0x8a, 0x8b}},
+                 {"Q2_Jungle_", {0x8c, 0x8d, 0x8e}},
+                 {"Q3_Lava_", {0x8f, 0x90, 0x91}}};
+    for (const auto& map : kMaps)
+        if (levelName.rfind(map.prefix, 0) == 0) return map.frames[std::clamp(players - 2, 0, 2)];
+    return -1;
+}
+}  // namespace
+
+void CGameReadyScene::SSlide::Update(float dt) {
+    if (x == toX) return;
+    time += dt;
+    x = duration <= 0.0f || time >= duration ? toX : fromX + (toX - fromX) * (time / duration);
+}
+
+CGameReadyScene::~CGameReadyScene() { DestroySprites(); }
+
 // 0x8214a220
 void CGameReadyScene::OnInit() {
     CXuiScene::OnInit();
@@ -386,23 +431,150 @@ void CGameReadyScene::OnInit() {
     if (!FrontEnd().State().rankedMatch) RetButton(1)->SetTextKey("");  // shuffle is for quick matches
     else RetButton(0)->SetSelectSound("Quick_Play_Confirmed");
     mbStarting = false;
+    mbShuffling = false;
+
+    XBJam::CRenderManager* rm = Services().RetRenderManager();
+    if (!rm) return;
+    XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
+    XBJam::CTexture* hudTexture = rm->TextureManager().LoadTexture("Textures/HUD.xbjampack");
+    mpcPreview = rm->CreateSprite(FrontEnd().RetTree(), general, 0);
+    mpcPreview->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+    mpcPreview->SetDepth(kPreviewDepth);
+    mpcPreviewName = rm->CreateBitmapText(FrontEnd().RetTree(), Services().RetMenuFont(), "");
+    mpcPreviewName->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+    mpcPreviewName->SetScale(XBJam::Vec2{0.45f, 0.45f});
+    mpcPreviewName->SetDepth(0x11);
+    for (int i = 0; i < 4; ++i) {
+        maPlayers[i].ring = rm->CreateSprite(FrontEnd().RetTree(), hudTexture, hud::RingForOwner(i));
+        maPlayers[i].ring->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        maPlayers[i].ring->SetScale(XBJam::Vec2{kPlayerScale, kPlayerScale});
+        maPlayers[i].ring->SetDepth(kPreviewDepth);
+        maPlayers[i].name = rm->CreateBitmapText(FrontEnd().RetTree(), Services().RetMenuFont(), "");
+        maPlayers[i].name->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        maPlayers[i].name->SetScale(XBJam::Vec2{0.3f, 0.3f});
+        maPlayers[i].name->SetDepth(0x11);
+    }
+    RefreshSprites();
 }
 
-// 0x821568a0 (local part): A starts the match; X shuffles the players of
-// a quick match.
+void CGameReadyScene::DestroySprites() {
+    XBJam::CRenderManager* rm = Services().RetRenderManager();
+    if (!rm) return;
+    if (mpcPreview) rm->DestroySprite(mpcPreview);
+    if (mpcPreviewName) rm->DestroyBitmapText(mpcPreviewName);
+    mpcPreview = nullptr;
+    mpcPreviewName = nullptr;
+    for (SPlayer& p : maPlayers) {
+        if (p.ring) rm->DestroySprite(p.ring);
+        if (p.name) rm->DestroyBitmapText(p.name);
+        p.ring = nullptr;
+        p.name = nullptr;
+    }
+}
+
+void CGameReadyScene::OnDestroy() {
+    DestroySprites();
+    CXuiScene::OnDestroy();
+}
+
+void CGameReadyScene::ShowMatch() {
+    const SFrontEndState& state = FrontEnd().State();
+    std::string names[4];
+    miPlayers = 0;
+    for (int slot = 0; slot < 4; ++slot)
+        if (state.playerSlots[slot] >= 0 && state.playerSlots[slot] != kSlotNone)
+            names[miPlayers++] = Services().RetPlayerTypeName(state.playerSlots[slot], slot);
+
+    mPreview.x = kOffScreenX;
+    mPreview.MoveTo(kPreviewX, kSlideTime);
+    mfPreviewScale = kPreviewScale;
+    const int frame = PreviewFrame(state.levelName, miPlayers);
+    if (mpcPreview && frame >= 0) mpcPreview->SetFrame(frame);
+    if (mpcPreviewName) mpcPreviewName->SetText(Services().RetGameText(state.levelName + ".txt"));
+
+    // 0x82156d78: two players sit one place in, three half a place.
+    const float offset = miPlayers == 3 ? 0.5f * kPlayerSpacing : miPlayers == 2 ? kPlayerSpacing : 0.0f;
+    for (int i = 0; i < miPlayers; ++i) {
+        maPlayers[i].slide.x = kOffScreenX;
+        maPlayers[i].slide.MoveTo(kPlayerFirstX + offset + i * kPlayerSpacing, kSlideTime);
+        if (maPlayers[i].name) maPlayers[i].name->SetText(names[i]);
+    }
+    RefreshSprites();
+}
+
+void CGameReadyScene::RefreshSprites() {
+    const bool shown = miPlayers > 0;
+    if (mpcPreview) {
+        mpcPreview->SetPosition(XBJam::Vec2{mPreview.x, kPreviewY});
+        mpcPreview->SetScale(XBJam::Vec2{mfPreviewScale, mfPreviewScale});
+        mpcPreview->SetVisible(shown && PreviewFrame(FrontEnd().State().levelName, miPlayers) >= 0);
+    }
+    if (mpcPreviewName) {
+        mpcPreviewName->SetPosition(XBJam::Vec2{mPreview.x, kPreviewY + kNameOffsetY * mfPreviewScale});
+        mpcPreviewName->SetVisible(shown);
+    }
+    for (int i = 0; i < 4; ++i) {
+        SPlayer& p = maPlayers[i];
+        if (p.ring) {
+            p.ring->SetPosition(XBJam::Vec2{p.slide.x, kPlayerY});
+            p.ring->SetVisible(i < miPlayers);
+        }
+        if (p.name) {
+            p.name->SetPosition(XBJam::Vec2{p.slide.x, kPlayerY + kNameOffsetY * kPlayerScale});
+            p.name->SetVisible(i < miPlayers);
+        }
+    }
+}
+
+void CGameReadyScene::Shuffle() {
+    mbShuffling = true;
+    Services().PlaySound("Quick_Play_Shuffle");  // 0x8200881c
+    for (int i : {0, 2})
+        RetButton(i)->MoveTo(kOffScreenX, RetButton(i)->RetY(), kPromptSlideTime, 0.0f, false, true);
+    mPreview.MoveTo(kOffScreenX, kSlideTime);
+    for (int i = 0; i < miPlayers; ++i) maPlayers[i].slide.MoveTo(kOffScreenX, kSlideTime);
+}
+
+// 0x82156638: once the old players have left, choose again.
+void CGameReadyScene::Update(float dt) {
+    mPreview.Update(dt);
+    for (SPlayer& p : maPlayers) p.slide.Update(dt);
+    bool gone = mbShuffling;
+    for (int i = 0; gone && i < miPlayers; ++i) gone = maPlayers[i].slide.x <= kOffScreenX;
+    if (gone) {
+        mbShuffling = false;
+        Services().SetUpQuickMatch(FrontEnd().State());
+        const float y = RetButton(0)->RetY();
+        RetButton(0)->MoveTo(kPromptX, y, kPromptSlideTime, 0.0f, false, true);
+        RetButton(2)->MoveTo(kShufflePromptX, y, kPromptSlideTime, 0.0f, false, true);
+        ShowMatch();
+    }
+    RefreshSprites();
+    CXuiScene::Update(dt);
+}
+
+// 0x821568a0 (local part): A starts the match; X shuffles the players of a
+// quick match. The pad cannot move the focus off "Confirm"; the mouse can
+// (CXuiScene::OnPointer), and then A is the button under the pointer.
 void CGameReadyScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
-    if (vk == VK_PAD_A && !mbStarting) {
-        mbStarting = true;
-        Services().PlaySound("Product_Option_Selected");
-        NavigateForward("GameConnectScene.xur");
+    const bool quick = FrontEnd().State().rankedMatch;
+    const bool press = IsPress(vk);
+    const int focused = press ? RetButtonIndex(RetFocusedButton()) : -1;
+    if (vk == VK_PAD_X || (press && focused == 1)) {
+        if (quick && !mbShuffling && !mbStarting) Shuffle();
         *handled = true;
         return;
     }
-    if (vk == VK_PAD_X) {
-        if (FrontEnd().State().rankedMatch && !mbStarting) {
-            Services().PlaySound("Quick_Play_Shuffle");
-            Services().SetUpQuickMatch(FrontEnd().State());  // 0x82156638, once the old opponents have left
+    if (press && focused != 2) {
+        if (!mbStarting && !mbShuffling) {
+            mbStarting = true;
+            Services().PlaySound("Product_Option_Selected");
+            NavigateForward("GameConnectScene.xur");
         }
+        *handled = true;
+        return;
+    }
+    if (IsUpDown(vk) || vk == VK_PAD_DPAD_LEFT || vk == VK_PAD_DPAD_RIGHT || mbShuffling) {
         *handled = true;
         return;
     }
@@ -417,14 +589,21 @@ void CGameReadyScene::OnButtonPressed(CButton* button, int user, bool* handled) 
     *handled = true;
 }
 
-// 0x82156d78: arriving starts the front-end music (it also placed the
-// players' avatars).
+// 0x82156d78: arriving chooses a quick match, slides in the map and the
+// players and starts the front-end music.
 void CGameReadyScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
-    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) return;
+    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) {
+        miPlayers = 0;  // leaving: the pictures go with the scene
+        RefreshSprites();
+        return;
+    }
     if (FrontEnd().State().rankedMatch) Services().SetUpQuickMatch(FrontEnd().State());
     Services().CrossfadeMusic(1.0f, "Product_Ambience");
+    mbShuffling = false;
     if (type == TRANSITION_BACKTO) mbStarting = false;
+    ShowMatch();
+    Services().PlayPal("PlayPal_GameReady_Prompt");  // 0x82008870
 }
 
 // ---- CChallengeSelectScene ------------------------------------------------------

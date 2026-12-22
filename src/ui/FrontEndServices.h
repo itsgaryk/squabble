@@ -75,6 +75,12 @@ public:
     // 0x821a6420: chooses the opponents and the map of a quick match. The default leaves the
     // state alone.
     virtual void SetUpQuickMatch(SFrontEndState& state) { (void)state; }
+    // The name shown for a player slot: the persona of player type 0..8, or
+    // the local human (10). `slot` is the player slot, 0..3.
+    virtual std::string RetPlayerTypeName(int type, int slot) {
+        (void)type;
+        return "Player " + std::to_string(slot + 1);
+    }
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 

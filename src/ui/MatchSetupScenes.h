@@ -98,7 +98,9 @@ public:
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214bbd8
 };
 
-// vtable 0x82003778 "Title_GameReady"
+// vtable 0x82003778 "Title_GameReady": the map and who is playing on it.
+// The console showed the players' Xbox avatars; squabble shows each player's
+// ring and name (the team is picked when the match starts).
 class CGameReadyScene : public CXuiScene {
 public:
     using CXuiScene::CXuiScene;
@@ -107,9 +109,39 @@ public:
     void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x821568a0
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x8214a330
     void OnTransitionStart(int type) override;                                  // 0x82156d78
+    void OnDestroy() override;
+    void Update(float dt) override;                                             // 0x82156638
+    ~CGameReadyScene() override;
+
+    bool RetIsShuffling() const { return mbShuffling; }
 
 private:
-    bool mbStarting = false;  // +0xa0
+    // A linear move along x, like the avatars' (0x82174270).
+    struct SSlide {
+        float x = 0.0f, fromX = 0.0f, toX = 0.0f, time = 0.0f, duration = 0.0f;
+        void MoveTo(float target, float seconds) { fromX = x, toX = target, time = 0.0f, duration = seconds; }
+        void Update(float dt);
+        bool RetEnded() const { return x == toX; }
+    };
+    struct SPlayer {
+        SSlide slide;
+        XBJam::CSprite* ring = nullptr;
+        XBJam::CBitmapText* name = nullptr;
+    };
+
+    void ShowMatch();    // the preview and the players slide in
+    void Shuffle();      // everything slides out, then 0x82156638 brings a new match
+    void RefreshSprites();
+    void DestroySprites();
+
+    bool mbStarting = false;
+    bool mbShuffling = false;  // +0xa0
+    int miPlayers = 0;
+    SPlayer maPlayers[4];
+    SSlide mPreview;
+    float mfPreviewScale = 1.2f;
+    XBJam::CSprite* mpcPreview = nullptr;
+    XBJam::CBitmapText* mpcPreviewName = nullptr;
 };
 
 // World cup (domination), player cup (showdown) and challenge mode share
