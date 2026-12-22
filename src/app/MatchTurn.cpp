@@ -110,7 +110,8 @@ void SelectSource(const SInput& in) {
             CGameGlobals::PlaySound("Territory_Selected_01");  // 0x82188850
         } else {
             CGameGlobals::PlaySound("Error");  // 0x821d0e34
-            CGameGlobals::PlaySound("Territory_Selected_Unselectable");  // 0x821f07f0, state 5
+            RefuseTerritory(h.cursor);  // it shakes, with its sound (0x821f07f0, state 5)
+            CGameGlobals::PlaySound("Territory_Selected_Unselectable");
         }
     } else if (in.y && RetMayEndTurn()) {
         Decide(game::EPlayerMove::EndTurn);

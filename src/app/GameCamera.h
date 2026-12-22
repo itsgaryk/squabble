@@ -31,6 +31,7 @@
 // flag 0x821a2158), height and distance moving linearly.
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include "engine/data/LevelData.h"
@@ -43,7 +44,7 @@ class CGameCamera {
 public:
     enum EState {
         kEstablishing = 0, kOrbit = 1, kStrategic = 2, kStrategicFar = 3, kEndTurn = 4, kAssemble = 5,
-        kTerritory = 6, kStrategicReturn = 7, kTransfer = 8,
+        kTerritory = 6, kStrategicReturn = 7, kTransfer = 8, kQuarrelClose = 9,
         // CQuarrel shots (0x821dda78); `focus` and `focus2` are the two quarrel territories
         // (the camera's +0x60 and +0x6c points).
         kQuarrelOverview = 10, kQuarrelStrategic = 11, kQuarrelSide = 12, kQuarrelCut = 13, kQuarrelSideFar = 14,
@@ -51,7 +52,19 @@ public:
         kTrack = 22, kReview = 23, kVictory = 24,
     };
 
+    // What the shot of a state is framed on (CMap::SetCameraState, 0x821bd7e8): for state 6 `a`
+    // is the middle of the territory and its neighbours, for 8 the two territories, for the
+    // quarrel shots the two ends of the border between them, on the ground. `height` is how far
+    // out of the board the focused territory stands (the quarrel's add its <Home>'s height).
+    struct SShotPoints {
+        XBJam::Vec3 a, b;
+        float height = 0.0f;
+    };
+    using ShotResolver = std::function<SShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2)>;
+
     explicit CGameCamera(XBJam::CCamera& camera) : mCamera(camera) {}
+    // Without one the points are the focus points themselves.
+    void SetShotResolver(ShotResolver resolver) { mResolver = std::move(resolver); }
 
     // 0x82196168: the level's tables; starts at the establishing position
     // looking at the level's look-at point, in state 2 without moving.
@@ -85,6 +98,9 @@ private:
     float RetMoveLength(int state);  // 0x82195fe8
     void Apply();
 
+    void StartOrbit(XBJam::Vec3 eye, XBJam::Vec3 look, XBJam::Vec3 a, XBJam::Vec3 b);
+
+    ShotResolver mResolver;
     XBJam::CCamera& mCamera;
     const engine::data::LevelCamera* mpTrack = nullptr;
     int miState = kStrategic, miPrevious = kStrategic;
@@ -99,6 +115,10 @@ private:
     // Orbit (state 1).
     float mfAngle = 0, mfAngleStep = 0, mfHeight = 0, mfHeightStep = 0, mfRadius = 0, mfRadiusStep = 0;
     float mfOrbitFrames = 0;
+    // The side shot's swing round the two sides (0x82197220, 0x82197528).
+    bool mbSwing = false;
+    XBJam::Vec3 mvCentre;
+    float mfStartAngle = 0, mfEndAngle = 0, mfSwingRadius = 0;
     // Track (state 22).
     float mfTrackTime = 0;
 };

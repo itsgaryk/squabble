@@ -58,6 +58,73 @@ EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
 
 }  // namespace
 
+XBJam::Vec3 TerritoryWorld(int index);  // below
+
+namespace {
+
+// The territory whose <Home> is at `point` (the callers pass TerritoryWorld).
+int TerritoryAt(const std::vector<const engine::data::LevelObject*>& objects, XBJam::Vec3 point) {
+    int best = -1;
+    float nearest = 1.0f;
+    for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+        const XBJam::Vec3 home = TerritoryWorld(i);
+        const float d = std::hypot(home.x - point.x, home.z - point.z);
+        if (d < nearest) {
+            nearest = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+// CMap::SetCameraState (0x821bd7e8): what the camera's states are framed on.
+CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
+    CGameCamera::SShotPoints shot{focus, focus2, 0.0f};
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    CLevelView* view = CGameGlobals::RetLevelView();
+    if (!level || !view) return shot;
+    const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    const int from = TerritoryAt(objects, focus), to = TerritoryAt(objects, focus2);
+    if (from < 0 || from >= view->RetNumTerritories()) return shot;
+    const float raise = view->RetTerritoryRaise(from);
+    if (state == CGameCamera::kTerritory) {
+        // The middle of the box round the territory and those it can attack (0x821f0590).
+        const auto at = [&](int i) { return XBJam::Vec3{objects[i]->position.x, 0.0f, objects[i]->position.y}; };
+        XBJam::Vec3 low = at(from), high = low;
+        if (objects[from]->territory)
+            for (const engine::data::LevelJoin& join : objects[from]->territory->joins) {
+                if (!join.attackable) continue;
+                for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+                    if (objects[i]->name != join.territory) continue;
+                    low = {std::min(low.x, at(i).x), 0.0f, std::min(low.z, at(i).z)};
+                    high = {std::max(high.x, at(i).x), 0.0f, std::max(high.z, at(i).z)};
+                }
+            }
+        shot.a = {(low.x + high.x) * 0.5f, 0.0f, (low.z + high.z) * 0.5f};
+        shot.height = raise;
+    } else if (state == CGameCamera::kTransfer) {
+        shot.height = raise;
+    } else if (to >= 0 && state >= CGameCamera::kQuarrelClose && state <= CGameCamera::kQuarrelNudge) {
+        // The two ends of the border, 1.5 to one side (0x82196b90).
+        shot.a = JoinPoint(objects, from, to);
+        shot.b = JoinPoint(objects, to, from);
+        shot.a.y = shot.b.y = 0.0f;
+        if (std::abs(shot.a.z - shot.b.z) <= std::abs(shot.a.x - shot.b.x)) {
+            const float side = shot.a.x - shot.b.x < 0.0f ? 1.5f : -1.5f;
+            shot.a.z += side;
+            shot.b.z += side;
+        } else {
+            const float side = shot.a.z - shot.b.z < 0.0f ? -1.5f : 1.5f;
+            shot.a.x += side;
+            shot.b.x += side;
+        }
+        shot.height = focus.y + raise;
+    }
+    return shot;
+}
+
+}  // namespace
+
 std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     std::vector<ui::SHudTerritory> out;
     game::CGame* g = Game();
@@ -120,6 +187,7 @@ void UpdateMapPresentation(float dt) {
     const bool playing = h.phase == EMatchPhase::Playing;
     const bool turn = playing && (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
                                   state == EGameState::SelectingTargetTerritory);
+    if (CGameCamera* c = CGameGlobals::RetGameCamera()) c->SetShotResolver(ShotPoints);
     const bool quarrel = playing && (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
                                      state == EGameState::Quarrel);
     // Owner changes during a match are captures; the ones that set the board up are not.
