@@ -113,6 +113,8 @@ struct SGameReview {
     float fAverageWordLength = 0.0f; // +0x78
     float fAverageAnswerTime = 0.0f; // +0x80 seconds
     float fAnswerTime = 0.0f;        // +0x84 seconds
+    // The review's score page (0x8284b308..0x8284b344, cleared with each match).
+    int iQuarrelsWonAll = 0, iQuarrelsLost = 0, iTroopsLost = 0;
 };
 
 // A territory in a squad's chain, for the line of dots drawn between them (0x821f1d88).
@@ -195,6 +197,9 @@ public:
     // score of the word they played (iAchieved) to running averages (+0x5c count,
     // +0x60, +0x64).
     void AddWordIQSample(int iOwner, int iPossible, int iAchieved);
+    void AddQuarrelTally(int iWinner, int iLoser);
+    void AddTroopsLost(int iOwner, int iTroops);
+    const SGameReview& RetReview(int iOwner) const { return m_aReview[iOwner]; }
     // 0x821ce780 Word IQ: avg achieved / (avg possible * 0.5) * 100 + 0.5,
     // truncated, never negative. Domination levels score this.
     int RetWordIQ(int iOwner) const;

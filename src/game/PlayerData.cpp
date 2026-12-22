@@ -291,6 +291,15 @@ void CPlayerData::AddWordIQSample(int iOwner, int iPossible, int iAchieved) {
     review.fAverageAchieved = AddToAverage(review.fAverageAchieved, static_cast<float>(iAchieved), iSamples);
 }
 
+void CPlayerData::AddQuarrelTally(int iWinner, int iLoser) {
+    if (iWinner >= 0 && iWinner < kMaxOwners) ++m_aReview[iWinner].iQuarrelsWonAll;
+    if (iLoser >= 0 && iLoser < kMaxOwners) ++m_aReview[iLoser].iQuarrelsLost;
+}
+
+void CPlayerData::AddTroopsLost(int iOwner, int iTroops) {
+    if (iOwner >= 0 && iOwner < kMaxOwners) m_aReview[iOwner].iTroopsLost += iTroops;
+}
+
 // 0x821ce780
 int CPlayerData::RetWordIQ(int iOwner) const {
     if (iOwner < 0 || iOwner >= kMaxOwners) return 0;
