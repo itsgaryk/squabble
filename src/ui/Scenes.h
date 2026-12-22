@@ -3,6 +3,7 @@
 // GameProject.xzp), reconstructed on CXuiScene. Scenes whose console version
 // is Xbox LIVE, marketplace or sign-in work, and scenes not reconstructed yet,
 // are CLocalScene stubs: title strip and a Back prompt.
+#include <memory>
 #include "ui/Scene.h"
 
 namespace ui {
@@ -25,6 +26,8 @@ extern const SButtonDef kPlayAgainButtons[5];
 extern const SButtonDef kPlayAgainRankedButtons[5];
 
 // vtable 0x82002a58 (0xcc bytes)
+class CInfoBar;
+
 class CMainMenuScene : public CXuiScene {
 public:
     using CXuiScene::CXuiScene;
@@ -44,6 +47,7 @@ private:
     float mfFlight = 0.0f;                     // +0xac seconds the logo has flown
     float mfLogoFrom[2] = {1.0f, 1.0f};        // +0xb0 its final size on the loading logo
     bool mbFlying = false;
+    std::unique_ptr<CInfoBar> mpInfo;          // the word of the day
 };
 
 class CHelpOptionsScene : public CXuiScene {

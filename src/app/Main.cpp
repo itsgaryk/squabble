@@ -174,6 +174,7 @@ int main(int argc, char** argv) {
     options.frontEnd = frontEnd && level.empty();
     if (!scene.empty()) options.firstScene = scene;
     if (!language.empty()) options.language = language;
+    options.intro = scene.empty() && matchLevel.empty();  // naming a scene skips the logos
     app::CGameGlobals::Install(options);
     app::CPlayerProfile::Install();  // saved settings and progress
     if (!level.empty()) {

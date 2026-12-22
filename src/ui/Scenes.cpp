@@ -1,3 +1,4 @@
+#include "ui/InfoBar.h"
 #include "ui/Scenes.h"
 
 #include "render/BitmapText.h"
@@ -171,6 +172,14 @@ void CMainMenuScene::OnInit() {
         mpcBackground->SetAnchor(XBJam::Vec2{0.0f, 0.0f});
         mpcBackground->SetScale(XBJam::Vec2{1280.0f, 720.0f});
         mpcBackground->SetDepth(0x56);
+        std::string word, meaning;
+        if (Services().RetWordOfTheDay(&word, &meaning)) {
+            mpInfo = std::make_unique<CInfoBar>(rm, FrontEnd().RetTree(),
+                                                Services().RetBlackFont() ? Services().RetBlackFont()
+                                                                          : Services().RetMenuFont());
+            mpInfo->SetTitle(word);
+            mpInfo->SetPages({meaning});
+        }
         // It arrives as the loading screen leaves it: white that clears, and the loading
         // screen's logo in the middle, on its way to the corner.
         mfFlash = 1.0f;
@@ -192,6 +201,7 @@ void CMainMenuScene::OnInit() {
 // 0x82158880
 void CMainMenuScene::Update(float dt) {
     CXuiScene::Update(dt);
+    if (mpInfo) mpInfo->Update(dt);
     if (mpcBackground && mfFlash > 0.0f) {
         mfFlash = std::max(mfFlash - 3.0f * dt, 0.0f);
         mpcBackground->SetOpacity(mfFlash);
@@ -223,6 +233,7 @@ void CMainMenuScene::OnDestroy() {
     }
     mpcVersion = nullptr;
     mpcBackground = nullptr;
+    mpInfo.reset();
     CXuiScene::OnDestroy();
 }
 
@@ -233,12 +244,17 @@ void CMainMenuScene::OnTransitionStart(int type) {
     if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
     if (mpcBackground && (type == TRANSITION_TO || type == TRANSITION_BACKTO)) mpcBackground->SetVisible(true);
     if (type == TRANSITION_TO || type == TRANSITION_BACKTO) FrontEnd().SetBackdrop(EBackdrop::None);
+    if (mpInfo && (type == TRANSITION_TO || type == TRANSITION_BACKTO)) mpInfo->SetMode(CInfoBar::kPages);
 }
 
 // 0x821473a8
 void CMainMenuScene::OnTransitionEnd(int type) {
     CXuiScene::OnTransitionEnd(type);
     if (mpcBackground && (type == TRANSITION_FROM || type == TRANSITION_BACKFROM)) mpcBackground->SetVisible(false);
+    if (mpInfo && (type == TRANSITION_FROM || type == TRANSITION_BACKFROM)) {
+        mpInfo->SetMode(CInfoBar::kHidden);
+        mpInfo->Update(1.0f);  // the scene under it stops being updated
+    }
 }
 
 // 0x821525c8

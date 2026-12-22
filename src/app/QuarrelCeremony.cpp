@@ -217,4 +217,6 @@ void ForgetLightRays() {  // the match's effects are all removed with it
     sShownRays = {};
 }
 
+std::string RetDefinitionLine(const std::string& word) { return DefinitionText(word); }
+
 }  // namespace app::match

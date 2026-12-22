@@ -7,6 +7,7 @@
 #include "app/FrontEndHost.h"
 #include "app/GameAudio.h"
 #include "app/GameCamera.h"
+#include "app/IntroView.h"
 #include "app/LevelView.h"
 #include "app/LittlePeople.h"
 #include "app/MatchHost.h"
@@ -109,6 +110,7 @@ struct SState {
     script::CGameCameraData gameCameraData;
     game::CWordList wordList;
     engine::data::StringTable gameText;
+    std::unique_ptr<CIntroView> intro;
     std::unique_ptr<CMusicManager> musicManager;
     XBJam::CSoundBank* uiSoundBank = nullptr;       // 0x8284b640
     XBJam::CSoundBank* loadingSoundBank = nullptr;  // Audio/Loading.xsb (loading scene cues)
@@ -296,7 +298,10 @@ void CreateGameObjects() {
     if (s.renderManager) InstallEffects(s);
     // The title screen comes up once loading is done (the console's
     // LoadingScene navigated to MainMenuScene).
-    if (s.options.frontEnd) CFrontEndHost::Start(s.options.firstScene);
+    if (s.options.frontEnd && s.options.intro && s.renderManager)
+        s.intro = std::make_unique<CIntroView>(*s.renderManager);
+    else if (s.options.frontEnd)
+        CFrontEndHost::Start(s.options.firstScene);
     for (auto& step : s.initSteps) step();
 }
 
@@ -305,6 +310,7 @@ void DestroyGameObjects() {
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
     CMatchHost::Shutdown();
     CFrontEndHost::Destroy();
+    s.intro.reset();
     // Entities and effects hold render objects in the trees destroyed below.
     s.ambient.Reset();
     if (CEntityManager* entities = CGlobals::RetEntityManager()) entities->RemoveAll();
@@ -420,7 +426,14 @@ void UpdateAfterEntities(float dt) {
     }
     UpdateLevelView(dt);
     if (s.game) s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic);
-    if (s.options.frontEnd) CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470
+    if (s.intro) {
+        if (s.intro->Update(dt)) {
+            s.intro.reset();
+            CFrontEndHost::Start(s.options.firstScene);
+        }
+    } else if (s.options.frontEnd) {
+        CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470
+    }
     for (auto& step : s.updateSteps) step(dt);
 }
 
