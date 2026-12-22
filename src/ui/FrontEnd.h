@@ -59,6 +59,10 @@ struct SFrontEndState {
     int levelSlot = -1;                // 0x821396c8: (players - 2) * 4 + map value
     int challengeType = -1;            // game::EChallengeType (0 challenge, 1 showdown, 2 domination); -1 none
     int challengeLevelId = -1;         // 0x8284b6e4
+    // The select scene's rings as the last match was started, for what it shows
+    // on return (the console's scene stayed alive and still had them).
+    int progressType = -1;
+    std::vector<int> progressBefore;
     bool vibration = true;             // profile setting 1 (SettingsScene)
     bool inGameMenus = false;          // 0x8284b6a3: Settings offers the camera settings
 };

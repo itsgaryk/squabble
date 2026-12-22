@@ -9,6 +9,8 @@
 //     PlayerCupSelect / ChallengeMode -> GameConnect (start)
 // The chosen setup is kept in SFrontEndState (FrontEnd.h); the app reads it
 // when the match starts (app/FrontEndHost.cpp).
+#include "game/Random.h"
+#include "ui/EntityText.h"
 #include <memory>
 
 #include "ui/Scene.h"
@@ -164,6 +166,9 @@ public:
 
     CSelectionList* RetList() const { return mpcList.get(); }
     CSelectionList* RetPointerList() const override { return mpcList.get(); }
+    // A new medal is being shown: the scene takes no input until the rings change.
+    bool RetIsRevealing() const { return mfBanner > 0.0f || mfReveal > 0.0f; }
+    bool RetShowsModeComplete() const { return mfBanner > 0.0f; }
 
 private:
     void Confirm();  // 0x821580c0 / 0x82157568
@@ -171,6 +176,16 @@ private:
     // (challenges): locks, medals and lines from the saved profile, and the
     // wheel turned to the next level to play.
     void ShowProgress();
+    std::vector<int> Medals() const;             // one CSelectionList::EMedal a level
+    void SetRings(const std::vector<int>& medals);
+    void ShowReturn();                           // 0x821431e8 / 0x8214ac38 / 0x82143ca8
+    void ShowModeComplete();
+    void DestroyBanners();
+
+    std::unique_ptr<CEntityText> mapBanner[2];  // +0xa0, +0xa4
+    game::CRandom mRandom;
+    float mfBanner = 0.0f;  // +0xdc
+    float mfReveal = 0.0f;  // +0xb8
 
     const char* msClassName;
     const char* msTitleKey;
