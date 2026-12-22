@@ -75,6 +75,8 @@ public:
     std::map<std::string, std::string> assets;
     std::vector<std::string> sounds;
     std::vector<std::string> pals;
+    std::vector<std::string> music;
+    std::vector<int> rumbles;
     std::vector<EFrontEndAction> actions;
     XBJam::CRenderManager* rm = nullptr;
     bool trial = false;
@@ -84,6 +86,8 @@ public:
     std::string RetGameText(std::string_view key) override { return "[" + std::string(key) + "]"; }
     void PlaySound(std::string_view cue) override { sounds.emplace_back(cue); }
     void PlayPal(std::string_view cue, bool) override { pals.emplace_back(cue); }
+    void CrossfadeMusic(float, std::string_view cue) override { music.emplace_back(cue); }
+    void Rumble(int pattern) override { rumbles.push_back(pattern); }
     bool ReadAsset(const std::string& path, std::string* out) override {
         auto it = assets.find(path);
         if (it == assets.end()) return false;
@@ -564,7 +568,7 @@ TEST(FreePlayMatchSetup) {
     Press(fe, VK_PAD_A);  // last slot: on to the map
     CHECK_EQ(fe.State().playerSlots[0], 10);
     CHECK_EQ(fe.State().playerSlots[2], 3);
-    CHECK(opp->RetIsDone());
+    CHECK_EQ(opp->RetSlot(), 2);
     auto* map = dynamic_cast<CMapSelectScene*>(fe.RetCurrentScene());
     CHECK(map != nullptr);
     Frames(fe, 60);
@@ -580,6 +584,34 @@ TEST(FreePlayMatchSetup) {
     Frames(fe, 5);
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
     CHECK(!sv.actions.empty() && sv.actions.back() == EFrontEndAction::StartGame);
+
+    // Back from the match set-up: each scene takes input again, and the last opponent can be
+    // chosen again.
+    CHECK(fe.NavigateFirst("SinglePlayerScene.xur"));
+    Frames(fe, 60);
+    Press(fe, VK_PAD_A);  // 2 players
+    Frames(fe, 60);
+    opp = dynamic_cast<COpponentSelectScene*>(fe.RetCurrentScene());
+    CHECK(opp != nullptr);
+    CHECK_EQ(sv.music.back(), std::string("Product_Ambience"));
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    Press(fe, VK_PAD_A);  // the Moron
+    Frames(fe, 60);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CMapSelectScene"));
+    Press(fe, VK_PAD_A);
+    Frames(fe, 60);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameReadyScene"));
+    Press(fe, VK_PAD_B);
+    Frames(fe, 60);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CMapSelectScene"));
+    Press(fe, VK_PAD_B);
+    Frames(fe, 60);
+    CHECK(fe.RetCurrentScene() == opp);
+    CHECK_EQ(opp->RetSlot(), 0);
+    CHECK(!opp->RetList()->RetIsUsed(0));
+    Press(fe, VK_PAD_A);
+    Frames(fe, 60);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CMapSelectScene"));
 
     // A random map picks one of the four for the player count.
     fe.State().numPlayers = 4;
@@ -787,7 +819,11 @@ TEST(SettingsVibrationAndHelpPages) {
     CHECK(fe.State().vibration);
     Press(fe, VK_PAD_A);
     CHECK(!fe.State().vibration);
+    CHECK(sv.rumbles.empty());
     CHECK_EQ(fe.RetDepth(), size_t(2));  // toggling stays on the scene
+    Press(fe, VK_PAD_A);
+    CHECK(fe.State().vibration);
+    CHECK_EQ(sv.rumbles, std::vector<int>{3});  // turning it on is felt
     fe.OnKeyDown(VK_PAD_B, 0);
     Frames(fe, 30);
     CHECK_EQ(fe.RetDepth(), size_t(1));

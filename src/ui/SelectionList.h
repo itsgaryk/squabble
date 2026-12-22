@@ -85,6 +85,11 @@ public:
     // input until it stops.
     bool RetIsScrolling() const;
 
+    // The wheel has unfolded; only then did the console's leave its state 0 (0x8215f758).
+    bool RetIsOpen() const;
+    // 0x8215eaa0 / 0x8215eb38: drawn or not, as its scene arrives and leaves.
+    void SetShown(bool shown);
+
     int RetState() const { return miState; }
     void SetState(int state) { miState = state; }
     // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
@@ -145,6 +150,7 @@ private:
     int miType;
     int miIndex = 0;
     int miState = State_Browsing;
+    bool mbShown = true;
     XBJam::CRenderTree* mpcTree = nullptr;
     XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CSprite* mpcPreview = nullptr;

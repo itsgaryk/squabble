@@ -46,6 +46,10 @@ public:
     virtual std::string RetGameText(std::string_view key) = 0;
     // 0x82202a30: plays a cue on the UI sound bank.
     virtual void PlaySound(std::string_view cue) = 0;
+    // 0x82202a38: stops a cue that may still be playing.
+    virtual void StopSound(std::string_view cue) { (void)cue; }
+    // 0x821ef2a0: a rumble pattern (input/TactileFeedback.h), if vibration is on.
+    virtual void Rumble(int pattern) { (void)pattern; }
     // 0x82202a48: the cue's "Pitch" variable, in cents.
     virtual void SetSoundPitch(std::string_view /*cue*/, float /*cents*/) {}
     // 0x821c51c0 CMusicManager::CrossfadeMusic on the music manager
