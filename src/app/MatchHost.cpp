@@ -159,6 +159,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     game::CGame* g = Game();
     if (!g || paused) {
         m.visible = false;
+        m.paused = g && paused;
         return;
     }
     m.visible = true;
@@ -268,8 +269,10 @@ void OnStateEntered(EGameState prev, EGameState next) {
     case EGameState::GameOver:
         if (h.setup.tutorial) {  // the tutorial has been played
             CPlayerProfile::RetStorage().Set(XBJam::CStorage::kTutorialDone, 1);
-            CPlayerProfile::Save();
+        } else {
+            CPlayerProfile::RetStorage().RecordWordIQ(g->RetMap().RetPlayerData().RetWordIQ(h.setup.localOwner));
         }
+        CPlayerProfile::Save();
         break;
     case EGameState::Finished:
         ++h.matchesFinished;
@@ -471,9 +474,14 @@ void CMatchHost::Update(float dt) {
     if (fe) {
         ui::SFrontEndState& s = fe->State();
         if (s.newMatchRequested || s.restartRequested) {
-            s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
+            const bool another = s.newMatchRequested && s.rankedMatch && !s.restartFromPause;
+            s.newMatchRequested = s.restartRequested = s.restartFromPause = s.quitGameRequested = false;
             s.matchOverHandled = false;
             s.gamePaused = false;
+            if (another) {  // "New" after a quick match: other opponents or another map
+                CFrontEndHost::StartQuickMatch();
+                return;
+            }
             const SMatchSetup setup = h.setup;
             fe->NavigateFirst("GamePlayScene.xur");
             Start(setup);

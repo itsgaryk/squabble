@@ -49,6 +49,8 @@ public:
     // dashboard). Main sets it to AppClass::RequestQuit.
     static void SetQuitHandler(std::function<void()> quit);
     // Level for a local match of `players` (2..4) players.
+    // Another quick match, with new opponents or another map.
+    static void StartQuickMatch();
     static std::string LevelForPlayers(int players);
     // DECOMP-66: the level the front end chose (MapSelectScene or a
     // challenge level), else LevelForPlayers of the setup's player count.

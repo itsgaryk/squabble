@@ -284,9 +284,9 @@ void CMatchTypeScene::OnInit() {
     CreateBasicSetup("Title_MatchType", 8, kMatchTypeButtons, 7);
 }
 
-// 0x82155560. Quick match and the tutorial create a local QNet session on
-// the console and wait in GameConnectScene; locally GameConnectScene starts
-// the match straight away.
+// 0x82155560. The tutorial creates a local QNet session on the console and
+// waits in GameConnectScene; locally GameConnectScene starts the match
+// straight away.
 // 0x821495b0: like the main menu, arriving starts the front-end music.
 void CMatchTypeScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
@@ -304,12 +304,10 @@ void CMatchTypeScene::OnButtonPressed(CButton* button, int user, bool* handled) 
     s.levelName.clear();
     switch (index) {
         case 0:
-            // 0x82139188 slot types as the console sets them (the trial
-            // build shuffles the three slots with CRandom).
-            s.playerSlots[0] = 10;
-            s.playerSlots[1] = 0;
-            s.playerSlots[2] = 14;
-            NavigateForward("GameConnectScene.xur");
+            // The opponents and the map are chosen when the next scene arrives. (Without a player
+            // profile the console went straight to a match in Paradise.)
+            s.rankedMatch = true;
+            NavigateForward("GameReadyScene.xur");
             break;
         case 1: NavigateForward("GameConnectScene.xur"); break;
         case 2: NavigateForward("CupSelectScene.xur"); break;

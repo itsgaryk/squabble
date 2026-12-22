@@ -1,15 +1,19 @@
 #include "app/FrontEndHost.h"
 
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <memory>
 #include <vector>
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
 #include "app/MatchHost.h"
+#include "app/PlayerProfile.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
 #include "engine/System.h"
+#include "game/AIData.h"
 #include "game/ChallengeData.h"
 #include "input/FrontEndInput.h"
 #include "render/RenderManager.h"
@@ -55,6 +59,7 @@ public:
     void OnAction(ui::EFrontEndAction action) override;
     int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
+    void SetUpQuickMatch(ui::SFrontEndState& state) override;
 };
 
 struct SHost {
@@ -117,6 +122,44 @@ void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEn
     state.playerSlots[0] = 10;  // the local human
     state.numPlayers = count;
     state.levelName = CFrontEndHost::LevelFromFile(data.RetLevelName(eType, levelId));
+}
+
+// 0x821a6420: one to three opponents who are not much better than the player, on any of the four
+// maps, and never the same match twice in a row.
+void CAppFrontEndServices::SetUpQuickMatch(ui::SFrontEndState& state) {
+    static constexpr const char* kMaps[] = {"Q3_Lava_", "Q1_Forest_", "Q2_Jungle_", "Q0_Paradise_"};
+    static constexpr int kNumTypes = 9;  // the front end's player types; the persona is one more
+    const game::CAIData& data = CGameGlobals::RetAIData();
+    const int wordIQ = CPlayerProfile::RetStorage().Get(XBJam::CStorage::kWordIQ);
+    const ui::SFrontEndState before = state;
+    state.challengeType = state.challengeLevelId = -1;
+    state.playerSlots[0] = 10;  // the local human
+    bool same = true;
+    while (same) {
+        int opponents = 1;
+        if (wordIQ >= 91) {  // a new player only meets one
+            const int roll = RetRandInt(99);
+            opponents = roll < 15 ? 3 : roll < 60 ? 2 : 1;
+        }
+        const int roll = RetRandInt(99);
+        const char* map = kMaps[roll < 15 ? 0 : roll < 45 ? 1 : roll < 75 ? 2 : 3];
+        state.levelName = map + std::to_string(opponents + 1) + "Player";
+        state.numPlayers = opponents + 1;
+        for (int slot = 1; slot < 4; ++slot) state.playerSlots[slot] = 13;
+        for (int slot = 1; slot <= opponents; ++slot) {
+            int type;
+            bool refused;
+            do {
+                type = RetRandInt(kNumTypes - 1);
+                refused = type + 1 >= data.RetNumArtificialPlayers() ||
+                          data.RetAIWordIQ(type + 1) - 20 > std::max(wordIQ, 120);
+                for (int other = 1; other < slot; ++other) refused = refused || state.playerSlots[other] == type;
+            } while (refused);
+            state.playerSlots[slot] = type;
+        }
+        same = state.levelName == before.levelName &&
+               std::equal(std::begin(state.playerSlots), std::end(state.playerSlots), std::begin(before.playerSlots));
+    }
 }
 
 // The local stand-in for GameConnectScene -> LoadingScene -> GamePlayScene
@@ -285,6 +328,12 @@ bool CFrontEndHost::InjectKey(std::uint16_t vk, int user) {
         StartLocalGame();
     }
     return handled;
+}
+
+void CFrontEndHost::StartQuickMatch() {
+    SHost& h = H();
+    h.services.SetUpQuickMatch(h.frontEnd->State());
+    StartLocalGame();
 }
 
 ui::CFrontEnd* CFrontEndHost::RetFrontEnd() { return H().frontEnd.get(); }
