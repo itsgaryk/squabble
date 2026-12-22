@@ -5,6 +5,7 @@
 #include "script/CLuaManager.h"
 #include "script/EngineBindings.h"
 #include "script/hosts/LoggingHosts.h"
+#include "script/hosts/PlayPalTips.h"
 
 #include <map>
 #include <memory>
@@ -447,6 +448,41 @@ TEST(EveryTableAndFunctionFromTheBinaryInventoryIsRegistered) {
         CHECK(lua_isfunction(L, -1));
         lua_pop(L, 1);
     }
+}
+
+// 0x821d32f0: a menu line types out, then gives way to a waiting line.
+TEST(PlayPalSaysTheMenuLineThenWaitingLines) {
+    script::CPlayPalTips pal;
+    pal.Talk("LINE");
+    const auto run = [&](float seconds) {
+        for (float t = 0; t < seconds; t += 0.05f) pal.Update(0.05f, true, 30);
+    };
+    run(1.0f);
+    CHECK(pal.RetState().bubble == script::EPlayPalBubble::Shown);
+    CHECK_EQ(pal.RetState().text, std::string("LINE"));
+    run(5.5f);
+    CHECK_EQ(pal.RetState().text, std::string("PlayPal_Waiting_01"));
+    pal.Talk("");
+    run(0.5f);
+    CHECK(pal.RetState().visible);
+    CHECK(pal.RetState().text.empty());
+}
+
+// 0x821d2280: a tip is given once, waits for A and then the pal leaves.
+TEST(PlayPalGivesATipOnce) {
+    script::CPlayPalTips pal;
+    std::map<int, bool> profile;
+    pal.SetProfile([&](int n) { return profile[n]; }, [&](int n) { profile[n] = true; });
+    pal.Once(21);
+    CHECK(profile[29]);
+    CHECK_EQ(pal.RetState().tips.size(), 2u);
+    for (int i = 0; i < 80 && pal.RetState().visible; ++i) {
+        pal.Update(0.05f, true, 3);
+        if (i % 10 == 9) pal.Confirm();
+    }
+    CHECK(!pal.RetState().visible);
+    pal.Once(21);
+    CHECK(!pal.RetState().visible);
 }
 
 }  // namespace

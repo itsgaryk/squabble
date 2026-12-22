@@ -244,8 +244,6 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     // Spotlight (Tutorial.lua): the selector ring marks the territory.
     const auto& spot = CGameGlobals::RetGameHost().RetSpotLight();
     if (spot.active && spot.territory >= 0) m.cursor = spot.territory;
-    const auto& pal = CGameGlobals::RetGameHost().RetPlayPal();
-    if (pal.visible && !pal.tips.empty()) m.playPal = CGameGlobals::RetGameText().get(pal.tips.front());
     if (state == EGameState::Finished || state == EGameState::GameOver) {
         const int winner = g->RetGameWinner();
         m.centre = winner >= 0 ? CMatchHost::RetPlayerName(winner) : std::string("Draw");
