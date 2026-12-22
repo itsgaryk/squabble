@@ -37,6 +37,24 @@ constexpr float kOrbitEnd = 4.712389f;        // in state 1 of 0x82197c38: strai
 constexpr float kFarScale = 1.25f;            // states 2 and 3, someone else's turn
 constexpr float kFurtherScale = 1.5f;         // states 4, 7 and 11
 constexpr float kReviewDistance = 1000.0f;    // in state 23
+constexpr float kLookTime = 45.0f;            // in 0x821970d0
+constexpr float kCloseDelay = 1.0f / 3.0f;    // seconds before states 6 and 9 move
+constexpr float kReturnDelay = 1.0f / 6.0f;   // and state 7
+
+bool Same(XBJam::Vec3 a, XBJam::Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+// 0x821bd7e8 frames these states on the territories; the others keep the points of the one before.
+bool SetsPoints(int state) {
+    using C = CGameCamera;
+    return state == C::kTerritory || state == C::kTransfer || state == C::kQuarrelClose || state == C::kQuarrelSide ||
+           state == C::kQuarrelAim || state == C::kQuarrelSideFar;
+}
+
+// 0x82196d88: the eye.
+// 0x82196dd0: the look.
+float Progress(float elapsed, float length) {
+    return elapsed >= length ? 1.0f : std::sin(elapsed / length * 1.5707964f);
+}
 
 // Moving on its own while a quarrel shot holds (0x821994b0).
 constexpr float kFarRadius = 30.0f;     // the side shot of an onlooker
@@ -64,6 +82,8 @@ void CGameCamera::Setup(const script::CGameCameraData& data, int levelIndex) {
     mvLook = mvLevelLook;
     miState = miPrevious = kStrategic;
     mbMoving = false;
+    mfDelay = 0.0f;
+    mbLookOnTheWay = false;
     Apply();
 }
 
@@ -85,18 +105,38 @@ float CGameCamera::RetMoveLength(int state) {
 
 // 0x82196c58
 void CGameCamera::MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length) {
+    if (Same(mvEye, eye) && Same(mvLook, look)) {
+        mbMoving = false;
+        return;
+    }
     if (length < 0.0f) length = RetMoveLength(miState);
     mvFromEye = mvEye;
     mvFromLook = mvLook;
     mvToEye = eye;
     mvToLook = look;
-    mfLength = length;
-    mfElapsed = 0.0f;
+    mfEyeLength = mfLookLength = length;
+    mfEyeElapsed = mfLookElapsed = 0.0f;
     mbMoving = length > 0.0f;
     if (!mbMoving) {
         mvEye = eye;
         mvLook = look;
     }
+}
+
+// 0x821970d0
+void CGameCamera::LookAt(XBJam::Vec3 point) {
+    if (mvToLook.x == point.x && mvToLook.z == point.z) return;
+    if (!mbMoving) {
+        mvFromEye = mvToEye = mvEye;
+        mfEyeElapsed = mfEyeLength;
+    }
+    mvFromLook = mvLook;
+    mvToLook = {point.x, point.y + mShot.height, point.z};
+    if (!mbLookOnTheWay) {
+        mfLookElapsed = 0.0f;
+        mfLookLength = kLookTime;
+    }
+    mbMoving = true;
 }
 
 XBJam::Vec3 CGameCamera::RetView() const { return Direction(mvEye, mvLook); }
@@ -129,7 +169,8 @@ void CGameCamera::PushIn(EPush push) {
 void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
     if (state == kStrategic && !mbLocalTurn) state = kStrategicFar;
     if (state == miState) return;
-    Enter(state, mResolver ? mResolver(state, focus, focus2) : SShotPoints{focus, focus2, 0.0f});
+    if (!SetsPoints(state)) Enter(state, SShotPoints(mShot));
+    else Enter(state, mResolver ? mResolver(state, focus, focus2) : SShotPoints{focus, focus2, 0.0f});
 }
 
 void CGameCamera::Enter(int state, const SShotPoints& shot) {
@@ -140,9 +181,14 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
     const XBJam::Vec3 a = shot.a, b = shot.b;
     const float h = shot.height;
     switch (state) {
-        case kEstablishing:
-            MoveTo(mvEstablishing, mvLevelLook, 0.0f);
+        case kEstablishing: {
+            // Where the orbit starts: the establishing distance, in the direction of its position.
+            const float angle = std::atan2(mvEstablishing.z - mvLevelLook.z, mvEstablishing.x - mvLevelLook.x);
+            mvEye = {mvEstablishing.z * std::cos(angle), mvEstablishing.y, -mvEstablishing.z * std::sin(angle)};
+            mvLook = mvLevelLook;
+            mbMoving = false;
             break;
+        }
         case kOrbit: {
             // Spiral from the establishing position to the strategic one
             // around the level's look-at point.
@@ -161,6 +207,7 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             break;
         case kStrategicReturn:
             MoveTo(Scale(mvStrategic, mbLocalTurn ? 1.0f : kFurtherScale), mvLevelLook);
+            mfDelay = kReturnDelay;
             break;
         case kEndTurn:
             MoveTo(Scale(mvStrategic, kFurtherScale), mvLevelLook);
@@ -173,7 +220,11 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             if (miLevel == 8) offset = {0.0f, 200.0f, -100.0f};
             if (miLevel == 2) offset = {0.0f, 260.0f, -110.0f};
             const XBJam::Vec3 look{a.x, a.y + h, a.z};
+            if (miPrevious == kStrategic || miPrevious == kStrategicFar || miPrevious == kStrategicReturn ||
+                miPrevious == kQuarrelStrategic)
+                mbLookOnTheWay = true;
             MoveTo({look.x + offset.x, look.y + offset.y, look.z + offset.z}, look);
+            mfDelay = kCloseDelay;
             break;
         }
         case kTransfer: {
@@ -190,6 +241,7 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             // Case 9: 30 behind the first side, along the line from the second.
             const float angle = std::atan2(a.z - b.z, a.x - b.x);
             MoveTo({a.x + 30.0f * std::cos(angle), h + 25.0f, a.z + 30.0f * std::sin(angle)}, {b.x, h, b.z});
+            mfDelay = kCloseDelay;
             break;
         }
         // 0x82199448
@@ -261,7 +313,6 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             mvSavedEye = mvEye;
             mvSavedLook = mvLook;
             mbHeld = true;
-            mbMoving = false;
             break;
         case kQuarrelKick:
         case kQuarrelNudge: {
@@ -293,9 +344,7 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             break;
         }
         default:
-            // Front-end shots (19..21) belong to other views; the level
-            // camera holds still.
-            mbMoving = false;
+            // Front-end shots (19..21) belong to other views; a move on its way goes on.
             break;
     }
     Apply();
@@ -370,28 +419,36 @@ void CGameCamera::Update(float dt) {
         mvEye = LerpV(e0, e1, f);
         mvLook = LerpV(l0, l1, f);
         if (mfTrackTime >= last) mbMoving = false;
+    } else if (mfDelay > 0.0f) {
+        mfDelay -= dt;  // the move waits
     } else if (mbMoving) {
-        // 0x82197800, eased by a quarter sine (0x82196dd0).
-        mfElapsed += dt * 100.0f;
-        // 0x82196d88: the look.
-        // 0x82196dd0: the swing.
-        const float p = mfElapsed >= mfLength ? 1.0f : std::sin(mfElapsed / mfLength * 1.5707964f);
-        mvEye = LerpV(mvFromEye, mvToEye, p);
-        mvLook = LerpV(mvFromLook, mvToLook, p);
-        if (mbSwing && mfElapsed < mfLength) {
-            // 0x82197528: round the centre, swinging out to twice the radius half way; the look-at
-            // stays where it was until the eye arrives.
-            const float t = mfElapsed / mfLength;
-            const float out = 1.0f + std::sin(2.0f * std::min(t, 1.0f - t) * 1.5707964f);
-            const float angle = mfStartAngle + (mfEndAngle - mfStartAngle) * p;
-            mvEye.x = mvCentre.x - mfSwingRadius * out * std::cos(angle);
-            mvEye.z = mvCentre.z - mfSwingRadius * out * std::sin(angle);
-            mvLook = mvFromLook;
-        }
-        if (mbAimed) AimAt(Direction(mvEye, mvToLook), mvAim);
-        if (mfElapsed >= mfLength) mbMoving = false;
+        UpdateMove(dt);
     }
     Apply();
+}
+
+// 0x82197800
+void CGameCamera::UpdateMove(float dt) {
+    mfEyeElapsed = std::min(mfEyeElapsed + dt * 100.0f, mfEyeLength);
+    mfLookElapsed = std::min(mfLookElapsed + dt * 100.0f, mfLookLength);
+    const float p = Progress(mfEyeElapsed, mfEyeLength);
+    mvEye = LerpV(mvFromEye, mvToEye, p);
+    mvLook = LerpV(mvFromLook, mvToLook, Progress(mfLookElapsed, mfLookLength));
+    if (mbSwing && mfEyeElapsed < mfEyeLength) {
+        // 0x82197528: round the centre, swinging out to twice the radius half way; the look-at
+        // stays where it was until the eye arrives.
+        const float t = mfEyeElapsed / mfEyeLength;
+        const float out = 1.0f + std::sin(2.0f * std::min(t, 1.0f - t) * 1.5707964f);
+        const float angle = mfStartAngle + (mfEndAngle - mfStartAngle) * p;
+        mvEye.x = mvCentre.x - mfSwingRadius * out * std::cos(angle);
+        mvEye.z = mvCentre.z - mfSwingRadius * out * std::sin(angle);
+        mvLook = mvFromLook;
+    }
+    if (mbAimed) AimAt(Direction(mvEye, mvToLook), mvAim);
+    if (mfEyeElapsed >= mfEyeLength && mfLookElapsed >= mfLookLength) {
+        mbMoving = false;
+        mbLookOnTheWay = false;
+    }
 }
 
 // 0x821994b0

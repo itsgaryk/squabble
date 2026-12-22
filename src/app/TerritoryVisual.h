@@ -28,6 +28,7 @@ public:
     void SetState(EState state);       // 0x821f07f0
     void SetIndicated(bool indicated);  // 0x821f0248: the selector is on it
     void Bounce(bool big);             // 0x821efe60
+    void Pulse();                      // 0x821efec0: the arrow has bounced on it
     void Update(float dt);             // 0x821f0c58
 
     EState RetState() const { return meState; }
@@ -35,9 +36,11 @@ public:
     float RetOffset() const { return mfOffset; }          // height out of the board
     float RetBrightness() const { return mfBrightness; }  // diffuse colour
     float RetGlow() const { return mfGlow * 0.5f; }       // the grey of its glow
-    // The picture laid over the top, growing from the middle: the highlight (+0x118, up to 0.7) or,
-    // while it is Captured, the new owner's colour. The part of the territory it covers; 0 hides it.
+    // The picture laid over the top, growing from the middle: the highlight (+0x118, up to 0.7 under
+    // the selector and all over a territory that is picked) or, while it is Captured, the new owner's colour. The part of the territory it covers; 0 hides it.
     float RetOverlay() const;
+    // Captured: how far the ring of dust round it has grown, as part of its size (0x821f17a0).
+    float RetDustRing() const { return mfTime + 0.1f; }
 
 private:
     float RetRest() const { return RetHeight(meState, mbIndicated); }
@@ -57,6 +60,7 @@ private:
     float mfFall = 0.0f;  // DropIn: speed, world units per 1/60 s
     int miLanded = 0;
     float mfBounce = 0.0f;
+    float mfBounceFrom = kResting;  // +0xf8
     bool mbBigBounce = false;
 };
 

@@ -23,11 +23,13 @@ using EVisual = CTerritoryVisual::EState;
 
 int gRefused = -1;     // RefuseTerritory
 // What the people were last told about the selection.
-int gChoosing = 0;      // 1 the territory to attack from, 2 its target
+int gChoosing = 0;      // 1 the territory to attack from, 2 its target, 3 the turn is starting
 int gPeopleCursor = -1;
 int gPeopleSource = -1;
 int gArrowPicked = -1;  // the source the arrow has been thrown up for
 int gArrowPlayer = -1;
+int gArrowCursor = -1;  // where the arrow was last sent, and in which state
+EGameState gArrowState = EGameState::StartTurn;
 
 // The point where `from` meets `to` (<Join>), in the game's axes (0x821f1a70).
 // The point a level file gives for territory `from`'s side of its join to `to`, in game space
@@ -94,6 +96,10 @@ std::vector<CLevelView::SFootprint> Footprints(const std::vector<const engine::d
 EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
     const SHost& h = H();
     const game::CMap& map = g.RetMap();
+    if (g.RetState() == EGameState::Transfer && source >= 0) {  // 0x821bb300 too
+        if (i == source) return EVisual::Attacker;
+        return i == h.target ? EVisual::Defender : EVisual::Unselectable;
+    }
     if (quarrel) {  // 0x821bb300
         if (i == h.moveFrom) return EVisual::Attacker;
         return i == h.moveTo ? EVisual::Defender : EVisual::Unselectable;
@@ -102,6 +108,7 @@ EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
     if (source < 0)  // 0x821bb068
         return map.IsSelectable(i, g.RetCurrentPlayer()) ? EVisual::Selectable : EVisual::Unselectable;
     if (i == source) return EVisual::Selected;  // 0x821bb1b0
+    if (g.RetState() == EGameState::TerritorySelected) return EVisual::Unselectable;  // 0x821bb138
     const game::ESelectionType type = map.RetSelectionType(source, i);
     const bool can = (type == game::ESelectionType::Attack && g.CanAttack(source, i)) ||
                      type == game::ESelectionType::Transfer;
@@ -173,6 +180,9 @@ CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 fo
             shot.b.x += side;
         }
         shot.height = focus.y + raise;
+        // Attacked by someone else, the local player sees it from behind their own squad (0x821d6590).
+        if (state == CGameCamera::kQuarrelSide && !IsLocal(H().moveAttacker) && IsLocal(H().moveDefender))
+            std::swap(shot.a, shot.b);
     }
     return shot;
 }
@@ -193,7 +203,7 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
                 int cursor) {
     const int count = std::min(view.RetNumTerritories(), map.RetNumTerritories());
     const bool choosing = state == EGameState::SelectingTerritory || state == EGameState::SelectingTargetTerritory;
-    if (!choosing) {
+    if (!choosing && state != EGameState::StartTurn) {
         if (state != EGameState::TerritorySelected) gChoosing = 0, gPeopleCursor = gPeopleSource = -1;
         return;
     }
@@ -219,12 +229,15 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
         for (int i = 0; i < count; ++i)
             if (joined(source, i)) people.PlayTerritoryAction(i, owner(i) == owner(source) ? 13 : 12);
     };
-    const int phase = state == EGameState::SelectingTerritory ? 1 : 2;
+    const int phase = state == EGameState::StartTurn ? 3 : state == EGameState::SelectingTerritory ? 1 : 2;
     const int source = H().source;
-    // Choosing a squad starts with everyone standing as their territory is left (0x821be900), also
-    // when a choice was taken back.
-    if (gChoosing == 0 || (phase == 1 && gChoosing == 2))
+    // A turn and its choosing start with everyone standing as their territory is left (0x821be900),
+    // also when the choice of a territory is taken back.
+    if (phase != 2 && gChoosing != phase) {
+        if (gChoosing == 2 && gPeopleSource >= 0 && gPeopleSource < count)
+            people.PlayTerritoryAction(gPeopleSource, 0x17);  // leaving state 14 (0x82192160)
         for (int i = 0; i < count; ++i) left(i);
+    }
     if (phase == 2 && gChoosing == 1 && source >= 0 && source < count) {
         picked(source);
         neighbours(source);
@@ -235,14 +248,16 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
         gPeopleCursor = gPeopleSource;
     }
     gChoosing = phase;
-    if (cursor == gPeopleCursor) return;
+    if (phase == 3 || cursor == gPeopleCursor) return;
     if (phase == 1) {
         if (gPeopleCursor >= 0 && gPeopleCursor < count) left(gPeopleCursor);
         if (cursor >= 0) under(cursor);
     } else if (cursor >= 0 && gPeopleSource >= 0 && gPeopleSource < count) {
-        neighbours(gPeopleSource);
+        // Leaving a target; the first move off the source tells the neighbours nothing.
+        const bool hadTarget = gPeopleCursor >= 0 && gPeopleCursor != gPeopleSource;
+        if (hadTarget) neighbours(gPeopleSource);
         if (cursor == gPeopleSource) {
-            picked(gPeopleSource);
+            if (hadTarget) picked(gPeopleSource);
         } else {
             const bool own = owner(cursor) == current;
             people.PlayTerritoryAction(cursor, own ? 15 : 14);
@@ -310,7 +325,7 @@ void UpdateMapPresentation(float dt) {
     if (!view || !g || !level) return;
     const EGameState state = g->RetState();
     const bool playing = h.phase == EMatchPhase::Playing;
-    const bool turn = playing && (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
+    const bool turn = playing && (state == EGameState::StartTurn || state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
                                   state == EGameState::SelectingTargetTerritory || state == EGameState::Transfer);
     if (CGameCamera* c = CGameGlobals::RetGameCamera()) c->SetShotResolver(ShotPoints);
     const bool quarrel = playing && (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
@@ -320,14 +335,24 @@ void UpdateMapPresentation(float dt) {
     CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
     const game::CMap& map = g->RetMap();
     const int count = std::min(view->RetNumTerritories(), map.RetNumTerritories());
-    const int cursor = h.model.visible && !h.model.quarrel && !quarrel ? h.model.cursor : -1;
-    const int source = turn && state != EGameState::SelectingTerritory ? h.source : -1;
+    // Nothing is left to choose: the arrow goes and every territory sinks (0x821be238).
+    const int player = g->RetCurrentPlayer();
+    const bool turnOver = turn && state == EGameState::SelectingTerritory && map.IsTurnOver(player) &&
+                          !(IsLocal(player) && g->RetIsChallengeMode());
+    const int cursor = h.model.visible && !h.model.quarrel && !quarrel && !turnOver ? h.model.cursor : -1;
+    const int source =
+        turn && state != EGameState::SelectingTerritory && state != EGameState::StartTurn ? h.source : -1;
     for (int i = 0; i < count; ++i) {
         const EVisual before = view->RetTerritoryVisual(i).RetState();
         const bool wasOn = view->RetTerritoryVisual(i).RetIndicated();
         const bool on = i == cursor || (source >= 0 && i == h.target);
         EVisual want = VisualOf(*g, i, turn, quarrel || RetChestsStanding(), source);
         if (i == gRefused && turn) want = EVisual::Refused;  // 0x821bb3c0
+        // A target that is chosen pops up like the territory it is attacked from (0x821baf18).
+        if (want == EVisual::Defender && (before == EVisual::Selectable || before == EVisual::Unselectable)) {
+            view->SetTerritoryState(i, EVisual::Selected, on);
+            if (people) people->PlayTerritoryAction(i, 0x14);
+        }
         view->SetTerritoryState(i, want, on);
         const EVisual now = view->RetTerritoryVisual(i).RetState();
         if (on && !wasOn && now == EVisual::Selectable)
@@ -339,17 +364,21 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryTroops(i, map.RetTerritory(i).RetNumTroops());
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
-    if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);
-    // While a target is chosen the camera looks at what the cursor is on: a territory of one's
-    // own, or the border with an enemy (0x821bdea0).
+    if (people) TellPeople(*people, *view, map, turn ? state : EGameState::Reinforcements, cursor);
+    // While a target is chosen the camera looks at the border with the enemy the cursor is on, and
+    // back at the source over a territory of one's own (0x821bdea0).
     static int looked = -1;
     if (state != EGameState::SelectingTargetTerritory || !turn) looked = -1;
     else if (CGameCamera* c = CGameGlobals::RetGameCamera(); c && cursor >= 0 && cursor < count && cursor != looked &&
              source >= 0 && source < count) {
         if (looked >= 0 || cursor != source) {
             const bool own = map.RetTerritory(cursor).RetOwnership() == map.RetTerritory(source).RetOwnership();
-            c->LookAt(own ? TerritoryWorld(cursor)
-                          : JoinPoint(engine::data::Territories(*level), cursor, source));
+            XBJam::Vec3 look = TerritoryWorld(source);
+            if (!own) {
+                look = JoinPoint(engine::data::Territories(*level), cursor, source);
+                look.y = 0.0f;
+            }
+            c->LookAt(look);
         }
         looked = cursor;
     }
@@ -417,7 +446,8 @@ void UpdateMapPresentation(float dt) {
     // The little people's size follows the camera down to the territory it looks at.
     if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) {
         const bool wide = shot == CGameCamera::kEstablishing || shot == CGameCamera::kOrbit ||
-                          shot == CGameCamera::kTrack || shot == CGameCamera::kVictory;
+                          shot == CGameCamera::kTrack || shot == CGameCamera::kVictory ||
+                          shot == CGameCamera::kAssemble;
         const int focus = quarrel ? h.moveFrom : h.source;
         if (wide) h.focused = false;
         else if (focus >= 0 && focus < count) {
@@ -432,26 +462,36 @@ void UpdateMapPresentation(float dt) {
     // The selector arrow.
     CSelector& arrow = view->RetSelector();
     view->SetSelectorOwner(h.model.cursorOwner);
-    if (cursor < 0 || cursor >= count) {
+    if (gArrowState == EGameState::SelectingTargetTerritory && state != gArrowState) arrow.FinishHop();  // 0x82192160
+    const bool entered = state != gArrowState;
+    gArrowState = state;
+    if (cursor < 0 || cursor >= count || state == EGameState::Transfer) {
         arrow.Show(false);
+        gArrowCursor = -1;
         return;
     }
+    // Each time it touches down, the highlight under it (or on the territory picked) swells.
+    if (arrow.TakeLanded()) view->PulseTerritory(source >= 0 && source < count ? source : cursor);
     const XBJam::Vec3 home = TerritoryWorld(cursor);
     const CTerritoryVisual& under = view->RetTerritoryVisual(cursor);
     const float height = CTerritoryVisual::RetHeight(under.RetState(), under.RetIndicated());
     const bool selectable = under.RetState() == EVisual::Selectable;
-    const int player = g->RetCurrentPlayer();
     if (player != gArrowPlayer) {
-        arrow.JumpTo(cursor, home, height, selectable);  // a new turn: 0x821bcfb0
+        arrow.JumpTo(cursor, home, view->RetTerritoryRaise(cursor), selectable);  // a new turn: 0x821bcfb0
         gArrowPlayer = player;
-    } else {
-        arrow.MoveTo(cursor, home, height, selectable || cursor == source, false);
+    } else if (cursor != gArrowCursor || (entered && state == EGameState::SelectingTerritory)) {
+        // The computer's hops are short, and so are the ones while a direction is held (0x821d0620).
+        const bool quick = source < 0 && !IsLocal(player);
+        arrow.MoveTo(cursor, home, height, selectable || cursor == source, quick);
     }
+    gArrowCursor = cursor;
     if (source < 0) gArrowPicked = -1;
     if (cursor == source) {
-        if (gArrowPicked != source) arrow.Select();  // 0x821be180
+        if (gArrowPicked != source) {
+            arrow.Select();                   // 0x821be180
+            arrow.SetFloor(home.y + height);  // once, at 0x821bb2f4
+        }
         gArrowPicked = source;
-        arrow.SetFloor(home.y + height);  // at 0x821bb2f4
     }
     arrow.Show(true);
 }
