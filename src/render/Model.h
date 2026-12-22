@@ -72,6 +72,8 @@ public:
         : mDevice(device), mTextures(textures), mAssets(assets) {}
     // Original names ("Models/Foo.xbg") map to the importer's "Models/Foo.glb" / ".gltf".
     CModelData* LoadModelData(const std::string& name);
+    // The model data already held under `name`, or null.
+    CModelData* RetModelData(const std::string& name) const;
     // Registers model data built in code (tests, procedural geometry).
     CModelData* AddModelData(std::unique_ptr<CModelData> data);
     // 0x82222c78 DeleteCloneModelData

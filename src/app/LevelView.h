@@ -110,6 +110,7 @@ private:
     };
     void AddObject(const engine::data::LevelObject& object, int territory);
     void ApplyOwner(STerritory& t, int owner);
+    void RecolourDecoration(XBJam::CModel3D& model, int owner);
     void UpdateTerritory(STerritory& t, float dt);
     void UpdateFlag(STerritory& t);
     void UpdateSelector(float dt);

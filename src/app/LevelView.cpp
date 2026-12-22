@@ -1,5 +1,6 @@
 #include "app/LevelView.h"
 #include <cmath>
+#include <memory>
 
 #include <algorithm>
 #include <array>
@@ -38,6 +39,21 @@ bool TerritoryTextureSuffix(const std::string& path, std::string* suffix) {
         return true;
     }
     return false;
+}
+
+// The territory decorations that take the owner's colour: the 31 models listed at 0x827e4c58
+// (bushes, flowers and moss, crystals, flagstones and walls).
+bool IsColouredDecoration(const std::string& model) {
+    return model.find("_Territory_") != std::string::npos || model.find("Lava_Crystal_Single") != std::string::npos;
+}
+
+// "Models/Textures/Paradise_Bush_Blue_01.png" with `colour` in place of its colour word.
+std::string Recolour(std::string path, const char* colour) {
+    for (const char* from : {"_Red", "_Blue", "_Yellow", "_Green"}) {
+        const size_t at = path.rfind(from);
+        if (at != std::string::npos) return path.replace(at + 1, std::string(from).size() - 1, colour);
+    }
+    return path;
 }
 }  // namespace
 
@@ -180,9 +196,42 @@ void CLevelView::SetTerritoryOwner(int territory, int owner) {
     else ApplyOwner(t, owner);
 }
 
+// 0x821ef850: a neutral territory's decorations are red. The model data is shared between the
+// territories, so each colour is its own copy, made once.
+void CLevelView::RecolourDecoration(XBJam::CModel3D& model, int owner) {
+    XBJam::CModelData* data = model.RetModelData();
+    const std::string base = data->RetName().substr(0, data->RetName().find('~'));
+    if (!IsColouredDecoration(base)) return;
+    static const char* const kDecorationColours[4] = {"Red", "Blue", "Yellow", "Green"};
+    const char* colour = kDecorationColours[owner >= 0 && owner < 4 ? owner : 0];
+    XBJam::CModelData* source = mManager.ModelDataManager().LoadModelData(base);
+    if (!source) return;
+    bool differs = false;
+    for (const XBJam::SModelMesh& mesh : source->mMeshes)
+        differs = differs || Recolour(mesh.texturePath, colour) != mesh.texturePath;
+    if (!differs) {
+        model.SetModelData(source);
+        return;
+    }
+    const std::string name = base + "~" + colour;
+    XBJam::CModelData* copy = mManager.ModelDataManager().RetModelData(name);
+    if (!copy) {
+        auto made = std::make_unique<XBJam::CModelData>(name);
+        made->mMeshes = source->mMeshes;
+        for (XBJam::SModelMesh& mesh : made->mMeshes) {
+            mesh.vertexBuffer = 0;  // the copy uploads its own
+            mesh.indexBuffer = 0;
+            mesh.texturePath = Recolour(mesh.texturePath, colour);
+        }
+        copy = mManager.ModelDataManager().AddModelData(std::move(made));
+    }
+    model.SetModelData(copy);
+}
+
 // 0x821f0720
 void CLevelView::ApplyOwner(STerritory& t, int owner) {
     t.owner = owner;
+    for (XBJam::CModel3D* model : t.models) RecolourDecoration(*model, owner);  // 0x821eff58
     if (!t.data) return;
     const char* colour = owner >= 0 && owner < 4 ? kColourNames[owner] : kColourNames[4];
     for (XBJam::SModelMesh& mesh : t.data->mMeshes) {
