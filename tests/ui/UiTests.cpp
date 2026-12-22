@@ -103,6 +103,8 @@ public:
         state.playerSlots[3] = 13;
         state.levelName = "Q2_Jungle_2Player";
     }
+    int quickMatches = 0;
+    void SetUpQuickMatch(SFrontEndState&) override { ++quickMatches; }
 
     bool Played(const std::string& cue) const {
         for (auto& s : sounds)
@@ -371,10 +373,15 @@ TEST(GameConnectStartsTheMatch) {
     CHECK(fe.NavigateFirst("MatchTypeScene.xur"));
     Frames(fe, 60);
     Press(fe, VK_PAD_A);  // Quick
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameReadyScene"));
+    CHECK_EQ(sv.quickMatches, 1);
+    Key(fe, VK_PAD_X);  // Shuffle
+    CHECK_EQ(sv.quickMatches, 2);
+    CHECK(sv.Played("Quick_Play_Shuffle"));
+    Press(fe, VK_PAD_A);
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
     CHECK_EQ(sv.actions.size(), size_t(1));
     CHECK(sv.actions[0] == EFrontEndAction::StartGame);
-    CHECK_EQ(fe.State().playerSlots[2], 14);
     Frames(fe, 5);
     CHECK_EQ(sv.actions.size(), size_t(1));
 }

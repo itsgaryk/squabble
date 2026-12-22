@@ -71,6 +71,10 @@ public:
         (void)levelId;
         (void)state;
     }
+
+    // 0x821a6420: chooses the opponents and the map of a quick match. The default leaves the
+    // state alone.
+    virtual void SetUpQuickMatch(SFrontEndState& state) { (void)state; }
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 
