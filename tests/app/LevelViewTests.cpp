@@ -9,6 +9,7 @@
 
 #include "app/GameCamera.h"
 #include "app/LittlePeople.h"
+#include "app/Selector.h"
 #include "app/TerritoryVisual.h"
 #include "effects/Context.h"
 #include "render/AssetSource.h"
@@ -179,9 +180,28 @@ TEST(GameCameraMovesWithSineEase) {
     CHECK(NearF(camera.RetPosition().y, 150.0f));
 
     // Territory focus: eye above and behind the territory.
-    game.SetState(app::CGameCamera::kTerritory, {20, 0, 30});
+    // It waits a third of a second first.
+    game.SetState(app::CGameCamera::kStrategic);
     game.Update(1.0f);
-    CHECK(NearF(game.RetLookAt().x, 20.0f) && NearF(game.RetEye().y, 200.0f) && NearF(game.RetEye().z, -20.0f));
+    game.SetState(app::CGameCamera::kTerritory, {20, 0, 30});
+    game.Update(0.2f);
+    CHECK(!game.RetFinished() && NearF(game.RetEye().y, 100.0f));
+    game.Update(0.2f);
+    game.Update(0.1f);
+    CHECK(!game.RetFinished());
+    // Looking elsewhere on the way takes no more time.
+    game.LookAt({40, 0, 30});
+    game.Update(0.15f);
+    CHECK(game.RetFinished() && NearF(game.RetLookAt().x, 40.0f));
+    CHECK(NearF(game.RetEye().x, 20.0f) && NearF(game.RetEye().y, 200.0f) && NearF(game.RetEye().z, -20.0f));
+    // Once it is there the look takes 0.45 s, and the eye stays.
+    game.LookAt({20, 0, 30});
+    game.Update(0.4f);
+    CHECK(!game.RetFinished() && NearF(game.RetEye().x, 20.0f));
+    game.Update(0.1f);
+    CHECK(game.RetFinished() && NearF(game.RetLookAt().x, 20.0f));
+    game.LookAt({20, 5, 30});  // the same place
+    CHECK(game.RetFinished());
 
     // The orbit ends at the strategic position.
     game.SetState(app::CGameCamera::kOrbit);
@@ -267,6 +287,28 @@ TEST(SceneFollowsTheGameCamera) {
     CHECK(scene.farBlurPlaneStart + scene.farBlurPlaneRange < 0.01f);
 }
 
+// 0x821ea450, 0x821e9d80 and 0x821ea2e0
+TEST(SelectorHopsBouncesAndDrops) {
+    using E = app::CSelector::EState;
+    app::CSelector arrow;
+    arrow.MoveTo(0, {0, 0, 0}, 20.0f, true, false);
+    arrow.Show(true);
+    CHECK(arrow.RetState() == E::Drop && NearF(arrow.RetPosition().y, 328.0f));
+    arrow.Update(0.4f);
+    CHECK(arrow.RetState() == E::Bounce && NearF(arrow.RetPosition().y, 28.0f) && !arrow.TakeLanded());
+    for (int i = 0; i < 20; ++i) arrow.Update(1.0f / 60.0f);
+    CHECK(arrow.TakeLanded() && !arrow.TakeLanded());
+    // A short hop takes half the time of a long one.
+    arrow.MoveTo(1, {50, 0, 0}, 20.0f, true, true);
+    arrow.Update(0.17f);
+    CHECK(arrow.RetState() == E::Bounce && NearF(arrow.RetPosition().x, 50.0f));
+    arrow.MoveTo(0, {0, 0, 0}, 20.0f, false, false);
+    arrow.Update(0.17f);
+    CHECK(arrow.RetState() == E::Hop);
+    arrow.FinishHop();
+    CHECK(NearF(arrow.RetPosition().x, 0.0f));
+}
+
 // 0x821f0c58
 TEST(TerritoryOverlayGrowsFromTheMiddle) {
     using E = app::CTerritoryVisual::EState;
@@ -278,11 +320,18 @@ TEST(TerritoryOverlayGrowsFromTheMiddle) {
     CHECK(NearF(t.RetOverlay(), 0.3f));
     t.Update(0.5f);
     CHECK(NearF(t.RetOverlay(), 0.7f));
-    // It stays while the territory is picked, and goes once the attack starts.
+    // The arrow lands on it: it swells and settles.
+    t.Pulse();
+    CHECK(NearF(t.RetOverlay(), 1.5f));
+    t.Update(0.05f);
+    CHECK(NearF(t.RetOverlay(), 1.2f));
+    t.Update(0.5f);
+    CHECK(NearF(t.RetOverlay(), 0.7f));
+    // It covers the whole territory while that is picked, and goes once the attack starts.
     t.SetState(E::Selected);
     t.SetIndicated(false);
     t.Update(0.5f);
-    CHECK(NearF(t.RetOverlay(), 0.7f));
+    CHECK(NearF(t.RetOverlay(), 2.0f));
     t.SetState(E::Attacker);
     CHECK(NearF(t.RetOverlay(), 0.0f));
     // A taken territory's new colour covers it before the state's second is over.

@@ -70,6 +70,7 @@ public:
     void SetTerritoryState(int territory, CTerritoryVisual::EState state, bool indicated);
     const CTerritoryVisual& RetTerritoryVisual(int territory) const { return mTerritories[territory].visual; }
     void BounceTerritory(int territory, bool big) { mTerritories[territory].visual.Bounce(big); }
+    void PulseTerritory(int territory) { mTerritories[territory].visual.Pulse(); }  // 0x821efec0
     // How far the territory stands out of the board.
     float RetTerritoryRaise(int territory) const { return mTerritories[territory].visual.RetOffset(); }
     // A territory's decorations (the objects nested in it) are only drawn close up: the original
@@ -154,7 +155,9 @@ private:
     void UpdateOverlay(STerritory& t);
     void UpdateDecorations(STerritory& t, float dt);
     void UpdateFlag(STerritory& t);
-    void UpdateTokens(STerritory& t);
+    void UpdateTokens(STerritory& t, int total);
+    void SpawnDust(const STerritory& t, float dt);
+    int RetNumTokens(const STerritory& t) const;
     void UpdateSelector(float dt);
     void UpdateFootprints();
 

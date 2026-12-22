@@ -13,6 +13,8 @@ constexpr float kCaptureSeconds = 1.0f;  // in 0x821f17a0
 constexpr float kBounceSeconds = 0.2f;   // in 0x821efe60
 constexpr float kHighlightRate = 6.0f;   // 0x82008cac
 constexpr float kHighlightSize = 0.7f;   // 0x82006f74
+constexpr float kPickedSize = 2.0f;      // 0x82001868
+constexpr float kPulseSize = 1.5f;       // 0x827e4dcc
 constexpr float kCaptureGrowth = 1.5f;   // in 0x821f0c58: it reaches the corners before the end
 
 float Approach(float value, float target, float step) {
@@ -83,14 +85,18 @@ float CTerritoryVisual::RetOverlay() const {
 
 void CTerritoryVisual::Bounce(bool big) {
     mfBounce = kBounceSeconds;
+    mfBounceFrom = mfOffset;
     mbBigBounce = big;
 }
+
+void CTerritoryVisual::Pulse() { mfHighlight = kPulseSize; }
 
 void CTerritoryVisual::Update(float dt) {
     mfBrightness = Approach(mfBrightness, mfBrightnessTarget, kBrightnessRate * dt);
     mfGlow = Approach(mfGlow, mfGlowTarget, kGlowRate * dt);
-    if (meState != EState::Captured && meState != EState::Selected && meState != EState::Attacker &&
-        meState != EState::Defender)
+    if (meState == EState::Selected)
+        mfHighlight = std::min(mfHighlight + kHighlightRate * dt, kPickedSize);
+    else if (meState != EState::Captured && meState != EState::Attacker && meState != EState::Defender)
         mfHighlight = Approach(mfHighlight, mbIndicated ? kHighlightSize : 0.0f, kHighlightRate * dt);
     if (mfMove > 0.0f) {
         mfMove -= dt;
@@ -166,7 +172,7 @@ void CTerritoryVisual::Update(float dt) {
             mfOffset = RetRest() - wave * (mbBigBounce ? 5.0f : 1.0f);
         } else {
             mfBounce = 0.0f;
-            mfOffset = RetRest();
+            mfOffset = mfBounceFrom;
         }
     }
 }
