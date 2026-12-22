@@ -12,10 +12,6 @@ namespace hud {
 // ESTIMATE: every position below. The prompts are placed by CGame 0x8218bbe8 and 0x8218daa8,
 // the cards by 0x821b0980.
 constexpr float kPromptX = 50.0f;             // after the slide-in
-// Prompt layout shared with the pointer hit tests (DECOMP-142).
-constexpr float kQuarrelPromptY = 280.0f;     // first quarrel prompt
-constexpr float kQuarrelPromptStep = 30.0f;
-constexpr float kBackupPromptY = 460.0f;      // the Call Backup prompt below the six
 constexpr float kPromptRight = 330.0f;
 constexpr float kPromptHalfHeight = 16.0f;
 // Card layout shared with the pointer hit tests.
@@ -52,6 +48,19 @@ inline float RetCardX(const SHudCardRow& row, int i) {
                          : 640.0f - row.spacing * (static_cast<float>(row.letters.size()) - 1.0f) * 0.5f;
     return x0 + row.spacing * static_cast<float>(i);
 }
+
+// One player's score in a multi-player quarrel: word score x troops = total. Its parts appear one
+// after the other: the score, x, a troop, the number of troops, =, and the total.
+constexpr int kNumScoreParts = 6;
+constexpr int kScoreTroop = 2;
+struct SHudScoreRow {
+    int owner = -1;
+    int skin = 5;              // ELittleSkin
+    int score = 0, multiplier = 0, total = 0;
+    int shown = 0;             // how many of its parts are up
+    float scale = 0.0f;        // of the newest one, which shrinks into place
+    float y = 0;
+};
 
 // Player avatar badge (stands in for the Xbox avatars): portrait ring with
 // the player's name; the team character portrait goes inside the ring later
@@ -90,8 +99,11 @@ struct SHudModel {
     bool quarrelPrompts = false;
     bool promptBackup = false;         // GameOption_PlayPowerups: <X> Call Backup (DECOMP-142)
     float timer = -1.0f;               // seconds left, < 0 = no timer
-    std::string message;               // "Not Enough Troops!", "Invalid!" ...
-    std::string status;                // opponent / result line
+    bool promptConcede = false;        // <LT>+<RT> Surrender
+    bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
+    float promptX = 0.0f;              // where the prompts are while they slide; 0 = away
+    float backupLeft = 0.0f;           // how much of the Call Backup window is left, 1..0
+    std::vector<SHudScoreRow> scoreRows;
     // ---- play pal (tutorial helper) ----
     std::string playPal;               // tip text, empty = hidden
     // ---- centre text (match over) ----

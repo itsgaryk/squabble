@@ -101,6 +101,8 @@ void Autoplay(SInput& in, float dt) {
     } else if (h.select == ESelect::Target) {
         h.cursor = move.iTo;
         in.a = true;
+    } else {
+        in.y = true;  // the target was one of its own squads: confirm the transfer
     }
     (void)map;
 }

@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "app/MatchInput.h"
+#include "audio/GameSounds.h"
+#include "game/ArtificialController.h"
 #include "game/Quarrel.h"
 #include "ui/HudModel.h"
 #include "ui/WordEntry.h"
@@ -17,11 +19,23 @@ struct SQuarrelSideUi {
     int owner = -1;
     int territory = -1;
     int troops = 8;
+    int startTroops = 8;  // before a backup troop was called (+0x13c, +0x140)
     bool local = false;
     std::string word;
     float time = 0.0f;
     bool flag08 = false;
+    game::CArtificialAnswer answer;  // a computer player thinking about its word
+    bool answered = false;           // +0x18c
 };
+
+// A text of the quarrel's own (CEntityText +0x8c, +0x90 and +0x94).
+struct SQuarrelText {
+    int id = 0;
+    float time = 0.0f;  // seconds left
+};
+
+// What an onlooker is told as the fighters answer.
+enum class EOnlookerCall { None, HurryUp, TimeUp };
 
 struct SQuarrelUi {
     bool active = false;
@@ -32,29 +46,40 @@ struct SQuarrelUi {
     std::vector<SQuarrelSideUi> sides;  // [0] attacker, [1] defender for a quarrel
     int localSide = -1;
     ui::CWordEntry entry;
-    float elapsed = 0.0f;
-    float limit = 0.0f;
+    float elapsed = 0.0f;  // since the words were asked for (+0x3b4)
+    bool timed = false;
+    audio::CTimerSounds timer;
     bool submitted = false;
-    int strikes = 0;
-    std::string message;
-    float messageTime = 0.0f;
+    int strikes = 0;           // +0x3cc
+    float badWordTime = 1.0f;  // how long the next bad word locks the letters (+0x3d0)
+    SQuarrelText wrongText, strikeText, noticeText;
     EQuarrelState state = EQuarrelState::NoState;
     float stateTime = 0.0f;
+    int thread = -1;           // the ceremony that runs (+0x74)
+    float scriptTime = 0.0f;   // for how long
+    std::vector<std::string> scripts;  // the ceremonies after it (+0x78)
+    bool zoomed = false;       // the face-off moved the camera to the two squads
+    float backupWindow = 0.0f;  // seconds left to call a backup troop (+0x3dc)
+    float promptX = 0.0f;       // where the prompts are
     bool suspended = false;
-    bool warned = false;
-    bool surrendered = false;  // LT+RT
+    bool surrendered = false;  // LT+RT, or a third bad word
     float autoTime = -1.0f;   // autoplay: when the word goes in
     std::string autoWord;
     game::SQuarrelResult result;
     std::vector<game::SSuddenDeathEntry> entries;
     std::vector<game::SSuddenDeathEntry> ranked;  // entries as CGame ranks them (best first)
     game::ESuddenDeathOutcome outcome = game::ESuddenDeathOutcome::Ranked;
+    std::vector<ui::SHudScoreRow> scoreRows;  // the multi-player quarrel counting up
+    float scoreFrame = 0.0f, scoresTime = 0.0f;
     std::string anagram;       // the word the rack was jumbled from
     bool resultShown = false;  // the multi-player result banner is up
+    int attackerWins = 0;      // the attacking squad's wins in a row before this quarrel
     // The local human is watching someone else's quarrel and builds a word of their own (DECOMP-141).
     int onlookerOwner = -1;
     bool onlookerDone = false;
     std::string onlookerWord;
+    EOnlookerCall onlookerCall = EOnlookerCall::None;
+    float onlookerTime = 0.0f;
 };
 
 // What the last quarrel leaves for the ceremonies that follow it.
@@ -69,12 +94,27 @@ void BeginQuarrel(bool multi, bool suddenDeath);
 void UpdateQuarrel(SInput& in, float dt);
 // Fills the quarrel part of the HUD model while the quarrel runs.
 void BuildQuarrelHud(ui::SHudModel& m);
-// CGame left the Quarrel state: hand the result to the scripts and start its ceremonies.
+// CGame left the Quarrel state and changed the map: the ceremonies of the transfer.
 void ApplyQuarrelResult();
 
 // The local player attacks or defends in the move that CGame took.
 bool LocalInQuarrel();
 // A local player outside the quarrel who is still in the game builds a word of their own.
 bool LocalCanWatch();
+
+// ---- between QuarrelScreen.cpp and QuarrelResult.cpp ----
+void EnterQuarrelState(EQuarrelState state);
+// A computer player's word from the rack.
+std::string AIWord(int owner, const std::string& rack, int maxLetters);
+// A player as the ceremonies call it: "You" for the local one (0x821d95b0).
+std::string RetNameInQuarrel(int owner);
+// Runs the Ceremony_* scripts one after the other, beside the quarrel: unlike RunCeremony's
+// they don't hold it up, so that it can react to them.
+void RunScripts(std::vector<std::string> names);
+bool RetScriptRunning();
+bool RetCameraFinished();
+// Runs the states from the first word on screen to the end of the fight.
+void EnterResultState(EQuarrelState state);
+void UpdateResultState(float dt);
 
 }  // namespace app::match
