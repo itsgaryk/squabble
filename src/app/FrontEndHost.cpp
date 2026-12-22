@@ -8,6 +8,8 @@
 
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
+#include "effects/Context.h"
+#include "effects/Effects2D.h"
 #include "app/MatchHost.h"
 #include "app/PlayerProfile.h"
 #include "engine/Debug.h"
@@ -45,6 +47,9 @@ public:
     // 0x821a2178: the menu font (GenericFont).
     XBJam::CBitmapFont* RetMenuFont() override { return CGameGlobals::RetMenuFont(); }
     XBJam::CBitmapFont* RetBlackFont() override { return CGameGlobals::RetBlackFont(); }
+    void LogoSparkle(float x, float y) override {
+        if (effects::Installed()) effects::Spawn<effects::CRainbowSparkle>(1.0f, XBJam::Vec2{x, y}, 0, 7);
+    }
     std::string RetGameText(std::string_view key) override { return CGameGlobals::RetGameText().get(key); }
     void PlaySound(std::string_view cue) override { CGameGlobals::PlaySound(cue); }
     void CrossfadeMusic(float fadeTime, std::string_view cue) override {

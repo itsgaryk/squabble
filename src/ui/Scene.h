@@ -107,6 +107,7 @@ protected:
 
     CFrontEnd& mFrontEnd;
     bool mbSigninRequired = false;     // +0x0c
+    void StartSlideIn();               // 0x8213cf70: logo, bar and title come in from the left
     bool mbTransitionActive = false;   // +0x10
     bool mbPressPending = false;       // +0x14
     std::vector<std::unique_ptr<CMenuButton>> mButtons;  // +0x18

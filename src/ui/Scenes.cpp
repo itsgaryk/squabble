@@ -364,6 +364,15 @@ void CPauseScene::OnNavReturn(bool* handled) {
     *handled = true;
 }
 
+// 0x82147c80: the title slides in as the menu first arrives.
+void CPauseScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    if ((type == 1 || type == 3) && mbSlideTitle) {
+        mbSlideTitle = false;
+        StartSlideIn();
+    }
+}
+
 // 0x82147aa8
 void CPauseScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
@@ -443,6 +452,24 @@ void CPlayAgainScene::OnInit() {
     if (s.restartFromPause) CreateBasicSetup("Title_RestartMatch", 4, kPlayAgainButtons, 3);
     else if (!s.rankedMatch) CreateBasicSetup("Title_PlayAgain", 4, kPlayAgainButtons, 3);
     else CreateBasicSetup("Title_PlayAgain", 5, kPlayAgainRankedButtons, 4);
+}
+
+// 0x82148528: after a challenge or cup match there is nothing to choose; the
+// scene leaves at once and the game goes back to the select screen.
+void CPlayAgainScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    if (type != 1 && type != 3) return;
+    SFrontEndState& s = FrontEnd().State();
+    if (!s.restartFromPause && s.challengeType >= 0) {
+        s.quitToMainMenu = false;
+        s.matchOverHandled = s.quitGameRequested = true;
+        NavigateBack();
+        return;
+    }
+    if (mbSlideTitle) {
+        mbSlideTitle = false;
+        StartSlideIn();
+    }
 }
 
 // 0x82148230

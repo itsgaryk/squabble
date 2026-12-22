@@ -694,6 +694,18 @@ TEST(HelpPagesTurnAndWrap) {
     CHECK_EQ(page->RetPage(), 1);
 }
 
+TEST(NoPlayAgainAfterAChallenge) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("GamePlayScene.xur"));
+    fe.State().challengeType = 1;
+    fe.NavigateForward(fe.RetCurrentScene(), "PlayAgainScene.xur", 0);
+    Frames(fe, 5);
+    CHECK(fe.State().quitGameRequested);
+    CHECK(fe.State().matchOverHandled);
+}
+
 TEST(CupProgressFromTheProfile) {
     TestServices sv;
     CFrontEnd fe(sv);
