@@ -46,6 +46,12 @@ private:
         XBJam::CSprite* face = nullptr;
         XBJam::CSprite* letter = nullptr;
         XBJam::CSprite* score = nullptr;
+        float x = 0.0f;
+        float size = 0.0f;      // of the row's scale: 0 hidden, 1.3 under the cursor
+        float wait = 0.0f;      // before it is dealt
+        float pop = 0.0f;       // just shuffled
+        float wobble = 0.0f, wobblePhase = 0.0f;  // just back from the word
+        bool used = false;
     };
     // The thought bubble (0x821f2e90): a big cloud and two little ones towards the squad.
     struct SPuff {
@@ -65,6 +71,8 @@ private:
     XBJam::CTexture* mpCards;
     XBJam::CSprite* mpCardCursor = nullptr;
     std::vector<std::vector<SCard>> mRows;
+    std::vector<std::string> mLetters;  // of each row, last time
+    float mfCursorTime = 0.0f;
 };
 
 }  // namespace ui
