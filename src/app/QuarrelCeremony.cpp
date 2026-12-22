@@ -79,13 +79,48 @@ std::string DefinitionText(const std::string& word, int depth = 0) {
     return out;
 }
 
-// "Ann made DUELS > DUEL (n) definition" (DICTIONARY_ONE + the definition).
-std::string MadeLine(const SQuarrelSideUi& side) {
-    if (side.word.empty()) return std::string();
-    std::string made = FormatText(CGameGlobals::RetGameText().get("DICTIONARY_ONE"), CMatchHost::RetPlayerName(side.owner));
-    if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
-    return made + UpperWord(side.word) + DefinitionText(side.word);
-}
+// The pages of the info bar (0x821ab958, laid out by 0x821acd18): one for each word, with
+// everybody who made it, "You" first. An anagram nobody made reads "No one made ..."
+struct SPages {
+    struct SWord {
+        std::string word;
+        std::vector<int> owners;
+    };
+    std::vector<SWord> words;
+
+    void Add(const std::string& word, int owner) {  // owner -1: nobody
+        if (word.empty()) return;
+        auto at = std::find_if(words.begin(), words.end(), [&](const SWord& w) { return UpperWord(w.word) == UpperWord(word); });
+        if (at == words.end()) at = words.insert(words.end(), SWord{word, {}});
+        if (owner >= 0) at->owners.push_back(owner);
+    }
+
+    std::vector<std::string> Text(int* yours) const {
+        static constexpr const char* kKeys[] = {"DICTIONARY_NONE", "DICTIONARY_ONE", "DICTIONARY_TWO",
+                                                "DICTIONARY_THREE", "DICTIONARY_ALL"};
+        const auto& text = CGameGlobals::RetGameText();
+        std::vector<std::string> pages;
+        for (const SWord& w : words) {
+            std::vector<std::string> names;
+            for (const int owner : w.owners)
+                if (CMatchHost::RetPersona(owner) < 0) {
+                    names.push_back(text.get("DICTIONARY_YOU"));
+                    *yours = static_cast<int>(pages.size());
+                }
+            for (const int owner : w.owners)
+                if (CMatchHost::RetPersona(owner) >= 0) names.push_back(CMatchHost::RetPlayerName(owner));
+            names.resize(w.owners.size());
+            std::string made = text.get(kKeys[std::min(names.size(), size_t(4))]);
+            for (const std::string& name : names) {
+                const size_t at = made.find("%s");
+                if (at != std::string::npos) made.replace(at, 2, name);
+            }
+            if (!made.empty() && made.back() != ' ') made += ' ';  // the font trims the text's trailing space
+            pages.push_back(made + UpperWord(w.word) + DefinitionText(w.word));
+        }
+        return pages;
+    }
+};
 
 // Quarrel.StartDeaths, 0x821d6348: the look rises, and the losers die but for those who change
 // sides. A squad beaten in an attack leaves one more at home.
@@ -157,29 +192,31 @@ void UpdateCeremonyFx(float dt) {
     const std::string anagramLine =
         q.anagram.empty() ? std::string()
                           : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
+    auto showPages = [&](const SPages& words) {
+        int yours = -1;
+        const std::vector<std::string> pages = words.Text(&yours);
+        h.fx->ShowInfoPages(anagramLine, pages, yours);
+    };
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
         const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
-        if (attacker || q.state == EQuarrelState::ShowDefenderWord) {
-            const SQuarrelSideUi& side = q.sides[attacker ? 0 : 1];
-            h.fx->SetInfoColour(side.owner);
-            const std::string made = MadeLine(side);
-            h.fx->ShowInfoPages(anagramLine, made.empty() ? std::vector<std::string>() : std::vector<std::string>{made});
-        } else if (q.state == EQuarrelState::ShowWinner) {
-            std::vector<std::string> pages;
-            for (const SQuarrelSideUi& side : q.sides)
-                if (!side.word.empty()) pages.push_back(MadeLine(side));
-            h.fx->ShowInfoPages(anagramLine, pages);
+        if (attacker || q.state == EQuarrelState::ShowDefenderWord || q.state == EQuarrelState::ShowWinner) {
+            if (q.state != EQuarrelState::ShowWinner) h.fx->SetInfoColour(q.sides[attacker ? 0 : 1].owner);
+            SPages words;
+            words.Add(q.sides[0].word, q.sides[0].owner);
+            if (!attacker) words.Add(q.sides[1].word, q.sides[1].owner);
+            showPages(words);
         }
     } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
-        std::vector<std::string> pages;
-        for (const game::SSuddenDeathEntry& e : q.ranked)
-            if (!e.sWord.empty()) {
-                SQuarrelSideUi side;
-                side.owner = e.iOwner;
-                side.word = e.sWord;
-                pages.push_back(MadeLine(side));
-            }
-        h.fx->ShowInfoPages(anagramLine, pages);
+        SPages words;
+        for (const game::SSuddenDeathEntry& e : q.ranked) words.Add(e.sWord, e.iOwner);
+        // With no winner, every word the letters make is there to read.
+        const game::ESuddenDeathOutcome o = q.outcome;
+        if (o == game::ESuddenDeathOutcome::NoWords || o == game::ESuddenDeathOutcome::IdenticalWords ||
+            o == game::ESuddenDeathOutcome::Stalemate) {
+            const game::CWordList& list = CGameGlobals::RetWordList();
+            for (const std::string& word : list.RetAnagrams(list.RetMaxRating(), q.rack)) words.Add(word, -1);
+        }
+        showPages(words);
     } else if (!q.active || q.done) {
         h.fx->SetInfoBar(std::string());
     }
@@ -189,7 +226,7 @@ void UpdateCeremonyFx(float dt) {
         if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER)) h.fx->PageInfo(1);
     }
     if (q.done) h.fx->Clear();
-    h.fx->Update(dt);
+    h.fx->Update(dt, XBJam::CGameInput::Get().RetAnalog(XBJam::INPUT_ANALOG_RIGHT_X));
 }
 
 // The light rays behind a ceremony's picture (CGame +0x300): the script's CreateLightRays and
