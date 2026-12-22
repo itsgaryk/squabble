@@ -52,7 +52,7 @@
 namespace app {
 
 // CPlayer +0x1c (set by 0x821c8940 "Set skin type"); texture table 0x827e5800.
-enum class ELittleSkin : int { Alien, Caveman, GI, Highlander, Ninja, Pirate, Robot, Valkyrie, Charred, Electrocuted };
+enum class ELittleSkin : int { Alien, Caveman, GI, Highlander, Ninja, Pirate, Robot, Valkyrie, Charred, CharredAlien };
 constexpr int kNumPlayableSkins = 8;
 const char* RetSkinName(ELittleSkin skin);
 
@@ -73,8 +73,14 @@ constexpr int kHighlightWave = 19;
 constexpr int kSelectBouncePositive = 20;  // valid target
 constexpr int kSelectBounceNegative = 21;  // invalid target
 constexpr int kMovement = 24;
-constexpr int kJumpBack = 40;
 constexpr int kSpeechless = 41;
+constexpr int kGrabCard = 27;          // a letter card lands in the hands
+constexpr int kReleaseCard = 28;
+constexpr int kLoseCard = 39;          // the card hops away
+constexpr int kJumpBack = 40;          // the same, on the ninth frame
+constexpr int kThrowShot = 46;
+constexpr int kThrowQuick = 47;
+constexpr int kThrowLob = 48;
 constexpr int kCower = 49;
 constexpr int kRockHitReact = 50;
 constexpr int kReactLightning = 51;
@@ -87,6 +93,7 @@ constexpr int kCelebrate = 66;
 constexpr int kTurnEndPositive = 67;
 constexpr int kTurnEndNegative = 68;
 constexpr int kAnxious = 69;
+constexpr int kPanic = 70;
 constexpr int kTerritoryIdle = 74;     // 0x4a: standing on a territory
 constexpr int kDropIn = 75;            // 0x4b: AddLittlePerson during the ceremony
 constexpr int kNone = 85;              // 0x55
@@ -143,6 +150,18 @@ public:
     // The people of a territory hold their owner's card (the quarrel): their
     // actions use the hold-card table 0x827e6300 and its animations.
     void SetTerritoryHoldingCards(int territory, bool holding);
+    // One person of a territory. `delay` in seconds, or below zero for the action's own random one.
+    void PlayPersonAction(int territory, int person, int action, float delay = -1.0f);
+    void SetPersonHoldingCard(int territory, int person, bool holding);
+    bool RetPersonHoldingCard(int territory, int person) const;
+    // The letter on the face of the person's card, or 0 for its back.
+    void SetPersonLetter(int territory, int person, char letter);
+    char RetPersonLetter(int territory, int person) const;
+    int RetPersonAction(int territory, int person) const;
+    // People who only wait (idle, anxious or panicking) change to `action`; the others carry on.
+    void SetWaitingAction(int territory, int action);
+    // 0x8284b6a8: how far a letter that hits pushes its target.
+    void SetHitForce(float force) { mfHitForce = force; }
     // Selection highlight: bounce and wave while selected, stand otherwise.
     void SetTerritoryHighlight(int territory, bool highlighted);
     // Plays an action on everyone (Game.WaveLittlePeople 0x821ba328: kWaving).
@@ -183,6 +202,14 @@ private:
     void StartAnimation(SGuy& guy, int animation, bool loop);
     void UpdateGuy(SGuy& guy, float dt);
     void BuildBillboards(SGuy& guy);
+    SGuy* RetPerson(int territory, int person) const;
+    SGuy* FindPerson(int id) const;
+    SGuy* PickTarget();
+    void SetHolding(SGuy& guy, bool holding);
+    void Throw(SGuy& guy);
+    void DropCard(const SGuy& guy);
+    void HitPerson(int id, int kind, XBJam::Vec3 direction);
+    void PlayVoice(const SGuy& guy);
     void LayOut(STerritory& territory);
     std::unique_ptr<SGuy> CreateGuy(int territory, int owner, XBJam::Vec3 position);
     void DestroyGuy(SGuy& guy);
@@ -197,6 +224,8 @@ private:
     std::map<std::string, std::unique_ptr<SAnimation>> mAnimations;
     float mfScale = 0.17f;
     float mfSpacing = 9.0f;
+    float mfHitForce = 0.0f;
+    int miNextId = 1;
     std::minstd_rand mRandom{0x5157};
     std::function<void(std::string_view)> mPlaySound;
 };

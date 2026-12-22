@@ -4,8 +4,11 @@
 #include <cctype>
 #include <cmath>
 
+#include "effects/Props.h"
 #include "engine/Debug.h"
 #include "engine/File.h"
+#include "game/WordList.h"
+#include "ui/CardRows.h"
 
 namespace app {
 
@@ -15,16 +18,32 @@ constexpr float kDegreesToRadians = 0.0174533f;  // 0x82008d30
 constexpr int kNoSound = 20;                       // action table: no voice
 constexpr int kIdle01 = 6, kIdle02 = 7, kIdle03 = 8, kIdleBlink = 52;  // animation ids
 constexpr int kQuickReady = 73;                    // action 0x49 after walking
+constexpr float kFrameRate = 60.0f;
+constexpr int kThrowFrame = 9;                     // at 0x821b3828
+constexpr int kBlinkFrame = 24;                    // at 0x821b3c50
+constexpr float kThrowHeight = 185.0f;             // 0x8200e134
+constexpr float kHeadHeight = 75.0f;              // 0x82009cc0
+constexpr float kPushDecay = 0.7407407f;           // 0x8200e118: of the push left after each frame
+constexpr float kSmokeHeight = 2.2f;               // 0x820094b8
+constexpr float kSmokeTime = 0.1f;                 // 0x82003b34
+// The letter and its score on a card, in the level's units from the middle of it (0x821b8b88):
+// how far, at which angle to the card, and their size against the card's.
+constexpr float kLetterRadius = 3.0f;              // 0x820085c8
+constexpr float kLetterAngle = 1.5714285f;         // 0x82009cb0
+constexpr float kLetterSize = 0.8f;                // 0x82006fb0
+constexpr float kScoreRadius = 18.0f;              // 0x82001870
+constexpr float kScoreAngle = -0.9285714f;         // at minus 0x8200e1e0
+constexpr float kScoreSize = 0.2f;                 // 0x82006f6c
 constexpr float kWalkSeconds = 1.0f;               // action 61: 60 frames at 60 Hz
 
-// 0x827e5800 (index 9, electrocuted, also loads the charred pack).
+// 0x827e5800 (index 9 is the charred Alien).
 constexpr std::array<const char*, 10> kSkinTextures = {
     "Textures/Alien.xbjampack",  "Textures/Caveman.xbjampack", "Textures/GI.xbjampack",
     "Textures/Highlander.xbjampack", "Textures/Ninja.xbjampack", "Textures/Pirate.xbjampack",
     "Textures/Robot.xbjampack",  "Textures/Valkyrie.xbjampack", "Textures/Charred.xbjampack",
     "Textures/Charred.xbjampack"};
 constexpr std::array<const char*, 10> kSkinNames = {"Alien", "Caveman", "GI",    "Highlander", "Ninja",
-                                                    "Pirate", "Robot",  "Valkyrie", "Charred", "Electrocuted"};
+                                                    "Pirate", "Robot",  "Valkyrie", "Charred", "CharredAlien"};
 // 0x827e4240: card back image in Textures/Cards.xbjampack per owner
 // (red, blue, yellow, green, neutral).
 constexpr std::array<int, 5> kCardBacks = {4, 1, 5, 2, 3};
@@ -243,6 +262,21 @@ constexpr std::array<const char*, kNumLittleAnimations> kGenericAnimations = {
     "GenericSubmitWord", "GenericIdleBlink", "GenericHoldCardIdleBlink", "GenericFrontEndAppear",
     "GenericFrontEndDisappear", "GenericFrontEndTalk", "GenericIdle01", "GenericIdleBlink",
 };
+// 0x26: as kLoseCard.
+constexpr int kDropCardQuiet = 38;
+
+bool IsThrow(int action) { return action >= little_action::kThrowShot && action <= little_action::kThrowLob; }
+
+// Part of 0x821b3548: the action that follows when the time of this one is over, or kNone.
+int RetActionAfterWait(int action) {
+    switch (action) {
+    case 0x20: case 0x21: case 0x22: case 0x23: case 0x3c: case 0x40: return little_action::kTerritoryIdle;
+    case 0x17: case 0x41: case 0x43: case 0x44: return little_action::kStand;
+    case little_action::kReactLightning: return little_action::kCower;
+    default: return little_action::kNone;
+    }
+}
+
 // Pointers at 0x827e57a0: Pirate image index -> skin image index for Generic animations (null: Alien uses its own)
 constexpr std::array<std::array<uint8_t, 28>, 10> kGenericRemap = {{
     {{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}},
@@ -326,12 +360,22 @@ struct CLittlePeopleView::SAnimation {
 };
 
 struct CLittlePeopleView::SGuy {
+    int id = 0;
     int territory = -1;
     int owner = -1;
     ELittleSkin skin = ELittleSkin::Pirate;
     XBJam::Vec3 position, walkFrom, walkTo;
     float walkTime = -1;           // >= 0 while walking
-    bool holding = false;          // holds a card: table 0x827e6300
+    bool holding = false;          // +0x10 holds a card: table 0x827e6300
+    char letter = 0;               // +0x12 on its face
+    bool thrown = false;           // +0x98 the action's one throw is done
+    bool aimedAt = false;          // +0x243
+    bool charred = false;          // +0xa4
+    bool blinked = false;          // +0x284
+    float smoke = 0;               // +0x26c
+    float wait = 0;                // +0x20 seconds until the action changes by itself
+    XBJam::Vec3 push;              // +0x230
+    float pushForce = 0;           // +0x23c
     int action = little_action::kNone;
     int pendingAction = little_action::kNone;
     float delay = 0;               // +0x24 start delay of the pending action
@@ -511,6 +555,7 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
 
 std::unique_ptr<CLittlePeopleView::SGuy> CLittlePeopleView::CreateGuy(int territory, int owner, XBJam::Vec3 position) {
     auto guy = std::make_unique<SGuy>();
+    guy->id = miNextId++;
     guy->territory = territory;
     guy->owner = owner;
     guy->skin = owner >= 0 && owner < 4 ? maSkins[owner] : ELittleSkin::Pirate;
@@ -532,6 +577,17 @@ void CLittlePeopleView::DestroyGuy(SGuy& guy) {
     guy.group = nullptr;
 }
 
+// 0x821b27c8: with or without a card, the same action looks different.
+void CLittlePeopleView::SetHolding(SGuy& guy, bool holding) {
+    if (guy.holding == holding) return;
+    guy.holding = holding;
+    if (guy.action == little_action::kNone) return;
+    const SLittleAction& a = RetLittleAction(guy.action, holding);
+    guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
+    if (!IsThrow(guy.action)) PlayVoice(guy);
+    if (a.animation != guy.animation) StartAnimation(guy, a.animation, a.loop);
+}
+
 // 0x821b27e8 (CLittleGuy::SetAction): the action starts after its random delay.
 void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     if (action < 0 || action >= kNumLittleActions) return;
@@ -543,11 +599,22 @@ void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     }
     guy.pendingAction = little_action::kNone;
     guy.action = action;
-    // 0x821b1ac0: the voice, then the animation.
-    if (a.sound != kNoSound && mPlaySound && static_cast<int>(guy.skin) < kNumPlayableSkins && a.sound >= 0 &&
-        a.sound < 20)
-        mPlaySound(kVoices[static_cast<size_t>(guy.skin)][static_cast<size_t>(a.sound)]);
+    guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
+    guy.charred = action == little_action::kCharred;
+    guy.blinked = false;
+    // 0x821b2018
+    if (action == kDropCardQuiet || action == little_action::kLoseCard) DropCard(guy);
+    if (IsThrow(action) || action == little_action::kJumpBack) guy.thrown = false;
+    if (action == little_action::kStand || action == little_action::kCower) guy.aimedAt = false;
+    // 0x821b1ac0: the voice, then the animation. Throwers shout when they throw.
+    if (!IsThrow(action)) PlayVoice(guy);
     StartAnimation(guy, a.animation, a.loop);
+}
+
+void CLittlePeopleView::PlayVoice(const SGuy& guy) {
+    const int sound = RetLittleAction(guy.action, guy.holding).sound;
+    if (mPlaySound && sound >= 0 && sound < kNoSound && static_cast<int>(guy.skin) < kNumPlayableSkins)
+        mPlaySound(kVoices[static_cast<size_t>(guy.skin)][static_cast<size_t>(sound)]);
 }
 
 void CLittlePeopleView::StartAnimation(SGuy& guy, int animation, bool loop) {
@@ -556,7 +623,10 @@ void CLittlePeopleView::StartAnimation(SGuy& guy, int animation, bool loop) {
     guy.frame = 0;
     guy.shownFrame = -1;
     guy.finished = false;
-    guy.data = RetAnimation(guy.skin, animation);
+    // 0x821b27e8: the charred have a skin of their own.
+    const ELittleSkin skin = !guy.charred ? guy.skin
+                             : guy.skin == ELittleSkin::Alien ? ELittleSkin::CharredAlien : ELittleSkin::Charred;
+    guy.data = RetAnimation(skin, animation);
 }
 
 void CLittlePeopleView::BuildBillboards(SGuy& guy) {
@@ -573,8 +643,107 @@ void CLittlePeopleView::BuildBillboards(SGuy& guy) {
         b.rotation = p.rotation;
         b.frame = p.image < 0 ? card : p.image;
         b.texture = p.texture;
+        if (p.image >= 0 || !guy.letter) {
+            guy.group->mBillboards.push_back(b);
+            continue;
+        }
+        b.frame = ui::cards::FaceForOwner(guy.owner);
         guy.group->mBillboards.push_back(b);
+        const auto add = [&](int image, float radius, float angle, float size) {
+            const XBJam::STextureImage* rect = p.texture->RetImage(image);
+            if (!rect || rect->height == 0) return;
+            XBJam::CBillboard3DGroup::SBillboard mark = b;
+            mark.position.x += std::cos(p.rotation + angle) * radius;
+            mark.position.y += std::sin(p.rotation + angle) * radius;
+            const float height = p.sy * size;
+            mark.size = {height * static_cast<float>(rect->width) / static_cast<float>(rect->height), height};
+            mark.frame = image;
+            guy.group->mBillboards.push_back(mark);
+        };
+        add(ui::cards::LetterFrame(guy.letter), kLetterRadius, kLetterAngle, kLetterSize);
+        add(ui::cards::ScoreFrame(game::CWordList::RetScoreForLetter(guy.letter)), kScoreRadius, kScoreAngle, kScoreSize);
     }
+}
+
+// ---- cards and letters ----
+
+CLittlePeopleView::SGuy* CLittlePeopleView::RetPerson(int territory, int person) const {
+    if (person < 0 || person >= RetNumPeople(territory)) return nullptr;
+    return mTerritories[territory].guys[static_cast<size_t>(person)].get();
+}
+
+CLittlePeopleView::SGuy* CLittlePeopleView::FindPerson(int id) const {
+    for (const STerritory& t : mTerritories)
+        for (const auto& guy : t.guys)
+            if (guy->id == id) return guy.get();
+    return nullptr;
+}
+
+// 0x821b6540: somebody who cowers and was not aimed at yet; then anybody who cowers or burns;
+// then somebody just hit.
+CLittlePeopleView::SGuy* CLittlePeopleView::PickTarget() {
+    using namespace little_action;
+    const auto pick = [this](auto&& wanted) -> SGuy* {
+        std::vector<SGuy*> found;
+        for (const STerritory& t : mTerritories)
+            for (const auto& guy : t.guys)
+                if (wanted(*guy)) found.push_back(guy.get());
+        return found.empty() ? nullptr : found[static_cast<size_t>(RandInt(static_cast<int>(found.size())))];
+    };
+    if (SGuy* guy = pick([](const SGuy& g) { return g.action == kCower && !g.aimedAt; })) {
+        guy->aimedAt = true;
+        return guy;
+    }
+    if (SGuy* guy = pick([](const SGuy& g) { return g.action == kCower || g.action == kCharred; })) return guy;
+    return pick([](const SGuy& g) { return g.action == kRockHitReact; });
+}
+
+// Part of 0x821b3548: the letter leaves the hands, but the card stays in them for the next one.
+void CLittlePeopleView::Throw(SGuy& guy) {
+    guy.thrown = true;
+    const SGuy* target = PickTarget();
+    if (!target) return;
+    const auto at = [this](const SGuy& g, float height) {
+        return g.position + XBJam::Vec3{0.0f, mTerritories[g.territory].raise + height * mfScale, 0.0f};
+    };
+    using ELetter = effects::CFlyingLetter;
+    const ELetter::EKind kind = guy.action == little_action::kThrowShot    ? ELetter::kShot
+                                : guy.action == little_action::kThrowQuick ? ELetter::kQuick
+                                                                           : ELetter::kLob;
+    if (effects::Installed()) {
+        const char letter = guy.letter ? static_cast<char>(std::tolower(static_cast<unsigned char>(guy.letter))) : ' ';
+        effects::Spawn<ELetter>(at(guy, kThrowHeight), at(*target, kHeadHeight), guy.owner, letter, kind, 1.0f,
+                                [this, id = target->id](ELetter::EKind hit, XBJam::Vec3 direction) {
+                                    HitPerson(id, hit, direction);
+                                });
+    }
+    PlayVoice(guy);
+}
+
+// Part of 0x82168198, the letter's arrival. The person may be gone by then.
+void CLittlePeopleView::HitPerson(int id, int kind, XBJam::Vec3 direction) {
+    using namespace little_action;
+    using ELetter = effects::CFlyingLetter;
+    SGuy* guy = FindPerson(id);
+    if (!guy) return;
+    const int reaction = kind == ELetter::kLob ? kCharred : kind == ELetter::kQuick ? kReactLightning : kRockHitReact;
+    if (guy->action != kCower && guy->action != reaction) return;
+    StartAction(*guy, reaction, true);
+    if (kind != ELetter::kShot) return;
+    // 0x821b2748: straight back, along the axis that the squads face each other on.
+    const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+    if (length <= 0.0f) return;
+    guy->push = std::fabs(direction.x) > std::fabs(direction.z) ? XBJam::Vec3{direction.x / length, 0.0f, 0.0f}
+                                                                : XBJam::Vec3{0.0f, 0.0f, direction.z / length};
+    guy->pushForce = mfHitForce;
+}
+
+// Part of 0x821b2018
+void CLittlePeopleView::DropCard(const SGuy& guy) {
+    if (!effects::Installed()) return;
+    const XBJam::Vec3 height{0.0f, mTerritories[guy.territory].raise + kHeadHeight * mfScale, 0.0f};
+    effects::Spawn<effects::CCardHop>(guy.position + height, guy.owner, ' ');
+    effects::PlayCue("Letter_Attack");
 }
 
 // Part of 0x821b3548 (CLittleGuy::Update).
@@ -593,6 +762,31 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
         guy.delay -= dt;
         if (guy.delay <= 0.0f) StartAction(guy, guy.pendingAction, false);
     }
+    // 0x821b1808
+    if (guy.pushForce > 0.0f) {
+        guy.position = guy.position + guy.push * (guy.pushForce * dt);
+        guy.group->SetWorldMatrix(XBJam::Mat4::Translation(guy.position));
+        guy.pushForce *= std::pow(kPushDecay, dt * kFrameRate);
+    }
+    if (const int next = RetActionAfterWait(guy.action); next != little_action::kNone && (guy.wait -= dt) <= 0.0f)
+        StartAction(guy, next, true);
+    // 0x821b1958
+    if (guy.charred && effects::Installed() && (guy.smoke -= dt) < 0.0f) {
+        effects::Spawn<effects::CRisingSmoke>(kSmokeTime, guy.position + XBJam::Vec3{0.0f, kSmokeHeight, 0.0f});
+        guy.smoke = kSmokeTime;
+    }
+    if (guy.charred && !guy.blinked && static_cast<int>(guy.frame) >= kBlinkFrame) {
+        guy.blinked = true;
+        if (mPlaySound) mPlaySound("Blink");
+    }
+    if (guy.holding && !guy.thrown && static_cast<int>(guy.frame) >= kThrowFrame) {
+        if (IsThrow(guy.action)) Throw(guy);
+        else if (guy.action == little_action::kJumpBack) {
+            guy.thrown = true;
+            guy.holding = false;
+            DropCard(guy);
+        }
+    }
     if (!guy.data || guy.data->frames.empty()) return;
     const int numFrames = guy.data->RetNumFrames();
     if (!guy.finished) guy.frame += guy.data->fps * dt;
@@ -600,6 +794,8 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
         const SLittleAction& a = RetLittleAction(guy.action, guy.holding);
         if (guy.loop) {
             guy.frame = std::fmod(guy.frame, static_cast<float>(numFrames));
+            if (IsThrow(guy.action)) guy.thrown = false;
+            guy.blinked = false;
             if (a.randomIdle && guy.action == little_action::kTerritoryIdle) {
                 // 0x4a: Idle01, now and then a blink.
                 StartAnimation(guy, RandInt(100) < 25 ? kIdleBlink : kIdle01, true);
@@ -687,7 +883,62 @@ void CLittlePeopleView::Update(float dt) {
 
 void CLittlePeopleView::SetTerritoryHoldingCards(int territory, bool holding) {
     if (territory < 0 || territory >= RetNumTerritories()) return;
-    for (auto& guy : mTerritories[territory].guys) guy->holding = holding;
+    for (auto& guy : mTerritories[territory].guys) {
+        SetHolding(*guy, holding);
+        if (!holding) guy->letter = 0;
+    }
+}
+
+// 0x821ba338
+void CLittlePeopleView::PlayPersonAction(int territory, int person, int action, float delay) {
+    SGuy* guy = RetPerson(territory, person);
+    if (!guy) return;
+    if (delay <= 0.0f) {
+        StartAction(*guy, action, delay < 0.0f);
+        return;
+    }
+    guy->pendingAction = action;
+    guy->delay = delay;
+}
+
+// 0x821ba2d0
+void CLittlePeopleView::SetPersonHoldingCard(int territory, int person, bool holding) {
+    if (SGuy* guy = RetPerson(territory, person)) SetHolding(*guy, holding);
+}
+
+// 0x821ba2d8
+bool CLittlePeopleView::RetPersonHoldingCard(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    return guy && guy->holding;
+}
+
+// 0x821ba320
+void CLittlePeopleView::SetPersonLetter(int territory, int person, char letter) {
+    SGuy* guy = RetPerson(territory, person);
+    if (!guy || guy->letter == letter) return;
+    guy->letter = letter;
+    guy->shownFrame = -1;
+}
+
+char CLittlePeopleView::RetPersonLetter(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    return guy ? guy->letter : '\0';
+}
+
+int CLittlePeopleView::RetPersonAction(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    if (!guy) return little_action::kNone;
+    return guy->pendingAction != little_action::kNone ? guy->pendingAction : guy->action;
+}
+
+// 0x821ba340, 0x821b2ad0
+void CLittlePeopleView::SetWaitingAction(int territory, int action) {
+    using namespace little_action;
+    for (int i = 0; i < RetNumPeople(territory); ++i) {
+        SGuy& guy = *RetPerson(territory, i);
+        const bool waits = guy.action == kAnxious || guy.action == kPanic || guy.action == kTerritoryIdle;
+        if (waits && guy.action != action && guy.pendingAction != action) StartAction(guy, action, true);
+    }
 }
 
 void CLittlePeopleView::PlayTerritoryAction(int territory, int action) {
