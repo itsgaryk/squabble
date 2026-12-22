@@ -21,6 +21,8 @@
 #include "app/MatchHost.h"
 #include "app/QuarrelScreen.h"
 #include "game/ArtificialController.h"
+#include "game/ArtificialTurn.h"
+#include "game/PlayerHuman.h"
 #include "input/GameInput.h"
 #include "ui/CeremonyHud.h"
 #include "ui/MatchHud.h"
@@ -57,12 +59,18 @@ struct SHost {
 
     // Local player's turn.
     ESelect select = ESelect::Source;
-    int cursor = -1;
+    game::CPlayerHuman human;
+    int cursor = -1;  // CMap +0x2c: the computer players move the same selector
+    bool cursorByMouse = false;
     int source = -1;
     int target = -1;
     int transferCount = 1;
     std::optional<game::SPlayerMove> pendingMove;
     float autoDelay = 0.0f;
+    game::SPlayerMove autoMove;
+    // A computer player's turn: its move is chosen first, shown, then carried out.
+    game::CArtificialTurn aiTurn;
+    std::optional<game::SPlayerMove> aiMove;
     // The move CGame took (map +0x34 / +0x30) and its sides' owners.
     int moveFrom = -1, moveTo = -1;
     int moveAttacker = -1, moveDefender = -1;

@@ -2,12 +2,16 @@
 // One frame of the local player's input during a match: pad, keyboard and mouse.
 #include <string>
 
+#include "game/PlayerHuman.h"
+
 namespace app::match {
 
 struct SInput {
     bool a = false, b = false, x = false, y = false, lb = false, rb = false, start = false;
     bool ltHeld = false, rtHeld = false;
     int dx = 0, dy = 0;
+    game::SMapInput map;      // held directions, for the selector on the map
+    bool mapPressed = false;  // one of them came from InjectButton
     bool backspace = false, enter = false;
     std::string typed;
     // Mouse (squabble addition): logical 1280x720 position, set when the

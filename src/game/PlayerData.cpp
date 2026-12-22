@@ -1,6 +1,7 @@
 #include "game/PlayerData.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "game/Map.h"
 
@@ -9,6 +10,11 @@ namespace game {
 namespace {
 // 0x8200fb94
 constexpr int kDifficultyMultiplier[10] = {1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+
+// The running average the review statistics use; iCount includes the new value.
+float AddToAverage(float fAverage, float fValue, int iCount) {
+    return std::fma(static_cast<float>(iCount - 1), fAverage, fValue) / static_cast<float>(iCount);
+}
 }  // namespace
 
 int CPlayerData::RetDifficultyMultiplier(int iDifficulty) {
@@ -66,7 +72,11 @@ void CPlayerData::AttackerWon(CMap& map, int iSquadId, int iKilled, int iPrisone
                 territory.SetReinforcements(iBanked + 1);
         }
         s.aiTerritories.push_back(iNewTerritory);
-        if (m_aiBestRampage[m_iCurrentOwner] < s.iWins) m_aiBestRampage[m_iCurrentOwner] = s.iWins;
+        if (RetBestRampage(m_iCurrentOwner) < s.iWins) {
+            SetGameReviewStat(EReviewStat::RampageTroops, m_iCurrentOwner, s.iKilled);
+            SetGameReviewStat(EReviewStat::RampagePoints, m_iCurrentOwner, s.iPoints);
+        }
+        SetGameReviewStat(EReviewStat::BestRampage, m_iCurrentOwner, s.iWins);
     }
     m_aOwners[m_iCurrentOwner].iWins += 1;
     m_aOwners[m_iCurrentOwner].iStreak += 1;
@@ -147,33 +157,143 @@ int CPlayerData::RetGrudgeTarget(int iOwner) const {
     return iResult;
 }
 
-// SetGameReviewStat 0x821cdea0, case 9.
-void CPlayerData::AddPrisoners(int iOwner, int iPrisoners) {
+// 0x821cdea0
+void CPlayerData::SetGameReviewStat(EReviewStat eStat, int iOwner, int iValue) {
     if (iOwner < 0 || iOwner >= kMaxOwners) return;
-    m_aiPrisoners[iOwner] += iPrisoners;
+    SGameReview& review = m_aReview[iOwner];
+    auto value = [&](EReviewStat e) -> int& { return review.aiValues[static_cast<size_t>(e)]; };
+    switch (eStat) {
+    case EReviewStat::WordsPlayed:
+    case EReviewStat::QuarrelsWon:
+    case EReviewStat::QuarrelsLost:
+    case EReviewStat::Count15:
+    case EReviewStat::TurnsEnded:
+    case EReviewStat::Count28:
+    case EReviewStat::BackupsCalled:
+        ++value(eStat);
+        break;
+    case EReviewStat::Place:
+    case EReviewStat::PlayersBeaten:
+    case EReviewStat::RampageTroops:
+    case EReviewStat::RampagePoints:
+    case EReviewStat::LastPrisoners:
+    case EReviewStat::LastTroopsKilled:
+    case EReviewStat::MatchTime:
+    case EReviewStat::LastRound:
+    case EReviewStat::FinalScore:
+        value(eStat) = iValue;
+        break;
+    case EReviewStat::BestRampage:
+    case EReviewStat::BiggestUpset:
+        value(eStat) = std::max(value(eStat), iValue);
+        break;
+    case EReviewStat::Prisoners:
+        value(eStat) += iValue;
+        value(EReviewStat::LastPrisoners) = iValue;
+        break;
+    case EReviewStat::TroopsKilled:
+        value(eStat) += iValue;
+        value(EReviewStat::LastTroopsKilled) = iValue;
+        break;
+    case EReviewStat::PrisonerPoints:
+    case EReviewStat::TroopsTransferred:
+    case EReviewStat::AnagramsSolved:
+    case EReviewStat::QuarrelPoints:
+    case EReviewStat::AttacksWon:
+    case EReviewStat::AttacksWon2:
+    case EReviewStat::DamageTaken:
+    case EReviewStat::QuarrelScore:
+        value(eStat) += iValue;
+        break;
+    case EReviewStat::AverageWordLength:
+        review.fAverageWordLength = AddToAverage(review.fAverageWordLength, static_cast<float>(iValue),
+                                                 value(EReviewStat::WordsPlayed));
+        break;
+    case EReviewStat::AverageAnswerTime:
+        ++review.iAnswers;
+        review.fAverageAnswerTime = AddToAverage(review.fAverageAnswerTime,
+                                                 static_cast<float>(iValue) * 0.01f, review.iAnswers);
+        break;
+    case EReviewStat::AnswerTime:
+        review.fAnswerTime = std::fma(static_cast<float>(iValue), 0.01f, review.fAnswerTime);
+        break;
+    case EReviewStat::BestWordScore:
+    case EReviewStat::AverageWordScore:
+    case EReviewStat::AverageBestScore:
+        break;  // set by SetGameReviewStatBestWord and AddWordIQSample
+    }
+}
+
+// 0x821ce3e8
+int CPlayerData::RetGameReviewStat(EReviewStat eStat, int iOwner) const {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return 0;
+    const SGameReview& review = m_aReview[iOwner];
+    switch (eStat) {
+    case EReviewStat::AverageWordScore: return static_cast<int>(review.fAverageWordScore + 0.5f);
+    case EReviewStat::AverageBestScore: return static_cast<int>(review.fAveragePossible + 0.5f);
+    case EReviewStat::AverageAnswerTime: return static_cast<int>(review.fAverageAnswerTime * 100.0f);
+    case EReviewStat::AnswerTime: return static_cast<int>(review.fAnswerTime * 100.0f);
+    case EReviewStat::WordsPlayed:
+    case EReviewStat::QuarrelPoints:
+    case EReviewStat::BiggestUpset:
+    case EReviewStat::AttacksWon2:
+    case EReviewStat::AverageWordLength:
+    case EReviewStat::DamageTaken:
+    case EReviewStat::Count28:
+    case EReviewStat::BackupsCalled: return 0;
+    default: return review.aiValues[static_cast<size_t>(eStat)];
+    }
+}
+
+// 0x821cf640
+void CPlayerData::SetGameReviewStatBestWord(int iOwner, std::string_view sWord, int iScore,
+                                            bool bAverage) {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return;
+    SGameReview& review = m_aReview[iOwner];
+    if (bAverage) {
+        const int iWords = review.aiValues[static_cast<size_t>(EReviewStat::WordsPlayed)];
+        // The original divides by zero if no quarrel was counted.
+        if (iWords > 0)
+            review.fAverageWordScore = AddToAverage(review.fAverageWordScore, static_cast<float>(iScore), iWords);
+    }
+    int& iBest = review.aiValues[static_cast<size_t>(EReviewStat::BestWordScore)];
+    if (iBest >= iScore) return;
+    iBest = iScore;
+    review.sBestWord = sWord;
+}
+
+void CPlayerData::AddPrisoners(int iOwner, int iPrisoners) {
+    SetGameReviewStat(EReviewStat::Prisoners, iOwner, iPrisoners);
 }
 
 // 0x821ce6a0
 void CPlayerData::AddWordIQSample(int iOwner, int iPossible, int iAchieved) {
     if (iOwner < 0 || iOwner >= kMaxOwners) return;
-    const int n = ++m_aiWordIQSamples[iOwner];
-    const float fPrevious = static_cast<float>(n - 1);
-    const float fCount = static_cast<float>(n);
-    m_afAvgPossible[iOwner] =
-        (m_afAvgPossible[iOwner] * fPrevious + static_cast<float>(iPossible)) / fCount;
-    m_afAvgAchieved[iOwner] =
-        (m_afAvgAchieved[iOwner] * fPrevious + static_cast<float>(iAchieved)) / fCount;
+    SGameReview& review = m_aReview[iOwner];
+    const int iSamples = ++review.iWordIQSamples;
+    review.fAveragePossible = AddToAverage(review.fAveragePossible, static_cast<float>(iPossible), iSamples);
+    review.fAverageAchieved = AddToAverage(review.fAverageAchieved, static_cast<float>(iAchieved), iSamples);
 }
 
 // 0x821ce780
 int CPlayerData::RetWordIQ(int iOwner) const {
     if (iOwner < 0 || iOwner >= kMaxOwners) return 0;
-    const float fHalfPossible = m_afAvgPossible[iOwner] * 0.5f;
+    const float fHalfPossible = m_aReview[iOwner].fAveragePossible * 0.5f;
     // The original divides anyway; with no samples 0/0 converts to a
     // negative integer, which the final mask turns into 0.
+    // Our difference: a player who had no possible word at the start of every quarrel, and
+    // made one with a backup troop, gets 2147483647 in the original.
     if (fHalfPossible == 0.0f) return 0;
-    const int iIQ = static_cast<int>(m_afAvgAchieved[iOwner] / fHalfPossible * 100.0f + 0.5f);
+    const int iIQ = static_cast<int>(m_aReview[iOwner].fAverageAchieved / fHalfPossible * 100.0f + 0.5f);
     return iIQ < 0 ? 0 : iIQ;
+}
+
+// 0x821cf8f8
+std::string CPlayerData::RetWordIQRankText(int iWordIQ) {
+    int iRank = 1;
+    if (iWordIQ >= 200) iRank = 21;
+    else if (iWordIQ > 10) iRank = (iWordIQ - 1) / 10 + 1;
+    return std::string("GameStatistic_WordIQ_Rank_") + (iRank < 10 ? "0" : "") + std::to_string(iRank);
 }
 
 // 0x821d6af0

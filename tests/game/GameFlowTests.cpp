@@ -447,6 +447,37 @@ TEST(SeededAIMatchRunsToCompletion) {
     CHECK_EQ(c.finalOrder.size(), size_t(4));
 }
 
+TEST(MatchStatistics) {
+    CPlayerData data;
+    using E = EReviewStat;
+    data.SetGameReviewStat(E::QuarrelsWon, 1);
+    data.SetGameReviewStat(E::QuarrelsWon, 1);
+    CHECK_EQ(data.RetGameReviewStat(E::QuarrelsWon, 1), 2);
+    CHECK_EQ(data.RetGameReviewStat(E::QuarrelsWon, 0), 0);
+    data.SetGameReviewStat(E::TroopsKilled, 0, 3);
+    data.SetGameReviewStat(E::TroopsKilled, 0, 2);
+    CHECK_EQ(data.RetGameReviewStat(E::TroopsKilled, 0), 5);
+    CHECK_EQ(data.RetGameReviewStat(E::LastTroopsKilled, 0), 2);
+    data.SetGameReviewStat(E::AverageAnswerTime, 0, 1000);
+    data.SetGameReviewStat(E::AverageAnswerTime, 0, 2000);
+    CHECK_EQ(data.RetGameReviewStat(E::AverageAnswerTime, 0), 1500);
+    // A fighter's words make the average; an onlooker's can only be the best one.
+    data.SetGameReviewStat(E::WordsPlayed, 0);
+    data.SetGameReviewStatBestWord(0, "cat", 5, true);
+    data.SetGameReviewStat(E::WordsPlayed, 0);
+    data.SetGameReviewStatBestWord(0, "coat", 6, true);
+    CHECK_EQ(data.RetGameReviewStat(E::AverageWordScore, 0), 6);  // 5.5, rounded
+    data.SetGameReviewStatBestWord(0, "quiz", 22, false);
+    data.SetGameReviewStatBestWord(0, "zoo", 22, false);  // no better
+    CHECK_EQ(data.RetBestWord(0), std::string("quiz"));
+    CHECK_EQ(data.RetGameReviewStat(E::BestWordScore, 0), 22);
+    CHECK_EQ(data.RetGameReviewStat(E::AverageWordScore, 0), 6);
+    CHECK_EQ(CPlayerData::RetWordIQRankText(0), std::string("GameStatistic_WordIQ_Rank_01"));
+    CHECK_EQ(CPlayerData::RetWordIQRankText(11), std::string("GameStatistic_WordIQ_Rank_02"));
+    CHECK_EQ(CPlayerData::RetWordIQRankText(199), std::string("GameStatistic_WordIQ_Rank_20"));
+    CHECK_EQ(CPlayerData::RetWordIQRankText(200), std::string("GameStatistic_WordIQ_Rank_21"));
+}
+
 // The computer's answer time and its fiddling with the letters (CArtificialAnswer).
 TEST(ArtificialAnswerTimes) {
     CRandom rng(7);
