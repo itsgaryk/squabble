@@ -40,6 +40,8 @@ struct SHost {
     std::unique_ptr<game::IGameController> controller;
     std::unique_ptr<ui::CMatchHud> hud;
     int cameraKey = -1;  // FollowSelection: last camera shot asked for
+    float focusHeight = 0.0f;  // of the territory the camera last looked at (camera +0x1d8)
+    bool focused = false;
     std::unique_ptr<ui::CCeremonyHud> fx;  // quarrel ceremony presentation (DECOMP-88)
     std::vector<std::string> ceremonyQueue;  // ceremonies waiting for the running one
     ui::SHudModel model;
