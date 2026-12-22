@@ -36,6 +36,7 @@ public:
 
     // Left-centre is align 4, centred 5 (XUI anchors). `key` is a GameText key, empty for none.
     XBJam::CBitmapText* MakeText(const std::string& key, float x, float y, float scale, int align, int depth);
+    std::string RetText(const std::string& key) const;  // of GameText; empty when headless
     XBJam::CSprite* MakeSprite(XBJam::CTexture* tex, int frame, int depth);
     XBJam::CTexture* LoadTexture(const std::string& path);  // null when headless
 
