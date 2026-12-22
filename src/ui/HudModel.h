@@ -83,6 +83,7 @@ struct SHudAvatar {
 
 struct SHudModel {
     bool visible = false;
+    bool paused = false;       // the pause menu covers the match
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;

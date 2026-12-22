@@ -56,6 +56,7 @@ private:
         SParts(IFrontEndServices& services, XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree);
         CHudCanvas canvas;
         XBJam::CSprite* pDarken;
+        XBJam::CSprite* pPaused;  // 0x8284b554
         CMapHud map;
         CTerritoryFlags flags;
         CQuarrelHud quarrel;
@@ -66,6 +67,7 @@ private:
         XBJam::CBitmapText* pCentre;
     };
 
+    float mfPausedTime = 0.0f;  // 0x8284b550
     XBJam::CRenderManager* mpRM;
     XBJam::CRenderTree* mpTree = nullptr;
     std::unique_ptr<SParts> mpParts;

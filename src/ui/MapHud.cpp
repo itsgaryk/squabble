@@ -42,6 +42,7 @@ constexpr int kLeft = 4, kCentre = 5;     // XUI anchors
 
 }  // namespace
 
+// 0x8218bbe8, the part of CGame::CGame that makes the prompts and the arrows.
 CMapHud::CMapHud(CHudCanvas& canvas)
     : mCanvas(canvas),
       mTransfer{canvas.MakeText("GameOption_Transfer", kAwayX, 315.0f, kPromptScale, kLeft, kPromptDepth),

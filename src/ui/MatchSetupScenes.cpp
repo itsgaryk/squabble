@@ -383,13 +383,13 @@ void CGameReadyScene::OnInit() {
         RetButton(i)->SetScale(kFooterScale, kFooterScale);
     }
     RetButton(0)->SetSelectSound("");
-    if (!FrontEnd().State().rankedMatch) RetButton(1)->SetTextKey("");  // shuffle is for ranked matches
+    if (!FrontEnd().State().rankedMatch) RetButton(1)->SetTextKey("");  // shuffle is for quick matches
     else RetButton(0)->SetSelectSound("Quick_Play_Confirmed");
     mbStarting = false;
 }
 
 // 0x821568a0 (local part): A starts the match; X shuffles the players of
-// a ranked match (Xbox LIVE only).
+// a quick match.
 void CGameReadyScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
     if (vk == VK_PAD_A && !mbStarting) {
         mbStarting = true;
@@ -399,6 +399,10 @@ void CGameReadyScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
         return;
     }
     if (vk == VK_PAD_X) {
+        if (FrontEnd().State().rankedMatch && !mbStarting) {
+            Services().PlaySound("Quick_Play_Shuffle");
+            Services().SetUpQuickMatch(FrontEnd().State());  // 0x82156638, once the old opponents have left
+        }
         *handled = true;
         return;
     }
@@ -417,7 +421,9 @@ void CGameReadyScene::OnButtonPressed(CButton* button, int user, bool* handled) 
 // players' avatars).
 void CGameReadyScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
-    if (type == TRANSITION_TO || type == TRANSITION_BACKTO) Services().CrossfadeMusic(1.0f, "Product_Ambience");
+    if (type != TRANSITION_TO && type != TRANSITION_BACKTO) return;
+    if (FrontEnd().State().rankedMatch) Services().SetUpQuickMatch(FrontEnd().State());
+    Services().CrossfadeMusic(1.0f, "Product_Ambience");
     if (type == TRANSITION_BACKTO) mbStarting = false;
 }
 

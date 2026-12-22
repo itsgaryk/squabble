@@ -165,6 +165,20 @@ TEST(FrontEndStartsALocalGame) {
     CHECK_EQ(current(), std::string("CMatchTypeScene"));
     CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));  // Quick match
     frames(60);
+    CHECK_EQ(current(), std::string("CGameReadyScene"));
+    // 0x821a6420: a new player meets one opponent, and X always finds another match.
+    const ui::SFrontEndState& state = frontEnd->State();
+    CHECK_EQ(state.numPlayers, 2);
+    for (int i = 0; i < 20; ++i) {
+        const std::string level = state.levelName;
+        const int opponent = state.playerSlots[1];
+        CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_X));
+        CHECK(state.levelName != level || state.playerSlots[1] != opponent);
+        CHECK(state.playerSlots[1] >= 0 && state.playerSlots[1] <= 8);
+        CHECK_EQ(state.playerSlots[2], 13);
+    }
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
+    frames(60);
     CHECK_EQ(current(), std::string("CGamePlayScene"));
     CHECK(app::CGameGlobals::RetGame() != nullptr);
     CHECK(app::CGameGlobals::RetLevel() != nullptr);

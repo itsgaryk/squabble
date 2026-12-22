@@ -201,6 +201,7 @@ void StartTurnTimer() {
     if (Game()->RetMap().IsTurnOver(Game()->RetCurrentPlayer())) h.turnTimer.SpeedUp();
 }
 
+// 0x82188558: true when the time is up.
 bool UpdateTurnTimer(float dt) {
     SHost& h = H();
     if (!TurnIsTimed()) return false;
