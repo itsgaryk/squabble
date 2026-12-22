@@ -173,6 +173,7 @@ TEST(FrontEndStartsALocalGame) {
         const std::string level = state.levelName;
         const int opponent = state.playerSlots[1];
         CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_X));
+        frames(90);  // the old match slides out before the new one is picked (0x82156638)
         CHECK(state.levelName != level || state.playerSlots[1] != opponent);
         CHECK(state.playerSlots[1] >= 0 && state.playerSlots[1] <= 8);
         CHECK_EQ(state.playerSlots[2], 13);
