@@ -25,6 +25,7 @@ constexpr float kLabelY = 120.0f;    // 0x821612a8
 constexpr float kScrollTime = 0.2f;  // 0x8215f050
 constexpr float kOpenDelay = 0.2f;   // 0x8215f758
 constexpr float kOpenTime = 0.4f;
+constexpr float kUnlockTime = 1.0f; // 0x82160490: the lock fades off a picture
 constexpr float kWobbleTime = 0.5f;  // 0x82160ba8
 constexpr float kWobble = 0.05f;
 constexpr float kPulse = 0.0333333f;  // 0x82161d98
@@ -215,7 +216,7 @@ void CSelectionList::Refresh() {
     for (int i = 0; i < RetCount(); ++i) {
         SItem& item = mItems[i];
         if (item.picture) item.picture->SetVisible(!mLocked[i]);
-        if (item.lock) item.lock->SetVisible(mLocked[i]);
+        if (item.lock) item.lock->SetVisible(mLocked[i] || item.unlocking > 0.0f);
         if (item.ring) item.ring->SetFrame(mMedals[i] >= 0 ? kMedalFrames[mMedals[i]] : kRingFrame);
     }
     if (mpcLabel) {
@@ -223,7 +224,9 @@ void CSelectionList::Refresh() {
         mpcLabel->SetText(mServices.RetGameText(e.textKey ? e.textKey : ""));
         const bool preview = RetIsLevelWheel() && e.stat >= 0;
         mpcLabel->SetPosition(XBJam::Vec2{0.0f, RetIsLevelWheel() ? (preview ? kPreviewNameY : 0.0f) : kLabelY});
-        mpcLabel->SetVisible(!mLocked[miIndex]);
+        // The maps have no name under them: 0x821612a8 hides it and only the
+        // other lists show it again (0x821602f0, 0x82161d98).
+        mpcLabel->SetVisible(!mLocked[miIndex] && miType != Type_Maps);
     }
     if (mpcPreview) {
         mpcPreview->SetVisible(e.stat >= 0 && !mLocked[miIndex]);
@@ -263,11 +266,13 @@ void CSelectionList::Draw() {
         };
         place(item.picture, 0x5f, scale);
         place(item.lock, 0x5d, scale);
+        if (item.lock && item.unlocking > 0.0f)
+            item.lock->SetColour(XBJam::Colour{rgb, rgb, rgb, item.alpha * alpha * item.unlocking / kUnlockTime});
         place(item.ring, 0x5b, scale);
         place(item.gloss, 0x5a, scale);
         if (item.glow) {
             item.glow->SetVisible(i == miIndex && !mLocked[i]);
-            place(item.glow, 99, item.scale * mfGlow);
+            place(item.glow, 99, item.scale * mfGlow + std::sin(mfPulse) * kPulse);
         }
     }
 }
@@ -329,8 +334,16 @@ bool CSelectionList::ScrollRight() { return Scroll(1); }
 // 0x821602f0: the entry coming to the front
 // 0x8215f758, 0x82161060
 void CSelectionList::Update(float dt) {
+    const bool opening = mfOpen < kOpenDelay + kOpenTime;
     if (RetIsLevelWheel() && miState == State_Selected) mfOpen = std::max(mfOpen - dt, kOpenDelay);
     else mfOpen = std::min(mfOpen + dt, kOpenDelay + kOpenTime);
+    // 0x8215f758: the player cup's front entry wobbles once it has flown in.
+    if (miType == Type_PlayerCup && opening && mfOpen >= kOpenDelay + kOpenTime) mfWobble = kWobbleTime;
+    for (SItem& item : mItems) {
+        if (item.unlocking <= 0.0f) continue;
+        item.unlocking -= dt;
+        if (item.unlocking <= 0.0f && item.lock) item.lock->SetVisible(false);
+    }
     if (mfMove < kScrollTime) {
         mfMove = std::min(mfMove + dt, kScrollTime);
         const float t = mfMove >= kScrollTime - 0.001f ? 1.0f : mfMove / kScrollTime;
@@ -408,6 +421,8 @@ bool CSelectionList::RetIsLocked(int index) const {
 // 0x8215ec38, 0x82160b58, 0x8215eda8
 void CSelectionList::SetLocked(int index, bool locked) {
     if (index < 0 || index >= RetCount()) return;
+    if (mLocked[index] && !locked) mItems[index].unlocking = kUnlockTime;
+    else if (locked) mItems[index].unlocking = 0.0f;
     mLocked[index] = locked;
     Refresh();
 }

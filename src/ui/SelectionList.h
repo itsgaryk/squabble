@@ -104,6 +104,7 @@ private:
         float angle = 0, scale = 0, alpha = 0;
         float fromAngle = 0, fromScale = 0, fromAlpha = 0;
         float toAngle = 0, toScale = 0, toAlpha = 0;
+        float unlocking = 0; // seconds of the lock's fade left
         XBJam::CSprite* picture = nullptr;
         XBJam::CSprite* ring = nullptr;
         XBJam::CSprite* gloss = nullptr;
