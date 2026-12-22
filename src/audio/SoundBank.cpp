@@ -54,9 +54,18 @@ int CSoundBank::PlaySound(std::string_view name) {
 void CSoundBank::StopSound(std::string_view name, bool immediate) {
     if (!mpBank) return;
     CheckThread("XBJam::CSoundBank::StopSound");
-    const uint16_t index = mpBank->GetCueIndex(name);
-    if (index == audio::xact::kInvalidCue) return;
-    mpBank->Stop(index, immediate ? audio::xact::kStopImmediate : audio::xact::kStopRelease);
+    // Every cue of that name this bank is tracking is stopped and destroyed.
+    for (auto it = mCues.begin(); it != mCues.end();) {
+        if (it->name != name) {
+            ++it;
+            continue;
+        }
+        if (it->cue) {
+            it->cue->Stop(immediate ? audio::xact::kStopImmediate : audio::xact::kStopRelease);
+            it->cue->Stop(audio::xact::kStopImmediate); // IXACT3Cue::Destroy
+        }
+        it = mCues.erase(it);
+    }
 }
 
 // 0x82222928 XBJam::CSoundBank::StopSound(int, bool)
@@ -151,8 +160,12 @@ void CSoundBank::PauseAll(bool pause) {
 void CSoundBank::StopAll(bool immediate) {
     if (!mpBank) return;
     CheckThread("XBJam::CSoundBank::StopAll");
-    for (const SCue& c : mCues)
-        if (c.cue) c.cue->Stop(immediate ? audio::xact::kStopImmediate : audio::xact::kStopRelease);
+    for (const SCue& c : mCues) {
+        if (!c.cue) continue;
+        c.cue->Stop(immediate ? audio::xact::kStopImmediate : audio::xact::kStopRelease);
+        c.cue->Stop(audio::xact::kStopImmediate); // IXACT3Cue::Destroy
+    }
+    mCues.clear();
 }
 
 // 0x82222a28 XBJam::CSoundBank::Update

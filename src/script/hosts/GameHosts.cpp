@@ -44,26 +44,22 @@ void CChallengeLevelDataHost::SetChallengeLevelData(double key, const ScriptValu
 
 std::string CGameTextHost::RetText(std::string_view textKey) {
     if (!mpTable) return "[#no text#]";
+    // 0x8219fc60: a key that isn't in the table shows as "key#".
+    if (!mpTable->find(textKey)) return std::string(textKey) + "#";
     std::string text = mpTable->get(textKey);
-    // Dynamic text (0x8219fc60): each "%s" takes the next dynamic token, starting at token 1
-    // (Game/Quarrel.SetCeremonyName fills token 1: "%s LOST!").
-    size_t token = 1;
+    // Each "%s" takes (and removes) the oldest queued dynamic text; once the
+    // queue is empty the rest are left as they are.
     size_t at = 0;
-    while ((at = text.find("%s", at)) != std::string::npos && token < mDynamicText.size() &&
-           !mDynamicText[token].empty()) {
-        text.replace(at, 2, mDynamicText[token]);
-        at += mDynamicText[token].size();
-        ++token;
+    while (!mDynamicText.empty() && (at = text.find("%s", at)) != std::string::npos) {
+        text.replace(at, 2, mDynamicText.front());
+        at += mDynamicText.front().size();
+        mDynamicText.pop_front();
     }
     return text;
 }
 
 int CGameTextHost::RetRandInt(int max) { return mRandom.RetRandInt(max); }
 
-void CGameTextHost::SetDynamicText(int token, std::string text) {
-    if (token < 0) return;
-    if (static_cast<int>(mDynamicText.size()) <= token) mDynamicText.resize(token + 1);
-    mDynamicText[token] = std::move(text);
-}
+void CGameTextHost::SetDynamicText(int /*which*/, std::string text) { mDynamicText.push_back(std::move(text)); }
 
 }  // namespace script
