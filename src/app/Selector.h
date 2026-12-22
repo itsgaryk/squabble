@@ -20,13 +20,15 @@ public:
 
     // 0x821ea450. `home` is the territory's flag spot, `height` how far the territory will stand
     // out of the board. A selectable territory is bounced on, any other swayed over. `quick`
-    // halves the time of the hop. Does nothing if the arrow is already there.
+    // halves the time of the hop. An arrow that is already there does not hop.
     void MoveTo(int territory, XBJam::Vec3 home, float height, bool selectable, bool quick);
     // 0x821ea638: stands there at once.
     void JumpTo(int territory, XBJam::Vec3 home, float height, bool selectable);
     void Show(bool visible);   // 0x821e9d00: drops in, or rises off the screen
     void Select();             // 0x821ea8c8: thrown up, spinning, after a territory is picked
     void SetFloor(float top);  // 0x821e9fe0: the territory under it now stands at `top`
+    void FinishHop();          // 0x821e9f20: stands where it was going
+    bool TakeLanded();         // 0x821e9d68: whether a bounce has touched down since the last call
     void Update(float dt);     // 0x821eaa50
 
     int RetTerritory() const { return miTerritory; }
@@ -37,7 +39,6 @@ public:
 
 private:
     void SetState(EState state);
-    void FinishHop();
 
     static constexpr int kHopPoints = 30;  // in 0x821ea178
 
@@ -51,6 +52,7 @@ private:
     float mfVelocity = 0.0f;  // world units per 1/100 s
     float mfFloor = 0.0f;
     bool mbSwayBack = true;
+    bool mbLanded = false;  // +0x1ec
 };
 
 }  // namespace app

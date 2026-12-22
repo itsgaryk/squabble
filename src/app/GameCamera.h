@@ -10,7 +10,7 @@
 //   position (table 1), +0x154 strategic position (table 2); +0x194 moving
 //   (Game.GetCameraFinished returns !+0x194); +0x19c/+0x1a8 eye/look-at move
 //   length and +0x1a0/+0x1a4 elapsed, both in 1/100 s (0x82197800 adds
-//   dt * 100); +0x1e4 level index; +0x249 "exact strategic" flag (set by the
+//   dt * 100); +0x1dc seconds to wait before the move; +0x1e4 level index; +0x249 "exact strategic" flag (set by the
 //   constructor): on for the local player's turn; off, the strategic views are from further out.
 // A move eases out: progress = sin(elapsed / length * 90 degrees) (0x82196d88).
 //
@@ -92,9 +92,9 @@ public:
     // 0x82197040, as the losers fall: the look rises seven units over a second.
     void LookUp() { MoveTo(mvEye, {mvLook.x, mvLook.y + 7.0f, mvLook.z}, 100.0f); }
 
-    // 0x821970d0: the look eases to a new point over 0.45 s while the eye carries on to where
-    // it was going.
-    void LookAt(XBJam::Vec3 look) { MoveTo(mbMoving ? mvToEye : mvEye, look, 45.0f); }
+    // 0x821970d0: the look eases to `point`, a place on the ground of the focused territory, over
+    // 0.45 s while the eye carries on to where it was going.
+    void LookAt(XBJam::Vec3 point);
 
     // 0x82196e18: the camera slowly closes in while the words are made, once per quarrel shot.
     enum class EPush {
@@ -123,6 +123,7 @@ public:
 private:
     void Enter(int state, const SShotPoints& shot);
     void MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length = -1.0f);
+    void UpdateMove(float dt);
     float RetMoveLength(int state);  // 0x82195fe8
     void Apply();
     void AimAt(XBJam::Vec3 direction, XBJam::Vec3 point);
@@ -148,10 +149,13 @@ private:
     // The look-at keeps the distance of a point (+0x11c) and only its direction moves.
     bool mbAimed = false;                 // +0x12c
     XBJam::Vec3 mvAim;
-    // Move (0x82196c58).
+    // Move (0x82196c58). The eye and the look each have their own time.
     bool mbMoving = false;
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;
-    float mfLength = 0, mfElapsed = 0;
+    float mfEyeLength = 0, mfEyeElapsed = 0;
+    float mfLookLength = 0, mfLookElapsed = 0;
+    float mfDelay = 0;                    // +0x1dc
+    bool mbLookOnTheWay = false;          // +0x1e1: LookAt does not restart the look's time
     // Orbit (state 1).
     float mfOrbitAngle = 0;               // +0x1f4: where it starts
     float mfOrbitTime = 0;

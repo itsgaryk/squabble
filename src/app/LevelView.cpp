@@ -7,6 +7,8 @@
 #include <cctype>
 
 #include "effects/Ambient.h"
+#include "effects/Context.h"
+#include "effects/Effects3D.h"
 #include "engine/Debug.h"
 
 namespace app {
@@ -45,6 +47,14 @@ bool TerritoryTextureSuffix(const std::string& path, std::string* suffix) {
 // (bushes, flowers and moss, crystals, flagstones and walls).
 bool IsColouredDecoration(const std::string& model) {
     return model.find("_Territory_") != std::string::npos || model.find("Lava_Crystal_Single") != std::string::npos;
+}
+
+// 0x821f0ab8: these are drawn solid once they have faded in, whatever the level file says (+0x12).
+bool IsAlwaysSolid(const std::string& model) {
+    for (const char* name : {"Lava_Crystal_White", "Lava_Crystal_Small", "Lava_Crystal_Medium_01", "Lava_Crystal_Large",
+                             "Lava_Crystal_Medium_02", "Lava_Crystal_Single_01", "Lava_Crystal_Single_02"})
+        if (model == name) return true;
+    return false;
 }
 
 // "Models/Textures/Paradise_Bush_Blue_01.png" with `colour` in place of its colour word.
@@ -184,7 +194,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             if (territory >= 0) {
                 mTerritories[territory].models.push_back(model);
                 mTerritories[territory].baseMatrices.push_back(model->RetWorldMatrix());
-                mTerritories[territory].seeThrough.push_back(object.transparent);
+                mTerritories[territory].seeThrough.push_back(object.transparent && !IsAlwaysSolid(object.model));
                 if (object.territory) {
                     mTerritories[territory].data = data;
                     mTerritories[territory].body = model;
@@ -203,7 +213,12 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
 
 void CLevelView::Update(float dt) {
     UpdateLight(dt);
-    for (STerritory& t : mTerritories) UpdateTerritory(t, dt);
+    int tokens = 0;
+    for (const STerritory& t : mTerritories) tokens += RetNumTokens(t);
+    for (STerritory& t : mTerritories) {
+        UpdateTerritory(t, dt);
+        UpdateTokens(t, tokens);
+    }
     UpdateSelector(dt);
     UpdateFootprints();
 }
@@ -316,7 +331,27 @@ void CLevelView::UpdateTerritory(STerritory& t, float dt) {
     UpdateOverlay(t);
     UpdateDecorations(t, dt);
     UpdateFlag(t);
-    UpdateTokens(t);
+    SpawnDust(t, dt);
+}
+
+// 0x821f17a0: the dust a territory throws up while it is taken, along the edge of the new colour.
+void CLevelView::SpawnDust(const STerritory& t, float dt) {
+    if (dt <= 0.0f || !t.data || !effects::Installed() || t.visual.RetState() != CTerritoryVisual::EState::Captured) return;
+    XBJam::Vec3 low{1e9f, 0.0f, 1e9f}, high{-1e9f, 0.0f, -1e9f};
+    for (const XBJam::SModelMesh& mesh : t.data->mMeshes) {
+        low = {std::min(low.x, mesh.boundsMin.x), 0.0f, std::min(low.z, mesh.boundsMin.z)};
+        high = {std::max(high.x, mesh.boundsMax.x), 0.0f, std::max(high.z, mesh.boundsMax.z)};
+    }
+    if (low.x > high.x) return;
+    const XBJam::Vec3 centre = t.body->RetWorldMatrix().TransformPoint({0.0f, 0.0f, 0.0f});
+    const float ring = 0.5f * t.visual.RetDustRing();
+    const int count = std::max(1, static_cast<int>(dt * 60.0f)) * 5;
+    for (int i = 0; i < count; ++i) {
+        const float angle = effects::Random().RandFloat(6.2831853f);
+        effects::Spawn<effects::CHitFlash>(
+            centre + XBJam::Vec3{std::cos(angle) * (high.x - low.x) * ring, 2.0f, std::sin(angle) * (high.z - low.z) * ring},
+            XBJam::Vec3{0.0f, 1.0f, 0.0f});
+    }
 }
 
 // 0x821f0c58: the picture of the owner's colour, blended over the territory's own texture.
@@ -398,7 +433,9 @@ void CLevelView::UpdateDecorations(STerritory& t, float dt) {
             mpTree->AddRenderObject(model, transparent);
         }
         model->SetVisible(t.visible && t.decoration > 0.0f);
-        model->SetColour(TerritoryColour(t, t.decoration));
+        XBJam::Colour colour = RetLightCompensation(static_cast<int>(&t - mTerritories.data()));
+        colour.w = t.decoration;
+        model->SetColour(colour);
     }
 }
 
@@ -449,9 +486,13 @@ void CLevelView::UpdateFlag(STerritory& t) {
 // size following the zoom).
 // 0x82184120: the places.
 // 0x82184320: the frames and size.
-void CLevelView::UpdateTokens(STerritory& t) {
+int CLevelView::RetNumTokens(const STerritory& t) const {
     const bool shown = mbFlags && t.visible && t.owner >= 0 && t.owner < 4 && mpFlagTexture;
-    const int count = shown ? t.reinforcements : 0;
+    return shown ? t.reinforcements : 0;
+}
+
+void CLevelView::UpdateTokens(STerritory& t, int total) {
+    const int count = RetNumTokens(t);
     while (static_cast<int>(t.tokens.size()) < count) {
         XBJam::CBillboard3DGroup* token = mManager.CreateBillboard3DGroup(nullptr, mpFlagTexture);
         token->mbCameraPlane = true;
@@ -482,10 +523,13 @@ void CLevelView::UpdateTokens(STerritory& t) {
         quad(0, kStick, 0.0f, 8.76f, 40.0f);
         quad(1, kFirstFrame[t.owner] + step, -6.0f, 48.0f, 65.0f);
         token->mfPlaneScale = 0.028f + 0.152f * std::clamp(mfFlagZoom, 0.0f, 1.0f);
-        // An arc of radius 10 on the near side of the flag.
-        const float angle = 4.712389f - static_cast<float>(count - 1) * kStep * 0.5f + static_cast<float>(i) * kStep;
-        token->SetWorldMatrix(XBJam::Mat4::Translation(XBJam::Vec3{
-            t.home.x + 10.0f * std::cos(angle), t.home.y + t.visual.RetOffset(), t.home.z + 10.0f * std::sin(angle)}));
+        // An arc of radius 10 on the near side of the flag. It starts where it would if all the
+        // tokens on the board stood here.
+        const float angle = 4.712389f - static_cast<float>(total - 1) * kStep * 0.5f + static_cast<float>(i) * kStep;
+        constexpr float kLift = 2.5f;  // 0x820084f8, in the vector at 0x828480f0
+        token->SetWorldMatrix(XBJam::Mat4::Translation(
+            XBJam::Vec3{t.home.x + 10.0f * std::cos(angle), t.home.y + t.visual.RetOffset() + kLift,
+                        t.home.z + 10.0f * std::sin(angle)}));
     }
 }
 
@@ -521,7 +565,8 @@ void CLevelView::UpdateFootprints() {
             XBJam::Mat4::RotationY(f.yaw) * XBJam::Mat4::RotationX(kPi) *
             XBJam::Mat4::Scale({kFootprintScale, kFootprintScale, kFootprintScale}) *
             XBJam::Mat4::Scale({1.0f, 1.0f, -1.0f}));
-        model->SetColour({1.0f, 1.0f, 1.0f, 0.5f * (1.0f - t->decoration)});
+        const float shade = t->visual.RetBrightness();
+        model->SetColour({shade, shade, shade, 0.5f * (1.0f - t->decoration)});
     }
 }
 

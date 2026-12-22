@@ -15,15 +15,15 @@ constexpr float kQuickHopSeconds = 1.0f / 6.0f;
 void CSelector::MoveTo(int territory, XBJam::Vec3 home, float height, bool selectable, bool quick) {
     const XBJam::Vec3 target{home.x, home.y + height + kAboveTerritory, home.z};
     mfFloor = home.y + height + kAboveTerritory;
+    mvTarget = target;
     if (miTerritory == -1) {
-        mvPosition = mvRest = mvTarget = target;
+        mvPosition = mvRest = target;
         miTerritory = territory;
         meNext = selectable ? EState::Bounce : EState::Sway;
         return;
     }
     if (miTerritory == territory) return;
     mfHopLength = quick ? kQuickHopSeconds : kHopSeconds;
-    mvTarget = target;
     miTerritory = territory;
     meNext = selectable ? EState::Bounce : EState::Sway;
     meState = EState::Hop;
@@ -52,11 +52,9 @@ void CSelector::JumpTo(int territory, XBJam::Vec3 home, float height, bool selec
 void CSelector::Show(bool visible) {
     if (visible) {
         if (miTerritory < 0 || (meState != EState::Hidden && meState != EState::Rise)) return;
-        mvPosition.y = mvRest.y + kDropFrom;
+        mvPosition.y += kDropFrom;
         meState = EState::Drop;
     } else if (meState != EState::Hidden && meState != EState::Rise) {
-        if (meState == EState::Hop) FinishHop();
-        mvRest = mvPosition;
         meState = EState::Rise;
     }
 }
@@ -69,6 +67,12 @@ void CSelector::Select() {
 }
 
 void CSelector::SetFloor(float top) { mfFloor = top + kAboveSelected; }
+
+bool CSelector::TakeLanded() {
+    const bool landed = mbLanded;
+    mbLanded = false;
+    return landed;
+}
 
 // 0x821e9f20
 void CSelector::FinishHop() {
@@ -118,6 +122,7 @@ void CSelector::Update(float dt) {
             mvPosition.y = mfFloor;
             mvRest = mvPosition;
             mfVelocity = 1.5f;
+            mbLanded = true;
         }
         break;
     }
