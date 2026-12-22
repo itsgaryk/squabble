@@ -64,7 +64,7 @@ private:
     void Fill();
 
     XBJam::CRenderManager* mpRM;
-    XBJam::CRenderTree* mpTree = nullptr;
+    XBJam::CRenderTree* mpTree = nullptr;  // the game's
     XBJam::CBitmapFont* mpMenu;
     XBJam::CBitmapFont* mpBlack;
     game::CRandom* mpRandom;

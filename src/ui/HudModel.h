@@ -4,6 +4,7 @@
 // mouse hit tests (ui/PointerHit) share.
 #include "render/RenderMath.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -72,20 +73,36 @@ struct SHudScoreRow {
 // Player avatar badge (stands in for the Xbox avatars): portrait ring with
 // the player's name; the team character portrait goes inside the ring later
 // (DECOMP-110).
+// A player's badge (CAvatar): what app/MatchAvatars moves and ui/AvatarHud draws.
 struct SHudAvatar {
     int owner = -1;
     std::string name;
     float x = 0, y = 0;
     float scale = 1.0f;
     bool visible = false;
-    float meter = 0.0f;  // word points towards the next powerup, 0..1 (DECOMP-142)
-    int powerups = 0;    // extra backup troops earned and unused
     int skin = 5;  // ELittleSkin index of the player's unit type (Alien .. Valkyrie)
+    bool out = false;    // grey: the player has been beaten
+    bool plain = false;  // the flat ring of the match review, without a meter
+    bool meterShown = false;
+    float meter = 0.0f;  // word points towards the next powerup, 0..1 (DECOMP-142)
+    // The backup troops under the badge.
+    bool powerupShown = false;
+    bool powerupUsed = false;  // called in this quarrel: darkened
+    int powerups = 0;          // extra backup troops earned and unused
+    float powerupScale = 1.0f, iconScale = 1.0f, numberScale = 0.25f;
+    float burstScale = 0.0f, burstAlpha = 0.0f;  // the ring that bursts from a new one
+    // The copies a flying badge leaves behind, the nearest first.
+    struct SCopy {
+        float x = 0, y = 0, alpha = 0;
+    };
+    bool trail = false;
+    std::array<SCopy, 4> copies;
 };
 
 struct SHudModel {
     bool visible = false;
     bool paused = false;       // the pause menu covers the match
+    bool matchOver = false;    // only the badges are left, under the menu that offers another match
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
@@ -124,8 +141,6 @@ struct SHudModel {
     std::vector<SHudScoreRow> scoreRows;
     // ---- play pal (tutorial helper) ----
     std::string playPal;               // tip text, empty = hidden
-    // ---- centre text (match over) ----
-    std::string centre;
 };
 
 }  // namespace ui

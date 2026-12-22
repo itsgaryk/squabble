@@ -58,8 +58,8 @@ CMatchReview::CMatchReview(XBJam::CRenderManager* rm, XBJam::CBitmapFont* menu, 
                            XBJam::CBitmapFont* shout, game::CRandom* random, SReview review)
     : mpRM(rm), mpMenu(menu), mpBlack(black), mpRandom(random), mReview(std::move(review)) {
     if (!mpRM) return;
-    mpTree = mpRM->CreateRenderTree();
-    mpTree->SetDepth(0x71);  // behind the winner's own tree (0x70)
+    // Beside the players' badges (0x5f), which stand on the rows.
+    mpTree = dynamic_cast<XBJam::CRenderTree*>(CEntity::DefaultRenderTree());
     XBJam::CSprite* dark = Sprite(kGeneral, 177, 0, 0, 0, 0x80);  // 0x8218c4a8: the darkening sheet
     dark->SetScale(XBJam::Vec2{1280.0f, 720.0f});
     dark->SetColour(XBJam::Colour{0, 0, 0, 0.5f});
@@ -88,7 +88,6 @@ CMatchReview::~CMatchReview() {
     }
     for (XBJam::CSprite* s : mSprites) mpRM->DestroySprite(s);
     for (XBJam::CBitmapText* t : mTexts) mpRM->DestroyBitmapText(t);
-    if (mpTree) mpRM->DestroyRenderTree(mpTree);
 }
 
 // 0x8219c0f8: the strip behind a row, and for a player the row's picture, name and columns.

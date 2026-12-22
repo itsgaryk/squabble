@@ -36,8 +36,13 @@ public:
 
     // Left-centre is align 4, centred 5 (XUI anchors). `key` is a GameText key, empty for none.
     XBJam::CBitmapText* MakeText(const std::string& key, float x, float y, float scale, int align, int depth);
+    // The same in a group, which moves, scales and fades as one.
+    XBJam::CBitmapText* MakeText(XBJam::CRenderTree* group, float y, float scale, int depth);
     std::string RetText(const std::string& key) const;  // of GameText; empty when headless
     XBJam::CSprite* MakeSprite(XBJam::CTexture* tex, int frame, int depth);
+    XBJam::CSprite* MakeSprite(XBJam::CRenderTree* group, XBJam::CTexture* tex, int frame, int depth);
+    // In the game's own tree, among the effects, or in another group. Null when headless.
+    XBJam::CRenderTree* MakeGroup(int depth, XBJam::CRenderTree* parent = nullptr);
     XBJam::CTexture* LoadTexture(const std::string& path);  // null when headless
 
     // Sets the text and shows it unless it is empty.
@@ -51,11 +56,12 @@ private:
     XBJam::CRenderTree* mpTree;
     std::vector<XBJam::CSprite*> mAllSprites;
     std::vector<XBJam::CBitmapText*> mAllTexts;
+    std::vector<XBJam::CRenderTree*> mAllGroups;
 };
 
-// 0x821c8710(0, angle): shows the part of a PieSlice sprite that lies within `angle` radians
-// of its top, clockwise, about the middle of the image.
-void SetWedge(XBJam::CSprite& sprite, float angle);
+// 0x821c8710: a PieSlice sprite is drawn without its part from `from` to `to`, in radians
+// clockwise from its top, about the middle of the image.
+void SetWedge(XBJam::CSprite& sprite, float from, float to);
 
 constexpr int kPromptDepth = 40;          // CGame::CGame
 

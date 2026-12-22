@@ -127,7 +127,7 @@ void CHudTimer::Draw(SDial& d, bool visible) {
         sprite->SetScale(XBJam::Vec2{s.scale, s.scale});
     }
     if (d.hand) d.hand->SetRotation(spent);
-    if (d.pie) SetWedge(*d.pie, spent);
+    if (d.pie) SetWedge(*d.pie, 0.0f, spent);
 }
 
 void CHudTimer::Sync(const SHudModel& m, float dt) {

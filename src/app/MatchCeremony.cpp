@@ -3,6 +3,8 @@
 #include <string>
 
 #include "app/GameGlobals.h"
+#include "app/LevelPanel.h"
+#include "app/MatchChests.h"
 #include "app/MatchHost.h"
 #include "app/MatchState.h"
 #include "app/PlayerProfile.h"
@@ -29,6 +31,7 @@ void RunCeremony(const char* name) {
     if (id >= 0 && lua->RetIsThreadRunning(id)) {
         h.ceremonyThread = id;
         h.ceremonyWait = 0.0f;
+        OnChestCeremony(name);
     }
 }
 
@@ -41,20 +44,18 @@ void QueueCeremony(const char* name) {
 // 0x8218ccf0
 bool CeremonyRunning(float dt) {
     SHost& h = H();
-    if (h.ceremonyThread < 0) return false;
-    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
-    h.ceremonyWait += dt;
-    if (!lua || !lua->RetIsThreadRunning(h.ceremonyThread) || h.ceremonyWait > kCeremonyTimeout) {
+    if (h.ceremonyThread >= 0) {
+        XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+        h.ceremonyWait += dt;
+        if (lua && lua->RetIsThreadRunning(h.ceremonyThread) && h.ceremonyWait <= kCeremonyTimeout) return true;
         h.ceremonyThread = -1;
-        if (!h.ceremonyQueue.empty()) {
-            const std::string next = h.ceremonyQueue.front();
-            h.ceremonyQueue.erase(h.ceremonyQueue.begin());
-            RunCeremony(next.c_str());
-            return h.ceremonyThread >= 0;
-        }
-        return false;
     }
-    return true;
+    if (RetChestsBusy()) return true;  // state 0x13 of the quarrel and PlayerWipedOut wait for the coins
+    if (h.ceremonyQueue.empty()) return false;
+    const std::string next = h.ceremonyQueue.front();
+    h.ceremonyQueue.erase(h.ceremonyQueue.begin());
+    RunCeremony(next.c_str());
+    return h.ceremonyThread >= 0;
 }
 
 namespace {
@@ -126,6 +127,7 @@ void StartStateCeremony(game::EGameState prev, game::EGameState next) {
     switch (next) {
     case E::StartGame:
         h.delay = kFadeIn;
+        CGameGlobals::RetGameHost().SetBestMedal(RetBestMedal());
         // The tutorial's script runs beside the match instead of holding it up.
         if (h.setup.tutorial) h.tutorialThread = CGameGlobals::StartScriptThread("Tutorial_Script");
         else RunCeremony(StartGameCeremony(g));
@@ -141,7 +143,10 @@ void StartStateCeremony(game::EGameState prev, game::EGameState next) {
         break;
     case E::Reinforcements: RunCeremony("Ceremony_Reinforcements"); break;
     case E::EndTurn: RunCeremony("Ceremony_EndTurn"); break;
-    case E::PlayerWipedOut: WipedOutCeremony(g); break;
+    case E::PlayerWipedOut:
+        StartWipedOutChest();
+        WipedOutCeremony(g);
+        break;
     case E::GameOver:
         QueueCeremony(g.RetIsDraw() ? "Ceremony_GameOverDraw" : "Ceremony_GameOverWon");
         QueueLevelResult(g);

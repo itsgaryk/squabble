@@ -8,9 +8,11 @@
 #include "app/FrontEndHost.h"
 #include "app/GameCamera.h"
 #include "app/GameGlobals.h"
+#include "app/LevelPanel.h"
 #include "app/LevelView.h"
 #include "app/MatchAvatars.h"
 #include "app/MatchCeremony.h"
+#include "app/MatchChests.h"
 #include "app/MatchInput.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
@@ -197,7 +199,9 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     game::CGame* g = Game();
     if (!g || paused) {
         m.visible = false;
-        m.paused = g && paused;
+        m.matchOver = g && g->RetState() == EGameState::Finished;
+        m.paused = g && paused && !m.matchOver;
+        if (m.matchOver) BuildAvatarHud(m);
         return;
     }
     m.visible = true;
@@ -214,16 +218,14 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         state == EGameState::GameOver || state == EGameState::GameReviewSync || state == EGameState::GameReview ||
         h.quarrel.active)
         for (ui::SHudTerritory& t : m.territories) t.visible = false;
-    if (state == EGameState::GameReview) {  // the review takes the screen (0x8219c940 puts the badges away)
-        m.avatars.clear();
+    if (state == EGameState::GameReview) {  // the review takes the screen, but for the badges
         m.darken = 0.0f;  // the review darkens the screen itself
         return;
     }
     const bool selecting = IsSelecting(state);
-    if (current >= 0 && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
+    // Not before the first turn: the badges are still showing who has it.
+    if (current >= 0 && state >= EGameState::StartTurn && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
-    if (h.ceremonyThread >= 0) m.centre = h.orderText;
-    else h.orderText.clear();
     if (selecting && !waiting) {
         const ESelect select = RetSelect();
         m.cursor = h.cursor;
@@ -246,11 +248,6 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     if (spot.active && spot.territory >= 0) m.cursor = spot.territory;
     const auto& pal = CGameGlobals::RetGameHost().RetPlayPal();
     if (pal.visible && !pal.tips.empty()) m.playPal = CGameGlobals::RetGameText().get(pal.tips.front());
-    if (state == EGameState::Finished || state == EGameState::GameOver) {
-        const int winner = g->RetGameWinner();
-        m.centre = winner >= 0 ? CMatchHost::RetPlayerName(winner) : std::string("Draw");
-    }
-
     BuildQuarrelHud(m);
 }
 
@@ -273,19 +270,10 @@ void OnStateEntered(EGameState prev, EGameState next) {
     if (prev == EGameState::LevelAssemble)
         if (CLevelView* view = CGameGlobals::RetLevelView()) view->SetAllTerritoriesVisible(true);
     switch (next) {
-    case EGameState::WhoGoesFirst: {
+    case EGameState::WhoGoesFirst:
         for (size_t i = 0; i < h.lastOrder.size(); ++i)  // 0x821a2358
             h.lastOrder[i] = i < g->RetPlayerOrder().size() ? g->RetPlayerOrder()[i] : -1;
-        // The avatars of the original move to their corners in turn
-        // order; squabble spells the order out in the centre.
-        h.orderText.clear();
-        int place = 1;
-        for (const int owner : g->RetPlayerOrder()) {
-            if (!h.orderText.empty()) h.orderText += "   ";
-            h.orderText += std::to_string(place++) + ". " + CMatchHost::RetPlayerName(owner);
-        }
         break;
-    }
     case EGameState::StartTurn:
         h.fx->Clear();  // no info bar into a turn
         ResetSelection();
@@ -481,6 +469,8 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
 void CMatchHost::Stop() {
     CloseMatchReview();
     ForgetLightRays();
+    ForgetChests();
+    ForgetLevelPanel();
     ForgetBadges();
     SHost& h = H();
     if (!h.active) return;
@@ -550,7 +540,7 @@ void CMatchHost::Update(float dt) {
     UpdateMapPresentation(dt);
     const std::vector<ui::SHudTerritory> screen = TerritoriesOnScreen();
     if (paused) {
-        SetPaused(true);
+        SetPaused(g->RetState() != EGameState::Finished);  // the menu for another match holds nothing up
         h.injected.clear();
         h.injectedText.clear();
         BuildHud(screen, true);
@@ -580,6 +570,9 @@ void CMatchHost::Update(float dt) {
         h.injectedText.clear();
     }
 
+    if (CGameGlobals::RetGameHost().TakeSpoilsSent()) SendWipedOutSpoils();
+    UpdateChests(dt);
+    UpdateLevelPanel(dt);
     if (h.phase == EMatchPhase::Playing || h.phase == EMatchPhase::PlayAgain) {
         h.clock += dt;
         if (h.delay > 0.0f) h.delay -= dt / std::max(h.pacing, 0.0001f);

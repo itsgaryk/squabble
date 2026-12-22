@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "app/LevelView.h"
+#include "app/SpoilsMeter.h"
 #include "game/WordList.h"
 #include "script/CLuaManager.h"
 #include "script/hosts/CameraData.h"
@@ -290,4 +291,49 @@ TEST(DynamicTextFillsPlaceholdersInTheOrderItWasQueued) {
     host.ClearDynamicText();
     CHECK_EQ(host.RetText("One"), std::string("%s"));
     CHECK_EQ(host.RetText("Missing"), std::string("Missing#"));
+}
+
+// The spoils meter of a player's badge: 20 spoils a second, and at 50 a backup troop.
+TEST(SpoilsMeterEarnsBackup) {
+    app::match::CSpoilsMeter meter;
+    meter.SetTotal(30);
+    CHECK(meter.RetMoving());
+    CHECK(!meter.Update(1.0f));
+    CHECK(Near(meter.RetSpoils(), 20.0f));
+    CHECK(!meter.Update(0.6f));
+    CHECK(Near(meter.RetSpoils(), 30.0f));  // it stops at its mark
+    CHECK(!meter.RetMoving());
+
+    meter.SetTotal(110);
+    int earned = 0;
+    for (int i = 0; i < 600; ++i) earned += meter.Update(1.0f / 60.0f);
+    CHECK_EQ(earned, 2);
+    CHECK_EQ(meter.RetPowerups(), 2);
+    CHECK(Near(meter.RetSpoils(), 10.0f));
+
+    meter.UsePowerup(1);
+    meter.SetTotal(60);
+    CHECK_EQ(meter.RetPowerups(), 1);
+    CHECK(!meter.RetMoving());
+    meter.Update(0.05f);
+    CHECK(meter.RetNumberScale() > 0.3f);
+    CHECK(meter.RetIconScale() != 1.0f);
+    for (int i = 0; i < 240; ++i) meter.Update(1.0f / 60.0f);
+    CHECK(Near(meter.RetNumberScale(), 0.3f));
+    CHECK(Near(meter.RetIconScale(), 1.0f));
+}
+
+TEST(SpoilsMeterBurst) {
+    app::match::CSpoilsMeter meter;
+    meter.SetTotal(50);
+    bool earned = false;
+    for (int i = 0; i < 200 && !earned; ++i) earned = meter.Update(1.0f / 60.0f);
+    CHECK(earned);
+    CHECK(meter.RetGroupScale() > 1.9f);
+    meter.Update(0.3f);
+    CHECK(Near(meter.RetBurstScale(), 1.8f));
+    CHECK(Near(meter.RetBurstAlpha(), 1.0f));
+    CHECK(Near(meter.RetGroupScale(), 1.0f));
+    meter.Update(0.5f);
+    CHECK(Near(meter.RetBurstAlpha(), 0.0f));
 }

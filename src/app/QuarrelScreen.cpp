@@ -11,6 +11,7 @@
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchAvatars.h"
+#include "app/MatchChests.h"
 #include "app/MatchState.h"
 #include "game/PlayerArtificial.h"
 #include "game/WordList.h"
@@ -796,6 +797,7 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
         map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastPrisoners, s.owner);
         map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastTroopsKilled, s.owner);
     }
+    if (!multi) StartQuarrelChests();
     EnterQuarrelState(EQuarrelState::WaitingToStart);
 }
 

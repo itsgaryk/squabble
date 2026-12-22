@@ -75,6 +75,7 @@ public:
     // A territory's decorations (the objects nested in it) are only drawn close up: the original
     // fades them in over the two territories of a quarrel and out again afterwards (0x821efe30).
     void SetDecorations(int territory, bool shown);
+    float RetDecorations(int territory) const { return mTerritories[territory].decoration; }  // their opacity
     // While a match is being played an owner change is shown over a second (0x821f1c30).
     // 0x821f1c30
     void SetAnimateCaptures(bool animate) { mbAnimateCaptures = animate; }
