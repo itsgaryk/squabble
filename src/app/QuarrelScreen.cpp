@@ -112,7 +112,10 @@ void MoveFaceOffBadges() {
         return;
     }
     FightersToCorners();
-    if (q.localSide < 0) SetBadge(H().setup.localOwner, badge::kOnlooker);
+    if (q.localSide < 0) {
+        SetBadge(H().setup.localOwner, badge::kOnlooker);
+        if (H().fx) H().fx->RaiseInfoBar();
+    }
 }
 
 // What the Quarrel.* calls of the ceremony scripts do on this screen.

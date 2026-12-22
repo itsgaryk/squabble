@@ -120,6 +120,20 @@ TEST(GameHostDrivesTheMap) {
     CHECK_EQ(host.RetNextAnagramWords().size(), size_t{3});
 }
 
+// 0x821dc4b8: "You AND Ann", but only commas between more than two.
+TEST(AnagramSolversAreNamed) {
+    script::CQuarrelHost host(script::LogSink{});
+    std::string text;
+    host.SetDynamicTextSink([&](int, std::string_view t) { text = t; });
+    host.RetState().anagramAnd = "und";
+    host.RetState().anagramSolvers = {"You", "Ann"};
+    host.SetAnagramSolverNames();
+    CHECK_EQ(text, std::string("You UND Ann"));
+    host.RetState().anagramSolvers = {"You", "Ann", "Bob"};
+    host.SetAnagramSolverNames();
+    CHECK_EQ(text, std::string("You, Ann, Bob"));
+}
+
 TEST(QuarrelHostFlags) {
     script::CQuarrelHost host(script::LogSink{});
     game::SQuarrelResult result;

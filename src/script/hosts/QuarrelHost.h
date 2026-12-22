@@ -50,6 +50,7 @@ struct SQuarrelCeremonyState {
     std::string loserName;            // 0x827e49d4
     std::vector<std::string> names;   // players in the quarrel
     std::vector<std::string> words;   // their words
+    std::string anagramAnd = "and";           // GameText Script_And, between two names
     std::vector<std::string> anagramSolvers;  // 0x827e4964 names for SetAnagramSolverNames
 };
 
