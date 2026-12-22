@@ -13,6 +13,7 @@
 //
 // Which piece of the remaining decomp work owns each file is listed in quarrel-game
 // docs/decomp-status.md. Keep new state in the file that uses it.
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,6 +21,7 @@
 
 #include "app/MatchHost.h"
 #include "app/QuarrelScreen.h"
+#include "audio/GameSounds.h"
 #include "game/ArtificialController.h"
 #include "game/ArtificialTurn.h"
 #include "game/PlayerHuman.h"
@@ -28,8 +30,6 @@
 #include "ui/MatchHud.h"
 
 namespace app::match {
-
-enum class ESelect { Source, Target, Transfer };
 
 struct SHost {
     bool active = false;
@@ -47,25 +47,27 @@ struct SHost {
     float pacing = 1.0f;
     int matchesFinished = 0;
 
-    int assembleThread = -1;
     int ceremonyThread = -1;
-    std::string orderText;  // the who-goes-first result while its ceremony runs
+    std::string orderText;  // the order of play while its ceremony runs
     float ceremonyWait = 0.0f;
+    int tutorialThread = -1;  // Tutorial_Script
     float delay = 0.0f;
+    std::array<int, 4> lastOrder = {-1, -1, -1, -1};  // 0x827e4208: the match before
     float clock = 0.0f;      // match time since the last CGame::Update
-    bool pausedLastFrame = false;
+    bool pausedLastFrame = false;  // 0x8284b6b4
     int inputHold = 0;       // frames to ignore input after a menu closes
     bool playAgainOpened = false;
 
     // Local player's turn.
-    ESelect select = ESelect::Source;
     game::CPlayerHuman human;
     int cursor = -1;  // CMap +0x2c: the computer players move the same selector
     bool cursorByMouse = false;
     int source = -1;
     int target = -1;
-    int transferCount = 1;
-    std::optional<game::SPlayerMove> pendingMove;
+    int troopsMoved = 0;  // by the transfer in progress (+0x25c less the squad's troops)
+    int reselect = -1;    // the squad to select next, clicked while choosing a target
+    std::optional<game::SPlayerMove> pendingMove;  // the current player's decision for CGame
+    audio::CTimerSounds turnTimer;     // +0x2b0: the time left for the next move
     float autoDelay = 0.0f;
     game::SPlayerMove autoMove;
     // A computer player's turn: its move is chosen first, shown, then carried out.

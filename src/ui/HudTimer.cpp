@@ -12,7 +12,7 @@ CHudTimer::CHudTimer(CHudCanvas& canvas) {
 }
 
 void CHudTimer::Sync(const SHudModel& m) {
-    const bool on = m.visible && m.quarrel;
+    const bool on = m.visible;  // in a quarrel, or the clock of a timed turn on the map
     if (on && m.timer >= 0.0f) {
         CHudCanvas::SetText(mpTimer, std::to_string(static_cast<int>(m.timer)));
     } else {

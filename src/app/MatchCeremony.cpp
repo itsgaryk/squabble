@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "app/GameGlobals.h"
 #include "app/MatchState.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
@@ -48,6 +49,87 @@ bool CeremonyRunning(float dt) {
         return false;
     }
     return true;
+}
+
+namespace {
+
+// 0x8218e5cc: the opening of the level.
+const char* StartGameCeremony(const game::CGame& g) {
+    if (!g.RetIsChallengeLevel()) return "Ceremony_StartGame";
+    switch (g.RetChallengeType()) {
+    case game::EChallengeType::Domination: return "Ceremony_Domination_StartLevel";
+    case game::EChallengeType::Showdown: return "Ceremony_Showdown_StartLevel";
+    default: return "Ceremony_Challenge_StartLevel";
+    }
+}
+
+// 0x8218d400 / 0x8218d160: the level's result, after the ceremony that ended the match.
+void QueueLevelResult(const game::CGame& g) {
+    const game::SChallengeResult& result = g.RetChallengeResult();
+    if (!g.RetIsChallengeLevel() || !result.bValid) return;
+    if (!result.bCompleted) {
+        QueueCeremony("Ceremony_ChallengeFailed");
+        return;
+    }
+    switch (g.RetChallengeType()) {
+    case game::EChallengeType::Domination: QueueCeremony("Ceremony_Domination_LevelComplete"); break;
+    case game::EChallengeType::Showdown: QueueCeremony("Ceremony_Showdown_LevelComplete"); break;
+    default: QueueCeremony("Ceremony_Challenge_LevelComplete"); break;
+    }
+}
+
+constexpr float kFadeIn = 0.5f;         // 0x82002528: StartGame fades in from black (+0x2ec)
+constexpr float kWipedOutWait = 0.25f;  // +0x378
+
+void WipedOutCeremony(const game::CGame& g) {
+    int survivors = 0;
+    for (const int owner : g.RetPlayerOrder())
+        if (!g.RetIsEliminated(owner)) ++survivors;
+    if (survivors < 2 || g.RetIsChallengeOver()) {
+        H().delay = kWipedOutWait;
+        return;
+    }
+    const bool localOut = IsLocal(g.RetDefender());
+    QueueCeremony(localOut ? "Ceremony_PlayerWipedOutLose" : "Ceremony_PlayerWipedOutWin");
+    if (survivors == 2 && !localOut) QueueCeremony("Ceremony_2SurvivorsLeft");
+}
+
+}  // namespace
+
+void StartStateCeremony(game::EGameState prev, game::EGameState next) {
+    SHost& h = H();
+    const game::CGame& g = *Game();
+    using E = game::EGameState;
+    // 0x8218d718: a challenge that just ran out of targets ends with this quarrel.
+    if (prev == E::Quarrel && next != E::PlayerWipedOut && g.RetIsChallengeOver() && IsLocal(g.RetCurrentPlayer())) {
+        QueueCeremony("Ceremony_ChallengeOver");
+        QueueLevelResult(g);
+    }
+    switch (next) {
+    case E::StartGame:
+        h.delay = kFadeIn;
+        // The tutorial's script runs beside the match instead of holding it up.
+        if (h.setup.tutorial) h.tutorialThread = CGameGlobals::StartScriptThread("Tutorial_Script");
+        else RunCeremony(StartGameCeremony(g));
+        break;
+    case E::WhoGoesFirst: RunCeremony("Ceremony_WhoGoesFirstResults"); break;
+    case E::LevelAssemble: RunCeremony("Ceremony_LevelAssemble"); break;
+    case E::SuddenDeathCeremony: RunCeremony("Ceremony_SuddenDeathStart"); break;
+    case E::SuddenDeathResults: RunCeremony("Ceremony_SuddenDeathResults"); break;
+    case E::StartTurn:
+        RunCeremony(!IsLocal(g.RetCurrentPlayer()) ? "Ceremony_StartTurn"
+                    : g.RetIsChallengeMode()       ? "Ceremony_StartYourTurnChallenge"
+                                                   : "Ceremony_StartYourTurn");
+        break;
+    case E::Reinforcements: RunCeremony("Ceremony_Reinforcements"); break;
+    case E::EndTurn: RunCeremony("Ceremony_EndTurn"); break;
+    case E::PlayerWipedOut: WipedOutCeremony(g); break;
+    case E::GameOver:
+        QueueCeremony(g.RetIsDraw() ? "Ceremony_GameOverDraw" : "Ceremony_GameOverWon");
+        QueueLevelResult(g);
+        break;
+    default: break;
+    }
 }
 
 }  // namespace app::match

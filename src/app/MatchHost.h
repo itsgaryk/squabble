@@ -8,9 +8,8 @@
 //    gate (XBJam::CGameInput 0x8284aa58), as CPlayerHuman read them: select a
 //    squad, pick a target, attack or transfer troops, end the turn. The
 //    computer opponents are game::CArtificialController.
-//  * States wait for their ceremony scripts (Ceremony_StartTurn,
-//    Ceremony_StartYourTurn, Ceremony_EndTurn, the quarrel result
-//    ceremonies) the way the original polled RetIsThreadRunning.
+//  * States wait for their ceremony scripts (0x8218ccf0) the way the
+//    original polled RetIsThreadRunning.
 //  * Quarrels with the local player in them open the quarrel screen
 //    (CQuarrel's state machine, reported through
 //    script::CQuarrelHost::EnterQuarrelState for the tutorial latch).
@@ -18,10 +17,8 @@
 //    0x821395c8, restart 0x82139608, quit to menu 0x82139628, new match
 //    0x8284b6e0) are applied each frame. PlayAgainScene opens at the end.
 //
-// Squabble differences, all marked in the code: the selector jumps between
-// territories with the d-pad or left stick instead of the original's
-// free-moving arrow, and transfers pick their size with the d-pad before
-// Y confirms (the original moved troops one at a time with the right stick).
+// The selecting states, their transfers and the move clock are in MatchTurn; the
+// ceremony each state starts is in MatchCeremony.
 #include <array>
 #include <cstdint>
 #include <string>
@@ -43,15 +40,14 @@ struct SMatchSetup {
     // Persona (AIData list index, game::kPersona*) of each computer owner.
     std::array<int, 4> personas = {game::kPersonaGood, game::kPersonaBad, game::kPersonaImpulsive,
                                    game::kPersonaGood};
-    bool timer = true;          // quarrels against the clock (TimerSelectScene)
-    bool assemble = true;       // start with Ceremony_LevelAssemble
+    bool timer = true;          // 0x8284b5c1: moves and quarrels against the clock (TimerSelectScene)
     bool ceremonies = true;     // run the Ceremony_* scripts between states
-    bool skipWhoGoesFirst = false;
-    bool shuffleOrder = false;  // decide the order of play automatically (Quick Play: no word quarrel)
+    bool fixedOrder = false;    // owners play in seat order (tests); else CGame decides, as in the original
+    bool tutorial = false;      // match type 8: Tutorial_Script leads the match (0x821a2ff0)
     std::uint32_t seed = 0;     // 0: keep the shared generator's state
 };
 
-enum class EMatchPhase { None, Assembling, Playing, PlayAgain, Over };
+enum class EMatchPhase { None, Playing, PlayAgain, Over };
 
 class CMatchHost {
 public:
@@ -69,8 +65,9 @@ public:
     static const SMatchSetup& RetSetup();
     static game::CGame* RetGame();
     static int RetLocalOwner();
-    static int RetTransferSize();   // Game.RetTransferSize (0x821bb738)
+    static int RetTransferSize();   // Game.RetTransferSize (0x8218ab98)
     static std::string RetPlayerName(int owner);
+    static int RetPersona(int owner);  // AIData list index; -1 for a human
     static const ui::SHudModel& RetHud();
     // Matches finished since start-up (tests).
     static int RetMatchesFinished();
@@ -88,13 +85,9 @@ public:
     static void SetPacing(float scale);
 };
 
-// Pure helpers (tested without a match).
 namespace match {
 // Where the territories stand and where the current player's selector may stop now.
 std::vector<game::STerritorySpot> RetSelectorSpots();
-// Troops a transfer from iFrom to iTo may move (CMap::TransferTroop needs
-// 2+ troops in the source and 7 or fewer in the target).
-int MaxTransfer(int fromTroops, int toTroops);
 }  // namespace match
 
 }  // namespace app

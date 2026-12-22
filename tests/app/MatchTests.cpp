@@ -107,14 +107,6 @@ std::vector<XBJam::EInputButton> PathTo(const std::vector<game::STerritorySpot>&
 
 }  // namespace
 
-TEST(TransferLimits) {
-    // CMap::TransferTroop: 2+ troops in the source, 7 or fewer in the target.
-    CHECK_EQ(app::match::MaxTransfer(1, 3), 0);
-    CHECK_EQ(app::match::MaxTransfer(5, 3), 4);
-    CHECK_EQ(app::match::MaxTransfer(8, 6), 2);
-    CHECK_EQ(app::match::MaxTransfer(8, 8), 0);
-}
-
 // A seeded 2-player match played to the end: the local player's turns and
 // words go through the HUD input (autoplay presses the buttons and types the
 // words), the computer plays the other side, ceremonies run, the game ends
@@ -157,9 +149,7 @@ TEST(SeededMatchPlaysToCompletion) {
     // PlayAgainScene "Yes" (button 0, focused): the same match again.
     Frames(60);
     CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
-    CHECK(RunUntil([] { return app::CMatchHost::RetPhase() == app::EMatchPhase::Assembling ||
-                               app::CMatchHost::RetPhase() == app::EMatchPhase::Playing; },
-                   600));
+    CHECK(RunUntil([] { return app::CMatchHost::RetPhase() == app::EMatchPhase::Playing; }, 600));
     CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));
     Shutdown();
 }
@@ -175,7 +165,7 @@ TEST(LocalTurnThroughTheHud) {
     setup.level = "Q1_Forest_2Player";
     setup.numPlayers = 2;
     setup.seed = 99;
-    setup.skipWhoGoesFirst = true;  // the local player goes first
+    setup.fixedOrder = true;  // the local player goes first
     app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
     CHECK(app::CMatchHost::Start(setup));
     CHECK(RunUntil([] { return app::CMatchHost::RetHud().promptSelect; }, 60 * 120));
@@ -263,6 +253,79 @@ TEST(LocalTurnThroughTheHud) {
     Shutdown();
 }
 
+// DECOMP-89: the tutorial from MatchTypeScene, followed the way its script asks to the end of the
+// match: the marked territories, two troops across, a word in every quarrel.
+TEST(TutorialPlaysFromTheMenus) {
+    if (!HaveAssets("TutorialPlaysFromTheMenus")) return;
+    CHECK(Boot());
+    ui::CFrontEnd* frontEnd = app::CFrontEndHost::RetFrontEnd();
+    CHECK(frontEnd->NavigateFirst("MatchTypeScene.xur"));
+    Frames(60);
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_DPAD_DOWN));
+    Frames(30);
+    CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
+    CHECK(RunUntil([] { return app::CMatchHost::RetActive(); }, 120));
+    if (!app::CMatchHost::RetActive()) return Shutdown();
+    const app::SMatchSetup& setup = app::CMatchHost::RetSetup();
+    CHECK(setup.tutorial);
+    CHECK(!setup.timer);
+    CHECK_EQ(setup.level, std::string("Q0_Paradise_3Player"));
+    CHECK_EQ(setup.numPlayers, 3);
+    game::CGame* g = app::CMatchHost::RetGame();
+    script::CGameHost& host = app::CGameGlobals::RetGameHost();
+    const int before = app::CMatchHost::RetMatchesFinished();
+    int marked = 0, transfers = 0;
+    game::EGameState last = game::EGameState::NoState;
+    const bool finished = RunUntil(
+        [&] {
+            const game::EGameState state = g->RetState();
+            if (state == game::EGameState::Transfer && last != state) ++transfers;
+            last = state;
+            // A press every half second, like a player.
+            if (static_cast<long>(gClock * 60.0 + 0.5) % 30 != 0) return app::CMatchHost::RetMatchesFinished() > before;
+            const ui::SHudModel& hud = app::CMatchHost::RetHud();
+            const script::SPlayPal& pal = host.RetPlayPal();
+            if (pal.waitForConfirm && !pal.tips.empty()) {
+                app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
+            } else if (hud.quarrel) {
+                if (hud.promptBackup) app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_X);
+                else if (hud.quarrelPrompts && hud.rows.size() > 1 && !hud.rows[1].letters.empty())
+                    app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+                else if (hud.quarrelPrompts && !hud.rows.empty()) {
+                    const bool attacks = g->RetCurrentPlayer() == 0;
+                    const int squad = attacks ? g->RetMoveFrom() : g->RetMoveTo();
+                    const auto words = app::CGameGlobals::RetWordList().RetWordsFromLetters(
+                        3.0f, hud.rows[0].letters, g->RetMap().RetTerritory(squad).RetNumTroops());
+                    const auto best = std::max_element(words.begin(), words.end(), [](const auto& l, const auto& r) {
+                        return game::CWordList::RetScoreForWord(l) < game::CWordList::RetScoreForWord(r);
+                    });
+                    if (best != words.end()) app::CMatchHost::InjectText(*best);
+                }
+            } else if (!g->RetTutorialSuspended() && hud.promptTransfer) {
+                app::CMatchHost::InjectButton(app::CMatchHost::RetTransferSize() < 2 ? XBJam::INPUT_BUTTON_DPAD_UP
+                                                                                    : XBJam::INPUT_BUTTON_Y);
+            } else if (!g->RetTutorialSuspended() && hud.promptEndTurn) {
+                app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+            } else if (!g->RetTutorialSuspended()) {
+                for (int i = 0; i < static_cast<int>(hud.territories.size()); ++i)
+                    if (hud.territories[i].flashing) {
+                        const ui::SHudTerritory& t = hud.territories[i];
+                        app::CMatchHost::PushPointer(t.x, t.y, true, true);
+                        ++marked;
+                    }
+            }
+            return app::CMatchHost::RetMatchesFinished() > before;
+        },
+        60 * 60 * 10);
+    std::printf("tutorial: %d transfers, %d quarrels, state %s after %.0f s\n", transfers, g->RetNumQuarrels(),
+                game::RetGameStateName(g->RetState()), gClock);
+    CHECK(finished);
+    CHECK_EQ(transfers, 2);
+    CHECK(marked > 0);
+    CHECK_EQ(g->RetGameWinner(), 0);
+    Shutdown();
+}
+
 namespace {
 
 using app::match::EOnlookerCall;
@@ -277,11 +340,12 @@ bool StartQuarrel(int players, const std::function<bool(int attacker, int defend
     setup.level = players == 2 ? "Q1_Forest_2Player" : "Q0_Paradise_4Player";
     setup.numPlayers = players;
     setup.seed = 99;
-    setup.assemble = setup.ceremonies = false;
-    setup.skipWhoGoesFirst = true;
+    setup.ceremonies = false;
+    setup.fixedOrder = true;
     app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
     if (!app::CMatchHost::Start(setup)) return false;
-    Frames(5);
+    const game::CGame* g = app::CMatchHost::RetGame();
+    if (!RunUntil([g] { return g->RetState() == game::EGameState::SelectingTerritory; }, 120)) return false;
     app::match::SHost& h = app::match::H();
     const game::CMap& map = app::CMatchHost::RetGame()->RetMap();
     for (int from = 0; from < map.RetNumTerritories(); ++from)

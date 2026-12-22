@@ -413,7 +413,10 @@ void ShowWinner() {
     std::vector<std::string> scripts = {ResultCeremony()};
     if (r.eWinner != game::EQuarrelWinner::None && !r.bNoWords) {
         const bool draw = r.bDecidedOnTime || r.bIdenticalWords;
-        if (draw) SetCamera(CGameCamera::kQuarrelHold);
+        if (draw) {
+            SetCamera(CGameCamera::kQuarrelHold);
+            RumbleFighter(3);  // 0x821e1350
+        }
         ShowReactions(draw);
         CGameGlobals::RetQuarrelHost().PopWinnerBubble();
         CGameGlobals::RetQuarrelHost().PopLoserBubble();
@@ -520,6 +523,7 @@ void UpdateResultState(float dt) {
         if (cs.avatarWinCeremony) {  // the draw is decided
             cs.avatarWinCeremony = false;
             if (!q.multi) ShowReactions(false);
+            if (q.localSide == (AttackerWon() ? 0 : 1)) RumbleFighter(3);  // 0x821e8a3c
         }
         if (RetScriptRunning()) break;
         if (H().fx) H().fx->ClearResult();

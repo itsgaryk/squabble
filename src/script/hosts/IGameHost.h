@@ -99,11 +99,12 @@ public:
     virtual void StopLightRays() = 0;
 
     // 0x821879e0 Game.DarkenTo
-    // Sets the target screen darkening (0x8285030c = 0x82850310 = amount * 0.5).
+    // The darkening sheet fades to `amount` (+0x30c) in half a second (+0x310).
     virtual void DarkenTo(float amount) = 0;
 
     // 0x82187ab8 Game.ReadyStormLevel
-    // Game object 0x82187a28: prepares the storm level ceremony.
+    // 0x82187a28: the winner's avatar and the others take their places while the winner's troops
+    // fill the level.
     virtual void ReadyStormLevel() = 0;
 
     // 0x82187ae8 Game.SetFinalPlacing
@@ -124,15 +125,15 @@ public:
     virtual std::string RetPlayerKnockedOutCeremony() = 0;
 
     // 0x821898d8 Game.SuddenDeath
-    // Starts sudden death (0x827272e0 on the session) and makes the little people wave.
+    // Counts a sudden death (statistic 0x4c) for the player whose turn it is.
     virtual void SuddenDeath() = 0;
 
     // 0x821899f0 Game.StartYouWipedOutTransfer
-    // Starts the troop transfer after a player was wiped out (0x82189928).
+    // The local player is out: the chest with their spoils flies to the winner (0x82189928).
     virtual void StartYouWipedOutTransfer() = 0;
 
     // 0x82187b70 Game.EndYouWipedOutTransfer
-    // Ends that transfer (0x821c8a28).
+    // Their avatar leaves (action 9).
     virtual void EndYouWipedOutTransfer() = 0;
 
     // 0x82187bb0 Game.RetAchievementUnlocked
@@ -200,7 +201,7 @@ public:
     virtual void TutorialProceed() = 0;
 
     // 0x8218a1b0 Game.SetTerritoryFlashing
-    // Tutorial: flash a territory.
+    // Tutorial: flash a territory, the only one its player can choose then (-1: none).
     virtual void SetTerritoryFlashing(int territory, bool flashing) = 0;
 
     // 0x8218a360 Game.RetState

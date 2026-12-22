@@ -140,8 +140,13 @@ TEST(ComputerPlayersTakeTheirTime) {
         CHECK(Near(fTime, 0.5f));
         CHECK(RunStep(turn, map, rng, fTime) == EStep::MoveSelector);
         CHECK(RunStep(turn, map, rng, fTime) == EStep::SelectTarget);
+        const float fTroopTime = iPersona == kPersonaGood ? 0.25f : 0.5f;
+        CHECK(RunStep(turn, map, rng, fTime) == EStep::MoveTroop);
+        CHECK(Near(fTime, 1.0f));
+        CHECK(RunStep(turn, map, rng, fTime) == EStep::MoveTroop);
+        CHECK(Near(fTime, fTroopTime));
         CHECK(RunStep(turn, map, rng, fTime) == EStep::Commit);
-        CHECK(Near(fTime, iPersona == kPersonaGood ? 1.5f : 2.0f));
+        CHECK(Near(fTime, fTroopTime));
         CHECK(RunStep(turn, map, rng, fTime) == EStep::Decide);
         CHECK(Near(fTime, 1.0f));
     }

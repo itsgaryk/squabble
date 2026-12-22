@@ -169,8 +169,8 @@ TEST(FrontEndStartsALocalGame) {
     CHECK(app::CGameGlobals::RetGame() != nullptr);
     CHECK(app::CGameGlobals::RetLevel() != nullptr);
     // docs/DIFFERENCES.md, automatic-order: no word quarrel before the first turn.
-    CHECK(app::CMatchHost::RetSetup().shuffleOrder);
-    CHECK(app::CMatchHost::RetSetup().skipWhoGoesFirst);
+    CHECK(!app::CMatchHost::RetSetup().fixedOrder);
+    CHECK(!app::CMatchHost::RetSetup().timer);  // 0x82155560: Quick Play has no clock
     CGlobals::Shutdown();
     app::CGameGlobals::Uninstall();
 }

@@ -85,7 +85,7 @@ void StartLocalGame(CGame& game, const SLevelData& level, std::vector<int> order
     game.Create(level);
     game.SetPlayerOrder(std::move(order));
     SGameOptions o;
-    o.bSkipWhoGoesFirst = true;
+    o.bKeepOrder = true;
     o.iLocalOwner = 0;
     game.SetOptions(o);
     game.StartGame();
@@ -259,12 +259,11 @@ TEST(PrisonersChallengeScoresPrisoners) {
     c.moves = {Attack(0, 1)};
     c.winners = {EQuarrelWinner::Attacker};
     game.RunToCompletion(c, 200);
-    // A is reinforced to 3 at the start of the turn, so 5 - 3 = 2 defenders
-    // are taken prisoner.
-    CHECK_EQ(game.RetMap().RetPlayerData().RetPrisoners(0), 2);
+    // New troops only come at the end of a turn: 5 - 2 = 3 prisoners.
+    CHECK_EQ(game.RetMap().RetPlayerData().RetPrisoners(0), 3);
     CHECK(game.RetIsChallengeOver());
-    CHECK_EQ(game.RetChallengeResult().iScore, 2);
-    CHECK(game.RetChallengeResult().eMedal == EMedal::Silver);
+    CHECK_EQ(game.RetChallengeResult().iScore, 3);
+    CHECK(game.RetChallengeResult().eMedal == EMedal::Gold);
 }
 
 TEST(ShowdownCountsAttacksLowerIsBetter) {
@@ -348,11 +347,11 @@ TEST(TutorialSuspendBeforeChange) {
     game.Create(MakeRing(4, 2, 2));
     game.SetPlayerOrder({0, 1});
     CHECK(!game.SuspendAt("NoSuchState", true));
-    CHECK(game.SuspendAt("WhoGoesFirst", true));
+    CHECK(game.SuspendAt("LevelAssemble", true));
     game.StartGame();
     CScriptedController c;
-    game.Update(c);  // StartGame -> WhoGoesFirstCeremony
-    CHECK(game.RetState() == EGameState::WhoGoesFirstCeremony);
+    game.Update(c);  // StartGame -> WhoGoesFirst
+    CHECK(game.RetState() == EGameState::WhoGoesFirst);
     CHECK(!game.RetTutorialSuspended());
     game.Update(c);  // diverted
     CHECK(game.RetState() == EGameState::TutorialSuspend);
@@ -362,7 +361,7 @@ TEST(TutorialSuspendBeforeChange) {
     game.TutorialProceed();
     CHECK(!game.RetTutorialSuspended());
     game.Update(c);
-    CHECK(game.RetState() == EGameState::WhoGoesFirst);
+    CHECK(game.RetState() == EGameState::LevelAssemble);
 }
 
 TEST(TutorialSuspendAfterChange) {
@@ -370,7 +369,7 @@ TEST(TutorialSuspendAfterChange) {
     game.Create(MakeRing(4, 2, 2));
     game.SetPlayerOrder({0, 1});
     SGameOptions o;
-    o.bSkipWhoGoesFirst = true;
+    o.bKeepOrder = true;
     game.SetOptions(o);
     game.SuspendAt(EGameState::SelectingTerritory, false);
     game.StartGame();
@@ -383,7 +382,7 @@ TEST(TutorialSuspendAfterChange) {
     game.TutorialProceed();
     CHECK(!game.RetTutorialSuspended());
     game.Update(c);
-    CHECK(game.RetState() == EGameState::EndTurn);  // no scripted move: the turn ends
+    CHECK(game.RetState() == EGameState::Reinforcements);  // no scripted move: the turn ends
 }
 
 TEST(TutorialScriptsTheComputerMovesAndWords) {
@@ -396,7 +395,7 @@ TEST(TutorialScriptsTheComputerMovesAndWords) {
     game.Create(level);
     game.SetPlayerOrder({1, 0});
     SGameOptions o;
-    o.bSkipWhoGoesFirst = true;
+    o.bKeepOrder = true;
     o.iLocalOwner = 0;
     o.bTutorial = true;
     game.SetOptions(o);

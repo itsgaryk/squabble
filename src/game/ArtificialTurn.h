@@ -27,7 +27,8 @@ public:
         Decide,          // ask the player for a move and pass it to SetMove
         MoveSelector,    // RetSelector changed
         SelectSource,    // the squad is chosen
-        SelectTarget,    // a transfer's target is chosen; its troops are counted out
+        SelectTarget,    // a transfer's target is chosen
+        MoveTroop,       // one troop of the transfer crosses
         Commit,          // carry the move out
     };
 

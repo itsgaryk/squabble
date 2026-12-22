@@ -14,6 +14,7 @@
 #include "game/WordList.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
+#include "input/TactileFeedback.h"
 #include "ui/CardRows.h"
 #include "ui/CeremonyHud.h"
 #include "ui/PointerHit.h"
@@ -337,6 +338,8 @@ void UpdateClock(float dt) {
     q.elapsed += dt;
     if (q.timed) {
         q.timer.Update(dt);
+        constexpr float kLastSeconds = 6.0f;  // the clock shows 5: 0x821e9138
+        if (before >= kLastSeconds && q.timer.RetTimeLeft() < kLastSeconds && q.submitted) RumbleFighter(3);
         UpdateNerves(before);
     }
     UpdateAnswers(dt);
@@ -427,8 +430,14 @@ void BadWord(const std::string& word) {
     else EnterQuarrelState(EQuarrelState::BadWordEntered);
 }
 
+// 0x821e6374 to 0x821e7280: each change of the word is felt as well as heard.
+void WordChanged(std::string_view cue) {
+    CGameGlobals::PlaySound(cue);
+    RumbleFighter(1);
+}
+
 void AddLetter(ui::CWordEntry::EAdd added) {
-    if (added == ui::CWordEntry::EAdd::Added) CGameGlobals::PlaySound("Letter_Selected");
+    if (added == ui::CWordEntry::EAdd::Added) WordChanged("Letter_Selected");
     else if (added == ui::CWordEntry::EAdd::NotEnoughTroops) NotEnoughUnits();
 }
 
@@ -444,7 +453,7 @@ void HandlePointer(SInput& in) {
     if (hit.row == 0) {
         in.a = true;
     } else if (hit.row == 1) {
-        if (e.RemoveAt(hit.card)) CGameGlobals::PlaySound("Letter_Deleted");
+        if (e.RemoveAt(hit.card)) WordChanged("Letter_Deleted");
     } else {
         switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
         case ui::pointer::EPrompt::SelectLetter: in.a = true; break;
@@ -476,14 +485,14 @@ void HandleWordEntry(SInput& in) {
         CGameGlobals::PlaySound("Letter_Indicated");
     }
     if (in.a) AddLetter(e.AddAtCursor());
-    if ((in.b || in.backspace) && e.Backspace()) CGameGlobals::PlaySound("Letter_Deleted");
+    if ((in.b || in.backspace) && e.Backspace()) WordChanged("Letter_Deleted");
     if (in.lb && !e.RetWord().empty()) {
         e.Clear();
-        CGameGlobals::PlaySound("Word_Clear");
+        WordChanged("Word_Clear");
     }
     if (in.rb) {
         e.Jumble(CGameGlobals::RetRandom());
-        CGameGlobals::PlaySound("Letter_Shuffle");
+        WordChanged("Letter_Shuffle");
         SideAction(q.localSide, kShuffleAction);
         EnterQuarrelState(EQuarrelState::Jumble);
         return;
@@ -618,6 +627,11 @@ bool RetScriptRunning() {
 }
 
 // 0x821dda78 CQuarrel::EnterState, up to the answers; EnterResultState has the rest.
+void RumbleFighter(int pattern) {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.localSide >= 0 && !q.multi) CGameGlobals::RetTactileFeedback().SetPattern(pattern);
+}
+
 void EnterQuarrelState(EQuarrelState state) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
@@ -641,6 +655,7 @@ void EnterQuarrelState(EQuarrelState state) {
         if (previous != EQuarrelState::ShowingStartCeremony) break;
         BeginWords();
         StartQuarrelMusic();
+        RumbleFighter(2);  // 0x821de53c
         break;
     case EQuarrelState::BadWordEntered:
         ShowBadWord();

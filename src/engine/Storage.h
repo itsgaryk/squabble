@@ -16,7 +16,7 @@
 //   67..78     domination best word IQ, by level id
 //   79..87     showdown fewest attacks, by level id, 0 until won
 //   88..99     challenge best score, by level id
-//   100        a match was played (0x8218e4a8)
+//   100        the tutorial was played to the end (0x8218e4a8)
 //   101, 102   quarrel counters (0x821e39d0, 0x821dda78)
 //   8..30      play pal tips already shown, by tip (0x821d13f0..0x821d32f0)
 #pragma once
@@ -33,6 +33,7 @@ class CStorage {
 public:
     static constexpr int kNumValues = 103;  // at 0x821eed4c
     static constexpr int kVibration = 1;
+    static constexpr int kTutorialDone = 100;
     static constexpr int kCameraX = 3;
     static constexpr int kCameraY = 4;
     static constexpr int kCameraMode = 6;
