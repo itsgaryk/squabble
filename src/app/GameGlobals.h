@@ -99,6 +99,9 @@ public:
 
     // ---- singletons (CGlobals getters) ---------------------------------
     static game::CRandom& RetRandom();                      // 0x821a21e8
+    // 0x821d1bc0: the unit type of the play pal and of the player's units (ELittleSkin). Drawn
+    // once, when the game starts (0x821d1430).
+    static int RetPlayPalSkin();
     static game::CAIData& RetAIData();                      // 0x821a2208
     static script::CAvatarCameraData& RetAvatarCameraData(); // 0x821a2218
     static script::CGameCameraData& RetGameCameraData();

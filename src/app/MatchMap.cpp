@@ -221,8 +221,9 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
     };
     const int phase = state == EGameState::SelectingTerritory ? 1 : 2;
     const int source = H().source;
-    // A turn's choosing starts with everyone standing as their territory is left (0x821be900).
-    if (gChoosing == 0)
+    // Choosing a squad starts with everyone standing as their territory is left (0x821be900), also
+    // when a choice was taken back.
+    if (gChoosing == 0 || (phase == 1 && gChoosing == 2))
         for (int i = 0; i < count; ++i) left(i);
     if (phase == 2 && gChoosing == 1 && source >= 0 && source < count) {
         picked(source);

@@ -447,22 +447,7 @@ void CLittlePeopleView::SetSkin(int owner, ELittleSkin skin) {
     maSkins[owner] = skin;
 }
 
-// 0x821a2ff0: player 0 gets a random skin, the others a random skin no
-// earlier player has.
-void CLittlePeopleView::RandomiseSkins(uint32_t seed) {
-    mRandom.seed(seed ? seed : 1);
-    for (int player = 0; player < 4; ++player) {
-        for (;;) {
-            const auto skin = static_cast<ELittleSkin>(RandInt(kNumPlayableSkins));
-            bool used = false;
-            for (int other = 0; other < player; ++other) used |= maSkins[other] == skin;
-            if (!used) {
-                maSkins[player] = skin;
-                break;
-            }
-        }
-    }
-}
+void CLittlePeopleView::SetRandomSeed(uint32_t seed) { mRandom.seed(seed ? seed : 1); }
 
 float CLittlePeopleView::RandFloat(float max) {
     return std::uniform_real_distribution<float>(0.0f, std::max(max, 0.0f))(mRandom);

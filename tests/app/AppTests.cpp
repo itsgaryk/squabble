@@ -104,11 +104,14 @@ TEST(GameHostDrivesTheMap) {
     services.game = [&g] { return &g; };
     services.random = &random;
     services.playSound = [&cues](std::string_view cue) { cues.emplace_back(cue); };
+    std::vector<int> shown;
+    services.territoryAdded = [&shown](int territory) { shown.push_back(territory); };
     script::CGameHost host(services, {});
-    CHECK(host.AddTerritory());   // one of two revealed, more remain
-    CHECK(!host.AddTerritory());  // last one
-    CHECK(!host.AddTerritory());
+    CHECK(host.AddTerritory());
+    CHECK(host.AddTerritory());
+    CHECK(!host.AddTerritory());  // none left
     CHECK_EQ(cues.size(), size_t{2});
+    CHECK(shown == std::vector<int>({0, 1}) || shown == std::vector<int>({1, 0}));
     int added = 0;
     while (host.AddLittlePerson(0.0f)) ++added;
     CHECK_EQ(added, 4);

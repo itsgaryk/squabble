@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace platform {
@@ -10,6 +11,7 @@ namespace {
 SDL_Window* g_window = nullptr;
 SDL_GLContext g_glContext = nullptr;
 Uint64 g_startTicks = 0;
+bool g_gamepadLost = false;
 } // namespace
 
 bool Init(const Config& config) {
@@ -41,10 +43,13 @@ void Shutdown() {
     SDL_Quit();
 }
 
+bool TakeGamepadLost() { return std::exchange(g_gamepadLost, false); }
+
 bool PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED) g_gamepadLost = true;
     }
     return true;
 }

@@ -15,6 +15,7 @@
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
 #include "app/MatchState.h"
+#include "app/MatchTurn.h"
 #include "app/QuarrelScreen.h"
 #include "engine/Globals.h"
 #include "engine/System.h"
@@ -310,8 +311,11 @@ TEST(TutorialPlaysFromTheMenus) {
                     app::CMatchHost::InjectText(refused ? word : word.substr(0, 1));
                 }
             } else if (!g->RetTutorialSuspended() && hud.promptTransfer) {
-                app::CMatchHost::InjectButton(app::CMatchHost::RetTransferSize() < 2 ? XBJam::INPUT_BUTTON_DPAD_UP
-                                                                                    : XBJam::INPUT_BUTTON_Y);
+                const bool moved = app::CMatchHost::RetTransferSize() == 2;
+                CHECK_EQ(hud.promptSelect, moved);  // only two may go
+                CHECK(!hud.promptDeselect);
+                const auto out = app::match::TransferUpIsOut() ? XBJam::INPUT_BUTTON_DPAD_UP : XBJam::INPUT_BUTTON_DPAD_DOWN;
+                app::CMatchHost::InjectButton(moved ? XBJam::INPUT_BUTTON_Y : out);
             } else if (!g->RetTutorialSuspended() && hud.promptEndTurn) {
                 app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
             } else if (!g->RetTutorialSuspended()) {
@@ -346,7 +350,7 @@ using game::EQuarrelState;
 
 // A quarrel on its own: the match host is not updated, so the test drives every frame of it.
 // The local player is owner 0.
-bool StartQuarrel(int players, const std::function<bool(int attacker, int defender)>& wanted) {
+bool StartQuarrel(int players, const std::function<bool(int attacker, int defender)>& wanted, bool outnumbered = false) {
     app::SMatchSetup setup;
     setup.level = players == 2 ? "Q1_Forest_2Player" : "Q0_Paradise_4Player";
     setup.numPlayers = players;
@@ -364,6 +368,7 @@ bool StartQuarrel(int players, const std::function<bool(int attacker, int defend
             const int attacker = map.RetTerritory(from).RetOwnership(), defender = map.RetTerritory(to).RetOwnership();
             if (attacker < 0 || defender < 0 || !wanted(attacker, defender)) continue;
             if (map.RetSelectionType(from, to) != game::ESelectionType::Attack) continue;
+            if (outnumbered && map.RetTerritory(to).RetNumTroops() >= map.RetTerritory(from).RetNumTroops()) continue;
             h.moveFrom = from;
             h.moveTo = to;
             h.moveAttacker = attacker;
@@ -406,15 +411,15 @@ std::string NoWord() {
 
 }  // namespace
 
-// A computer that is outnumbered and has a backup troop calls it before the letters are dealt.
+// A computer that is outnumbered and has backup troops calls one before the letters are dealt.
 TEST(ComputerCallsItsBackupTroop) {
     if (!HaveAssets("ComputerCallsItsBackupTroop")) return;
     CHECK(Boot());
     CHECK(StartQuarrel(2, [](int attacker, int defender) {
         if (attacker != 0) return false;
-        app::CMatchHost::RetGame()->RetMap().RetPlayerData().AddSpoilsOfWar(defender, 50);
+        app::CMatchHost::RetGame()->RetMap().RetPlayerData().AddSpoilsOfWar(defender, 250);  // with more than four it always does
         return true;
-    }));
+    }, true));
     const game::CMap& map = app::CMatchHost::RetGame()->RetMap();
     const int defender = map.RetTerritory(app::match::H().moveTo).RetOwnership();
     const int before = map.RetTerritory(app::match::H().moveTo).RetNumTroops();

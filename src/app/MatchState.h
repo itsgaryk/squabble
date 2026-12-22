@@ -17,6 +17,7 @@
 // Which piece of the remaining decomp work owns each file is listed in quarrel-game
 // docs/decomp-status.md. Keep new state in the file that uses it.
 #include <array>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -77,6 +78,8 @@ struct SHost {
     // A computer player's turn: its move is chosen first, shown, then carried out.
     game::CArtificialTurn aiTurn;
     std::optional<game::SPlayerMove> aiMove;
+    std::deque<int> aiLooks;  // squads the selector still visits before aiMove
+    bool aiMoveWaits = false;  // aiMove is decided and comes after the visits
     // The move CGame took (map +0x34 / +0x30) and its sides' owners.
     int moveFrom = -1, moveTo = -1;
     int moveAttacker = -1, moveDefender = -1;

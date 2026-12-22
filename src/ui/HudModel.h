@@ -112,7 +112,7 @@ struct SHudModel {
     int arrowsFrom = -1;       // the selected squad
     std::vector<int> arrowsTo; // where it can go; one territory during a transfer
     bool transferArrows = false;  // the up and down arrows between the two squads instead
-    bool transferOut = false, transferIn = false;  // which of them still can be used
+    bool transferUp = false, transferDown = false;  // which of them still can be used
     bool promptSelect = false, promptDeselect = false, promptEndTurn = false;
     bool promptEndTurnCentre = false;  // nothing left to do: pulses in the centre
     bool promptTransfer = false;       // transfer mode: confirm / cancel

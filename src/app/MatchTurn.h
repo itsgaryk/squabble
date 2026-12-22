@@ -15,6 +15,8 @@ ESelect RetSelect();
 void ResetSelection();
 // Moves one troop to the target, or back, with its sound.
 bool MoveTroop(bool bOut);
+// Up on the pad sends a troop to the squad further from the camera, whichever of the two was chosen first.
+bool TransferUpIsOut();
 // Y ends the turn, except in challenge mode and while the tutorial forbids it (0x821d0620).
 bool RetMayEndTurn();
 bool TutorialAllows(int territory);

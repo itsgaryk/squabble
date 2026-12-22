@@ -5,6 +5,8 @@
 //
 //   1.5 s at the start of a turn, then for every move:
 //   0.5 s, the selector walks to the squad (0.3 s a step), 1 s once there
+//   (all but the players with precise cursor movement, AIData field 24, also walk to the squads
+//   they looked at and decided not to use, and decide again there)
 //   the squad is selected
 //   1 s, perhaps a hesitation, the selector jumps to the target, 0.5 s
 //   attack: the quarrel starts, and 1.5 s pass before the next decision
@@ -36,6 +38,8 @@ public:
     void StartTurn();
     // aiPath: TerritoryPath from iSelector to move.iFrom.
     void SetMove(const SPlayerMove& move, int iPersona, int iSelector, std::vector<int> aiPath);
+    // The same walk to a squad it will not use; the next step after it is Decide.
+    void SetLook(int iSelector, std::vector<int> aiPath);
     // At most one step a call.
     EStep Update(float fDeltaTime, const CMap& map, CRandom& rng);
     int RetSelector() const { return m_iSelector; }
@@ -49,6 +53,7 @@ private:
     float m_fWait = 0.0f;  // +0x74 and +0x118, which the original counts down one after the other
     SPlayerMove m_move;
     int m_iPersona = 0;
+    bool m_bLook = false;           // +0x100 is -1: there is no target
     int m_iSelector = -1;           // +0x104
     std::deque<int> m_aiPath;       // +0x10c
     bool m_bHesitated = false;      // +0x124

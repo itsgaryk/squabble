@@ -637,7 +637,6 @@ void EnterResultState(EQuarrelState state) {
     switch (state) {
     case EQuarrelState::TransitionAfterBothWords:
         Resolve();
-        audio::CGameSounds::StopMusic();
         CGameGlobals::PlaySound(q.multi ? "Sudden_Death_Results_Drama" : "Results_Drama");
         if (q.multi) break;
         SetCamera(CGameCamera::kQuarrelKick);

@@ -307,7 +307,7 @@ CPlayPalView::CPlayPalView(XBJam::CRenderManager& manager) : mp(std::make_unique
         mp->balloon->SetAnchor({0.5f, 0.5f});
         mp->balloon->SetDepth(1);
     }
-    mp->skin = static_cast<ELittleSkin>(CGameGlobals::RetRandom().RetRandInt(kNumPlayableSkins - 1));
+    mp->skin = static_cast<ELittleSkin>(CGameGlobals::RetPlayPalSkin());
 }
 
 CPlayPalView::~CPlayPalView() {

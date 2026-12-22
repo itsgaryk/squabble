@@ -75,7 +75,8 @@ void QueueLevelResult(const game::CGame& g) {
     const game::SChallengeResult& result = g.RetChallengeResult();
     if (!g.RetIsChallengeLevel() || !result.bValid) return;
     if (!result.bCompleted) {
-        QueueCeremony("Ceremony_ChallengeFailed");
+        // A lost cup or showdown only has the end of the match.
+        if (g.RetChallengeType() == game::EChallengeType::Challenge) QueueCeremony("Ceremony_ChallengeFailed");
         return;
     }
     switch (g.RetChallengeType()) {

@@ -34,17 +34,23 @@ bool CGameHost::GetCameraFinished() {
 int CGameHost::RetCurrentPlayerID() { return miTurnPlayer; }
 
 // 0x821871a0 -> CMap 0x821ba7f0: the level assemble ceremony reveals the
-// territories one at a time, with the "Territory_Created" cue, and keeps
-// calling while this returns true.
+// territories one at a time in a random order, with the "Territory_Created" cue, and keeps
+// calling until this finds none left.
 bool CGameHost::AddTerritory() {
     game::CGame* g = Game();
     if (!g) return false;
     const int total = g->RetMap().RetNumTerritories();
-    if (miTerritoriesAdded >= total) return false;
-    if (mServices.territoryAdded) mServices.territoryAdded(miTerritoriesAdded);
+    if (miTerritoriesAdded >= total || !mServices.random) return false;
+    mabTerritoryAdded.resize(static_cast<size_t>(total));
+    int territory;
+    do {
+        territory = mServices.random->RetRandInt(total - 1);
+    } while (mabTerritoryAdded[static_cast<size_t>(territory)]);
+    mabTerritoryAdded[static_cast<size_t>(territory)] = true;
     ++miTerritoriesAdded;
+    if (mServices.territoryAdded) mServices.territoryAdded(territory);
     if (mServices.playSound) mServices.playSound("Territory_Created");
-    return miTerritoriesAdded < total;
+    return true;
 }
 
 // 0x821871e8 -> CMap 0x821ba948(flag != 0)
