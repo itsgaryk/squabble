@@ -53,7 +53,9 @@ struct SPeople {
     CEntityManager entities;
     app::CLittlePeopleView people{renderer, *tree};
 
-    SPeople() {
+    game::CMap map;
+
+    explicit SPeople(int first = 3, int second = 3) {
         CEntity3D::SetDefaultRenderTree(tree);
         effects::SContext context;
         context.renderer = &renderer;
@@ -69,11 +71,10 @@ struct SPeople {
             level.objects.push_back(object);
             game::STerritoryInfo info;
             info.iPlayer = i;
-            info.iStartingPeople = 3;
+            info.iStartingPeople = i == 0 ? first : second;
             data.aTerritories.push_back(info);
         }
         people.Build(level, 0);
-        game::CMap map;
         map.Create(data);
         map.ResetTroopsToStart();
         people.Sync(map, false);
@@ -88,6 +89,33 @@ struct SPeople {
 };
 
 }  // namespace
+
+// 0x821bec60, 0x821b17e8: a smaller squad that wins takes the rest prisoner. They keep their own
+// looks in the winner's clothes, and are the first to go when the squad loses people.
+TEST(LittlePeopleTakePrisoners) {
+    SPeople s(2, 5);
+    const app::ELittleSkin own = s.people.RetSkin(0), other = s.people.RetSkin(1);
+    CHECK(own != other);
+    s.map.AttackerWins(0, 1);
+    s.people.Sync(s.map, false);
+    CHECK_EQ(s.map.RetTerritory(1).RetNumTroops(), 4);  // three prisoners, and one who moved in
+    for (int i = 0; i < 4; ++i) {
+        CHECK_EQ(s.people.RetCaptor(1, i), i < 3 ? static_cast<int>(own) : -1);
+        CHECK(s.people.RetPersonSkin(1, i) == (i < 3 ? other : own));
+    }
+    CHECK_EQ(s.people.RetCaptor(0, 0), -1);
+
+    // Prisoners move first, and somebody of the squad's own stays.
+    SPeople back(2, 5);
+    back.map.AttackerWins(0, 1);
+    back.people.Sync(back.map, false);
+    back.map.DefenderWins(1, 0);  // four against one: three change sides
+    back.people.Sync(back.map, false);
+    CHECK_EQ(back.map.RetTerritory(0).RetNumTroops(), 4);
+    CHECK_EQ(back.people.RetCaptor(0, 0), -1);
+    CHECK_EQ(back.people.RetCaptor(0, 1), static_cast<int>(own));
+    CHECK_EQ(back.people.RetCaptor(1, 0), -1);  // the one left is not a prisoner
+}
 
 // 0x821b27c8, 0x821b2ad0: a card changes only who holds it, and only people who wait grow nervous.
 TEST(LittlePeopleActOnTheirOwn) {

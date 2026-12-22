@@ -60,6 +60,9 @@ constexpr std::array<const char*, 10> kSkinNames = {"Alien", "Caveman", "GI",   
 // 0x827e4240: card back image in Textures/Cards.xbjampack per owner
 // (red, blue, yellow, green, neutral).
 constexpr std::array<int, 5> kCardBacks = {4, 1, 5, 2, 3};
+// 0x827e4320: the clothes of each skin, also in Textures/Cards. A prisoner wears its captors'.
+constexpr std::array<int, 8> kPrisonerClothes = {0, 58, 60, 61, 62, 63, 64, 65};
+constexpr const char* kBodyPart = "Plane02";  // 0x8200e194
 // Person scale and spacing per level (0x8200d50c / 0x8200d53c, level order of
 // GameCamera.lua: Q2 Jungle 2-4, Q1 Forest 2-4, Q3 Lava 2-4, Q0 Paradise 2-4).
 constexpr std::array<float, 12> kLevelPersonScale = {0.17f, 0.17f, 0.17f, 0.14f, 0.17f, 0.12f,
@@ -402,6 +405,7 @@ struct CLittlePeopleView::SGuy {
     bool freezes = false;          // +0x242 the shout has not got there yet
     bool aimedAt = false;          // +0x243
     bool charred = false;          // +0xa4
+    int captor = -1;               // +0x08 the skin of the squad that holds it prisoner; -1: its own squad
     bool blinked = false;          // +0x284
     float smoke = 0;               // +0x26c
     float wait = 0;                // +0x20 seconds until the action changes by itself
@@ -431,6 +435,7 @@ void CLittlePeopleView::Clear() {
     for (STerritory& t : mTerritories)
         for (auto& guy : t.guys) DestroyGuy(*guy);
     mTerritories.clear();
+    miBattle = 0;
 }
 
 // 0x821b8380: the manager
@@ -551,6 +556,11 @@ void LoadLittleAnimation(XBJam::CTextureManager& textures, const XBJam::CTexture
             anim.heads.push_back({k.x, k.y});
         }
     }
+    for (const engine::data::LittlePersonPart& part : source.parts) {
+        if (part.name != kBodyPart || part.frames.empty()) continue;
+        for (int f = 0; f < numFrames; ++f)
+            anim.bodies.push_back(part.frames[std::min<size_t>(f, part.frames.size() - 1)].y);
+    }
     std::vector<std::pair<float, SLittleAnimation::SPart>> sorted;
     for (int f = 0; f < numFrames; ++f) {
         sorted.clear();
@@ -560,7 +570,7 @@ void LoadLittleAnimation(XBJam::CTextureManager& textures, const XBJam::CTexture
             if (k.material < 0 || k.material >= static_cast<int>(images.size())) continue;
             const SImage& im = images[k.material];
             if (im.image < -1 || !im.texture) continue;
-            sorted.push_back({k.z, {k.x, k.y, k.sx, k.sy, -k.rotation * kDegreesToRadians, im.image, im.texture}});
+            sorted.push_back({k.z, {k.x, k.y, k.sx, k.sy, -k.rotation * kDegreesToRadians, im.image, im.texture, part.name == kBodyPart}});
         }
         // Back to front: the largest Z first (ProcessData's per-frame sort).
         std::stable_sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -738,6 +748,10 @@ void CLittlePeopleView::BuildBillboards(SGuy& guy) {
         b.rotation = p.rotation;
         b.frame = p.image < 0 ? card : p.image;
         b.texture = p.texture;
+        if (p.body && guy.captor >= 0 && !guy.charred) {
+            b.frame = kPrisonerClothes[static_cast<size_t>(guy.captor)];
+            b.texture = mpCards;
+        }
         if (p.image >= 0 || !guy.letter) {
             guy.group->mBillboards.push_back(b);
             continue;
@@ -879,17 +893,16 @@ void CLittlePeopleView::Fall(SGuy& guy, float ground, float dt) {
 // 0x821b3338: the more attacks a squad has won, the faster it sparkles.
 // 0x821b18d0: the sparkle rate
 void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
-    // An angel trails sparkles across its head, square to where the camera looks (part of 0x821b3548).
+    // An angel trails sparkles across its body, square to where the camera looks (part of 0x821b3548).
     if (guy.action == little_action::kAngel && !guy.finished && effects::Installed()) {
-        XBJam::Vec3 head = guy.position + XBJam::Vec3{0.0f, mTerritories[guy.territory].raise, 0.0f};
-        if (guy.data && !guy.data->heads.empty()) {  // 0x821b1578
-            const int frame = std::clamp(static_cast<int>(guy.frame), 0, static_cast<int>(guy.data->heads.size()) - 1);
-            const XBJam::Vec2 offset = guy.data->heads[static_cast<size_t>(frame)] * guy.size;
-            head = head + XBJam::Vec3{offset.x, offset.y, 0.0f};
+        XBJam::Vec3 body = guy.position + XBJam::Vec3{0.0f, mTerritories[guy.territory].raise, 0.0f};
+        if (guy.data && !guy.data->bodies.empty()) {  // 0x821b1578
+            const int frame = std::clamp(static_cast<int>(guy.frame), 0, static_cast<int>(guy.data->bodies.size()) - 1);
+            body.y += guy.data->bodies[static_cast<size_t>(frame)] * guy.size;
         }
         for (int i = 0; i < 3; ++i) {
             const float across = (RandFloat(100.0f) - 50.0f) * guy.size * 0.5f;
-            effects::Spawn<effects::CTrailSparkle>(1.5f, head + XBJam::Vec3{-mView.z, mView.y, mView.x} * across);
+            effects::Spawn<effects::CTrailSparkle>(1.5f, body + XBJam::Vec3{-mView.z, mView.y, mView.x} * across);
         }
     }
     const int streak = mTerritories[guy.territory].streak;
@@ -1117,6 +1130,62 @@ void CLittlePeopleView::UpdateJump(SGuy& guy, float dt) {
     guy.group->SetWorldMatrix(XBJam::Mat4::Translation(guy.position + raise));
 }
 
+// 0x821b7d88, and the choice in 0x821b8788 and 0x821b8978: people leave from the front of the squad.
+// `keepOwn` holds back the first who is not a prisoner.
+std::unique_ptr<CLittlePeopleView::SGuy> CLittlePeopleView::TakePerson(STerritory& t, bool keepOwn) {
+    const auto kept = keepOwn ? std::find_if(t.guys.begin(), t.guys.end(), [](const auto& g) { return g->captor < 0; })
+                              : t.guys.end();
+    const auto at = std::find_if(t.guys.begin(), t.guys.end(), [&](const auto& g) { return kept == t.guys.end() || g != *kept; });
+    if (at == t.guys.end()) return nullptr;
+    std::unique_ptr<SGuy> guy = std::move(*at);
+    t.guys.erase(at);
+    return guy;
+}
+
+// 0x821b17e8, 0x821b7ca8: somebody in a squad of `owner`, as a prisoner or back home.
+void CLittlePeopleView::Join(SGuy& guy, int owner) {
+    if (owner < 0 || owner >= 4) return;
+    guy.owner = owner;
+    guy.captor = maSkins[static_cast<size_t>(owner)] == guy.skin ? -1 : static_cast<int>(maSkins[static_cast<size_t>(owner)]);
+    guy.shownFrame = -1;
+}
+
+// The people in 0x821bec60 (the attacker won) and 0x821be3d0: who is beaten goes, who is left over
+// of the bigger squad that lost is taken prisoner, and the winners move in.
+void CLittlePeopleView::ShowBattle(const game::CMap::SBattle& battle) {
+    if (battle.iFrom < 0 || battle.iTo < 0 || battle.iFrom >= RetNumTerritories() || battle.iTo >= RetNumTerritories()) return;
+    STerritory &from = mTerritories[battle.iFrom], &to = mTerritories[battle.iTo];
+    const int attackers = static_cast<int>(from.guys.size()), defenders = static_cast<int>(to.guys.size());
+    if (attackers != battle.iAttackers || defenders != battle.iDefenders) return;
+    const auto remove = [this](STerritory& t, int count, bool keepOwn) {
+        for (int i = 0; i < count; ++i)
+            if (auto guy = TakePerson(t, keepOwn)) DestroyGuy(*guy);
+    };
+    const auto move = [this, &battle](STerritory& a, STerritory& b, int count, bool keepOwn) {
+        for (int i = 0; i < count; ++i) {
+            auto guy = TakePerson(a, keepOwn);
+            if (!guy) return;
+            Jump(*guy, battle.iTo);
+            Join(*guy, b.owner);
+            b.guys.push_back(std::move(guy));
+        }
+    };
+    if (battle.bAttackerWon) {
+        const bool prisoners = attackers < defenders;
+        remove(to, std::min(attackers, defenders), false);
+        to.owner = from.owner;
+        for (auto& guy : to.guys) Join(*guy, to.owner);
+        remove(from, battle.iDamage, false);
+        move(from, to, static_cast<int>(from.guys.size()) - 1, !prisoners);
+    } else {
+        move(from, to, attackers - defenders, false);
+        remove(to, battle.iDamage, false);
+        remove(from, static_cast<int>(from.guys.size()) - 1, true);
+    }
+    LayOut(from);
+    LayOut(to);
+}
+
 // 0x821bd5b0: with a winner, the losers are cleared away.
 // 0x821b8788: people taken away
 // 0x821b8978: people moved
@@ -1127,21 +1196,24 @@ void CLittlePeopleView::Sync(const game::CMap& map, bool dropIn, int winner) {
         const game::CTerritory& territory = map.RetTerritory(i);
         return winner >= 0 && territory.RetOwnership() != winner ? 0 : std::clamp(territory.RetNumTroops(), 0, 8);
     };
+    if (const game::CMap::SBattle& battle = map.RetLastBattle(); battle.iNumber != miBattle) {
+        if (battle.iNumber == miBattle + 1) ShowBattle(battle);
+        miBattle = battle.iNumber;
+    }
     std::vector<bool> changed(static_cast<size_t>(count), false);
     std::vector<std::unique_ptr<SGuy>> leaving;
     for (int i = 0; i < count; ++i) {
         STerritory& t = mTerritories[i];
         const int owner = map.RetTerritory(i).RetOwnership();
         if (owner != t.owner) {
-            // A new owner: the people are replaced by the conqueror's.
+            // A new owner: the people are replaced (a quarrel is shown above; this is for anything else).
             for (auto& guy : t.guys) DestroyGuy(*guy);
             t.guys.clear();
             t.owner = owner;
             changed[i] = true;
         }
         while (static_cast<int>(t.guys.size()) > troopsOf(i)) {
-            leaving.push_back(std::move(t.guys.back()));
-            t.guys.pop_back();
+            leaving.push_back(TakePerson(t, false));
             changed[i] = true;
         }
     }
@@ -1208,6 +1280,16 @@ void CLittlePeopleView::PlayPersonAction(int territory, int person, int action, 
 // 0x821b5fa8: one person's card
 void CLittlePeopleView::SetPersonHoldingCard(int territory, int person, bool holding) {
     if (SGuy* guy = RetPerson(territory, person)) SetHolding(*guy, holding);
+}
+
+int CLittlePeopleView::RetCaptor(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    return guy ? guy->captor : -1;
+}
+
+ELittleSkin CLittlePeopleView::RetPersonSkin(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    return guy ? guy->skin : ELittleSkin::Alien;
 }
 
 // 0x821ba2d8

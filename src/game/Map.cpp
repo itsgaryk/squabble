@@ -120,6 +120,7 @@ void CMap::Create(const SLevelData& level) {
     m_aTerritories.clear();
     m_playerData = CPlayerData{};
     m_iLastConquered = -1;
+    m_lastBattle = {};
     for (const STerritoryInfo& info : level.aTerritories) {
         CTerritory t;
         t.m_sName = info.sName;
@@ -602,6 +603,7 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     const int iDamage = from.m_iDamage;
     const int iDefenderOwner = to.m_iOwner;
     m_iLastConquered = iTo;
+    m_lastBattle = {m_lastBattle.iNumber + 1, iFrom, iTo, iAttackers, iDefenders, std::max(iDamage, 0), true};
     to.m_iOwner = from.m_iOwner;
     int iNewTroops;
     if (iAttackers < iDefenders) {
@@ -660,6 +662,7 @@ void CMap::DefenderWins(int iFrom, int iTo) {
     const int iDefenders = to.m_iTroops;
     const int iDamage = to.m_iDamage;
     m_iLastConquered = -1;
+    m_lastBattle = {m_lastBattle.iNumber + 1, iFrom, iTo, iAttackers, iDefenders, std::max(iDamage, 0), false};
     if (iDefenders < iAttackers) {
         to.m_iTroops = std::min(iAttackers, kMaxTroops);  // prisoners
         // 0x821be45c: review stat 9 (prisoners) for the defending owner.
