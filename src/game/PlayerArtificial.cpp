@@ -128,7 +128,8 @@ void CPlayerArtificial::EndTurn() {
     m_iTurnsPlayed += 1;
 }
 
-// Update 0x821cca04; 0x821c9d80 (vtable +0x30) works out the outnumbered part again
+// Update 0x821cca04
+// 0x821c9d80 works out the outnumbered part on its own.
 void CPlayerArtificial::UpdateRiskValue(const CMap& map) {
     m_iIdleRV = m_iIdleRounds > 0 ? m_data.iIdleRV * m_iIdleRounds : 0;
     const int iTerritories = map.RetNumTerritories(m_iOwner);

@@ -69,7 +69,8 @@ public:
     void SetArtificialPlayerData(int iField, int iValue, std::string_view sValue = {});
 
     int RetNumArtificialPlayers() const { return static_cast<int>(m_aPlayers.size()); }
-    // 0x82171098 CAIData::RetAIData. Its name is what 0x82171128 RetAINameTag returns.
+    // 0x82171098 CAIData::RetAIData
+    // 0x82171128 CAIData::RetAINameTag is its sName.
     const SArtificialPlayerData& RetArtificialPlayerData(int i) const { return m_aPlayers[i]; }
     int RetAIWordIQ(int i) const { return m_aPlayers[i].iWordIQ; }  // 0x82170d40
 
