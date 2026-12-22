@@ -480,6 +480,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
 
 void CMatchHost::Stop() {
     CloseMatchReview();
+    ForgetLightRays();
     SHost& h = H();
     if (!h.active) return;
     SetPaused(false);

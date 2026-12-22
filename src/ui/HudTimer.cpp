@@ -33,6 +33,8 @@ constexpr int kFaceDepth = 0x6b, kHandDepth = 0x6c, kPieDepth = 0x6d, kCapDepth 
 // 0x821c4600: show or hide.
 // 0x821c46b8: the pop.
 // 0x821c4738: the slide.
+// 0x821c43b0: a new place to slide to.
+// 0x821c4368: the shake starts.
 // 0x821c4858: the shake.
 // 0x821c4cb8: when each starts.
 void SDialState::Update(float seconds, float restY, float awayY, float dt) {
@@ -113,6 +115,7 @@ CHudTimer::CHudTimer(CHudCanvas& canvas) {
     make(mQuarrel, hudPack, 0x36, 0x33, 0x35, 0x34);
 }
 
+// 0x821c42c0: the hand and the wedge of time spent.
 void CHudTimer::Draw(SDial& d, bool visible) {
     const SDialState& s = d.state;
     visible = visible && (s.shown || s.sliding);
