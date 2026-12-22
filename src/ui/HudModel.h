@@ -107,6 +107,10 @@ struct SHudModel {
     bool quarrelPrompts = false;
     bool promptBackup = false;         // GameOption_PlayPowerups: <X> Call Backup (DECOMP-142)
     float timer = -1.0f;               // seconds left, < 0 = no timer
+    // The thought bubble around the local fighter's rack: the ceremony's rack state
+    // (Quarrel.RetSetRackState: -1 none, 0..2 one puff more each), or -1 when there is none.
+    int thought = -1;
+    bool thoughtShaken = false;        // a bad word is being shown
     bool promptConcede = false;        // <LT>+<RT> Surrender
     bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
     float promptX = 0.0f;              // where the prompts are while they slide; 0 = away

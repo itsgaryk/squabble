@@ -1,6 +1,8 @@
 #include "ui/CardRows.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 
 #include "game/WordList.h"
 #include "render/Sprite.h"
@@ -42,6 +44,26 @@ constexpr float kScoreX = 30.0f;
 constexpr float kScoreY = 40.0f;
 constexpr float kWideScoreShift = -6.0f;  // two-figure scores (table 0x827e42a8)
 constexpr float kQScoreScale = 0.9f;
+
+// The thought bubble (0x821f2e90 to 0x821f32b0): images of Textures/Bubbles and their places,
+// each moved a little round a circle (x by 10, y by 6). The big cloud is stretched sideways.
+constexpr int kPuffImage[3] = {0xe, 0x11, 0x12};
+constexpr float kPuffX[3] = {750.0f, 270.0f, 240.0f};
+constexpr float kPuffY[3] = {560.0f, 515.0f, 530.0f};     // 560 - 0x827e4dd4, 560 - 0x827e4dd0
+constexpr float kPuffStretch[3] = {1.1f, 1.0f, 1.0f};
+constexpr int kPuffDepth = 0x4f;
+constexpr float kPuffPopTime = 0.5f;                      // appearing: twice the size and back
+constexpr float kSwayRate = 2.3f;
+constexpr float kSwaySize[3] = {0.02f, 0.1f, 0.1f};
+constexpr float kShakeRate = 150.0f * 0.15923566f;
+constexpr float kShakeBack = 20.0f;                       // 0x821f2e18
+constexpr float kShakeBadWord = 40.0f;                    // 0x821f2da0
+constexpr float kShakeDecay = 40.0f;
+constexpr float kShakeSize = 0.001f;
+constexpr float kPulseSize = 0.1f;
+constexpr float kPulseDecay = 0.04f * 60.0f;              // 0.04 a frame
+constexpr float kPulseSeconds = 5.0f;                     // the clock's last seconds (0x821e9980 sets 0x8284b6b3)
+constexpr float kTwoPi = 6.2831855f;
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
@@ -49,6 +71,77 @@ constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 CCardRows::CCardRows(CHudCanvas& canvas)
     : mCanvas(canvas), mpCards(canvas.LoadTexture("Textures/Cards.xbjampack")) {
     mpCardCursor = mCanvas.MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
+    XBJam::CTexture* bubbles = canvas.LoadTexture("Textures/Bubbles.xbjampack");
+    for (int i = 0; i < 3; ++i) {
+        const float angle = static_cast<float>(i) * 0.7857143f;
+        maPuffs[i].sprite = mCanvas.MakeSprite(bubbles, kPuffImage[i], kPuffDepth + i);
+        if (maPuffs[i].sprite)
+            maPuffs[i].sprite->SetPosition(XBJam::Vec2{kPuffX[i] + std::sin(angle) * 10.0f,
+                                                       kPuffY[i] + std::sin(angle + 1.5714285f) * 6.0f});
+    }
+}
+
+// 0x821f2cf8 (a puff appears), 0x821f32b0 and 0x821f31a0.
+void CCardRows::SyncThought(const SHudModel& m, float dt) {
+    const bool on = m.visible && m.quarrel && m.thought >= 0;
+    // The little one by the squad comes first.
+    const int count = on ? std::min(m.thought + 1, 3) : 0;
+    bool all = count == 3, popping = false;
+    for (int i = 0; i < 3; ++i) {
+        SPuff& p = maPuffs[i];
+        const bool show = i >= 3 - count;
+        if (show && !p.shown) p.popTime = kPuffPopTime;
+        p.shown = show;
+        CHudCanvas::Show(p.sprite, show);
+        popping |= show && p.popTime > 0.0f;
+    }
+    // A letter back from the word, a clear and a bad word all shake it.
+    int used = 0;
+    if (on)
+        for (const SHudCardRow& row : m.rows)
+            used += static_cast<int>(std::count(row.dim.begin(), row.dim.end(), true));
+    if (used < miUsed) {
+        mfWobble = kShakeBack;
+        mfWobblePhase = 0.0f;
+    }
+    miUsed = used;
+    if (m.thoughtShaken && !mbShaken) {
+        mfWobble = kShakeBadWord;
+        mfWobblePhase = 0.0f;
+    }
+    mbShaken = m.thoughtShaken;
+    const int second = m.timer >= 0.0f ? static_cast<int>(m.timer) : -1;
+    if (second != miSecond && second >= 0 && static_cast<float>(second) <= kPulseSeconds) mfPulse = 1.0f;
+    miSecond = second;
+    if (!on) {
+        mfWobble = mfPulse = 0.0f;
+        return;
+    }
+
+    const bool idle = all && !popping;
+    if (idle) mfSwayPhase += kSwayRate * dt;
+    for (int i = 0; i < 3; ++i) {
+        SPuff& p = maPuffs[i];
+        if (!p.shown) continue;
+        float x = kPuffStretch[i], y = 1.0f;
+        if (p.popTime > 0.0f) {
+            p.popTime = std::max(p.popTime - dt, 0.0f);
+            const float swell = 1.0f + std::sin((kPuffPopTime - p.popTime) / kPuffPopTime * kTwoPi * 0.5f);
+            x *= swell;
+            y *= swell;
+        } else if (idle) {
+            float more = std::sin(mfSwayPhase) * kSwaySize[i] + mfPulse * kPulseSize;
+            if (i == 0 && mfWobble > 0.0f) {
+                mfWobblePhase += kShakeRate * dt;
+                more += mfWobble * std::sin(mfWobblePhase) * kShakeSize;
+                mfWobble -= kShakeDecay * dt;
+            }
+            x += more;
+            y += more;
+        }
+        if (p.sprite) p.sprite->SetScale(XBJam::Vec2{x, y});
+    }
+    mfPulse = std::max(mfPulse - kPulseDecay * dt, 0.0f);
 }
 
 SHudCardRow CCardRows::RackRow(const CWordEntry& entry, int owner, float y, bool showCursor) {
@@ -69,7 +162,8 @@ SHudCardRow CCardRows::WordRow(const std::string& word, int owner, float y) {
     return row;
 }
 
-void CCardRows::Sync(const SHudModel& m) {
+void CCardRows::Sync(const SHudModel& m, float dt) {
+    SyncThought(m, dt);
     const bool on = m.visible && m.quarrel;
     while (mRows.size() < m.rows.size()) mRows.emplace_back();
     bool cursorShown = false;

@@ -868,6 +868,10 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial;
     if (LocalTyping() && IsAnswering(q.state)) {
         BuildEntryRows(m);
+        // Only the rack of a fighter in a quarrel of two has the thought bubble.
+        if (!q.multi && q.localSide >= 0 && q.onlookerOwner < 0)
+            m.thought = CGameGlobals::RetQuarrelHost().RetState().rackState;
+        m.thoughtShaken = q.state == EQuarrelState::BadWordEntered;
         m.quarrelPrompts = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::Jumble;
         m.timer = q.timed && q.localSide >= 0 ? std::max(0.0f, q.timer.RetTimeLeft()) : -1.0f;
     }

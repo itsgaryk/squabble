@@ -1,6 +1,7 @@
 #pragma once
 // The rows of letter cards on the quarrel screen: the rack and the words
 // (Textures/Cards.xbjampack, 0x821b0980).
+#include <array>
 #include <string>
 #include <vector>
 
@@ -35,7 +36,7 @@ int LetterFrame(char c);
 class CCardRows {
 public:
     explicit CCardRows(CHudCanvas& canvas);
-    void Sync(const SHudModel& m);
+    void Sync(const SHudModel& m, float dt);
     // The rack and word rows of a CWordEntry.
     static SHudCardRow RackRow(const CWordEntry& entry, int owner, float y, bool showCursor);
     static SHudCardRow WordRow(const std::string& word, int owner, float y);
@@ -46,6 +47,20 @@ private:
         XBJam::CSprite* letter = nullptr;
         XBJam::CSprite* score = nullptr;
     };
+    // The thought bubble (0x821f2e90): a big cloud and two little ones towards the squad.
+    struct SPuff {
+        XBJam::CSprite* sprite = nullptr;
+        float popTime = 0.0f;
+        bool shown = false;
+    };
+    void SyncThought(const SHudModel& m, float dt);
+    std::array<SPuff, 3> maPuffs;
+    float mfSwayPhase = 0.0f;
+    float mfWobble = 0.0f, mfWobblePhase = 0.0f;  // after a letter goes back, or a bad word
+    float mfPulse = 0.0f;                         // the last five seconds of the clock
+    int miUsed = 0, miSecond = -1;
+    bool mbShaken = false;
+
     CHudCanvas& mCanvas;
     XBJam::CTexture* mpCards;
     XBJam::CSprite* mpCardCursor = nullptr;
