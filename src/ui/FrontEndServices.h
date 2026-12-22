@@ -75,6 +75,18 @@ public:
     // 0x821a6420: chooses the opponents and the map of a quick match. The default leaves the
     // state alone.
     virtual void SetUpQuickMatch(SFrontEndState& state) { (void)state; }
+    // 0x821ee378: a value of the saved profile (XBJam::CStorage's indices).
+    // The default is a profile with nothing completed.
+    virtual int RetProfileValue(int index) { (void)index; return 0; }
+    // CChallengeData::RetTreshhold: the score for bronze, silver or gold
+    // (tier 0..2) of a challenge level (type 0 challenge, 1 showdown,
+    // 2 domination).
+    virtual int RetChallengeThreshold(int type, int levelId, int tier) {
+        (void)type;
+        (void)levelId;
+        (void)tier;
+        return 0;
+    }
     // The name shown for a player slot: the persona of player type 0..8, or
     // the local human (10). `slot` is the player slot, 0..3.
     virtual std::string RetPlayerTypeName(int type, int slot) {

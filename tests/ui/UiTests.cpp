@@ -1,5 +1,6 @@
 // Front end (src/ui) tests on synthetic scene data. UiAssetTests at the end
 // reads the imported UI/*.json from $SQUABBLE_ASSETS and skips without it.
+#include <map>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include "engine/Globals.h"
 #include "render/BitmapText.h"
 #include "render/FontGlyphs.h"
+#include "engine/Storage.h"
 #include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
 #include "ui/HudTimer.h"
@@ -96,6 +98,9 @@ public:
         randoms.erase(randoms.begin());
         return r > max ? max : r;
     }
+    std::map<int, int> profile;
+    int RetProfileValue(int index) override { return profile.count(index) ? profile.at(index) : 0; }
+    int RetChallengeThreshold(int, int, int tier) override { return 10 * (tier + 1); }
     std::vector<std::pair<int, int>> challenges;
     void SetChallengeLevel(int type, int levelId, SFrontEndState& state) override {
         challenges.emplace_back(type, levelId);
@@ -119,10 +124,12 @@ void Frames(CFrontEnd& fe, int n, float dt = 1.0f / 60.0f) {
     for (int i = 0; i < n; ++i) fe.Update(dt);
 }
 
-// One keystroke per frame, as the input loop delivers them.
+// One keystroke per frame, as the input loop delivers them. A turn of an
+// option wheel takes 0.2 s, during which the wheel ignores input.
 void Key(CFrontEnd& fe, std::uint16_t vk) {
     fe.OnKeyDown(vk, 0);
     fe.Update(1.0f / 60.0f);
+    if (vk == VK_PAD_DPAD_LEFT || vk == VK_PAD_DPAD_RIGHT) Frames(fe, 15);
 }
 
 // Presses a key and runs frames until the press animation (20 frames) and
@@ -519,14 +526,17 @@ TEST(FreePlayMatchSetup) {
     CHECK_EQ(fe.State().playerSlots[1], 8);
     CHECK_EQ(opp->RetSlot(), 1);
     CHECK_EQ(opp->RetList()->RetValue(), 9);
-    Key(fe, VK_PAD_DPAD_LEFT);  // the Nightmare again: taken
-    Key(fe, VK_PAD_A);
-    CHECK(sv.Played("Product_Option_Selected_Unselectable"));
-    CHECK_EQ(opp->RetSlot(), 1);
+    Frames(fe, 15);
+    Key(fe, VK_PAD_DPAD_LEFT);  // the wheel passes over the Nightmare, now taken
+    CHECK_EQ(opp->RetList()->RetValue(), 7);
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    CHECK_EQ(opp->RetList()->RetValue(), 9);
     Key(fe, VK_PAD_B);  // undo: the Nightmare is free again
     CHECK_EQ(opp->RetSlot(), 0);
     CHECK(!opp->RetList()->RetIsUsed(8));
+    Key(fe, VK_PAD_DPAD_LEFT);
     Key(fe, VK_PAD_A);  // slot 1 = Nightmare
+    Frames(fe, 15);
     Key(fe, VK_PAD_DPAD_RIGHT);
     sv.randoms = {8, 3};  // Random: the Nightmare is taken, the Good is not
     Key(fe, VK_PAD_DPAD_LEFT);
@@ -583,15 +593,16 @@ TEST(ChallengeSelectAndStart) {
     CHECK(scene != nullptr);
     CHECK_EQ(scene->RetTitleKey(), std::string("Title_ChallengeSelect"));
     Frames(fe, 60);
-    Key(fe, VK_PAD_DPAD_RIGHT);
-    Key(fe, VK_PAD_DPAD_RIGHT);
-    Key(fe, VK_PAD_DPAD_RIGHT);  // Fightback 1 (id 3)
+    CHECK(scene->RetList()->RetIsLocked(1));
+    CHECK_EQ(scene->RetList()->RetMedal(0), int(CSelectionList::Medal_Available));
+    Key(fe, VK_PAD_DPAD_RIGHT);  // past the locked levels to Fightback 1 (id 3)
     Key(fe, VK_PAD_A);           // select
     CHECK_EQ(scene->RetList()->RetState(), int(CSelectionList::State_Selected));
     CHECK_EQ(scene->RetButton(0)->RetText(), std::string("[Option_ConfirmSetup]"));
     Key(fe, VK_PAD_B);  // release
     CHECK_EQ(scene->RetList()->RetState(), int(CSelectionList::State_Browsing));
     CHECK_EQ(fe.RetDepth(), size_t(1));
+    Frames(fe, 40);  // the wheel unfolds again
     Key(fe, VK_PAD_A);
     Key(fe, VK_PAD_A);  // confirm
     Frames(fe, 5);
@@ -601,11 +612,16 @@ TEST(ChallengeSelectAndStart) {
     CHECK_EQ(fe.State().challengeLevelId, 3);
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
 
-    // World cup: a selected level starts by itself after 10 s.
+    // World cup: a selected level starts by itself after 10 s. All but the
+    // last level are won, so the wheel opens on it.
+    for (int i = 0; i < 11; ++i) sv.profile[XBJam::CStorage::kDominationWon + i] = 1;
     CHECK(fe.NavigateFirst("CupSelectScene.xur"));
     scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
     Frames(fe, 60);
-    Key(fe, VK_PAD_DPAD_LEFT);  // Lava 4 players (id 11)
+    CHECK_EQ(scene->RetList()->RetValue(), 11);  // Lava, 4 players
+    CHECK_EQ(scene->RetList()->RetMedal(10), int(CSelectionList::Medal_Bronze));
+    Key(fe, VK_PAD_DPAD_RIGHT);  // a cup does not wrap
+    CHECK_EQ(scene->RetList()->RetValue(), 11);
     Key(fe, VK_PAD_A);
     Frames(fe, 9 * 60);
     CHECK_EQ(sv.challenges.size(), size_t(1));
@@ -613,6 +629,26 @@ TEST(ChallengeSelectAndStart) {
     CHECK_EQ(sv.challenges.size(), size_t(2));
     CHECK(sv.challenges[1] == std::make_pair(2, 11));
     CHECK(sv.Played("World_Series_Level_Selected"));
+}
+
+TEST(CupProgressFromTheProfile) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    sv.profile[XBJam::CStorage::kShowdownsBeaten] = 2;
+    CHECK(fe.NavigateFirst("PlayerCupSelectScene.xur"));
+    auto* scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK(scene != nullptr);
+    Frames(fe, 60);
+    CSelectionList* list = scene->RetList();
+    CHECK_EQ(list->RetIndex(), 2);  // the next opponent
+    CHECK(!list->RetIsLocked(2));
+    CHECK(list->RetIsLocked(3));
+    CHECK_EQ(list->RetPlayPal(2), std::string("PlayPal_Showdown_Available_03"));
+    Key(fe, VK_PAD_DPAD_RIGHT);  // locked: the wheel stays
+    CHECK_EQ(list->RetIndex(), 2);
+    Key(fe, VK_PAD_DPAD_LEFT);
+    CHECK_EQ(list->RetIndex(), 1);
 }
 
 TEST(SettingsVibrationAndHelpPages) {

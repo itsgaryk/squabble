@@ -214,7 +214,8 @@ void CButton::Update(float dt) {
 
 // ---- CMenuButton ---------------------------------------------------------------
 
-// 0x8215e1a8 -> 0x8215db90 Construct
+// 0x8215e1a8: the button; its pieces are built by Construct,
+// 0x8215db90.
 CMenuButton::CMenuButton(IFrontEndServices& services, XBJam::CRenderTree* frontEndTree, const SButtonDef& def)
     : CButton(services), mpcFrontEndTree(frontEndTree) {
     mfWidth = def.width;

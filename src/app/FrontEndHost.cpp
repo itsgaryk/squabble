@@ -61,6 +61,11 @@ public:
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
     void SetUpQuickMatch(ui::SFrontEndState& state) override;
     std::string RetPlayerTypeName(int type, int slot) override;
+    int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }
+    int RetChallengeThreshold(int type, int levelId, int tier) override {
+        return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
+                                                                       levelId, tier);
+    }
 };
 
 struct SHost {
