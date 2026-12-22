@@ -102,16 +102,20 @@ void CGameHost::StartLevelCermony(int stage) {
 
 // The ceremonies read the medal as 0 bronze, 1 silver, anything else gold.
 void CGameHost::EndLevelCermony(int stage) {
-    if (stage == 0) mPanel = SLevelPanel{true, false, mPanel.medal};
+    if (stage == 0) mPanel = SLevelPanel{true, false, mPanel.medal, true};
     else if (stage == 1) mPanel.opened = true;
     else if (stage == 3) mPanel.shown = false;
     if (stage != 2) return;
+    // Only a better medal than before is celebrated.
     // 0x8218a9c0: the medal the level earned picks the cue (0 bronze,
     // 1 silver, 2 gold; 0x8218a9e4 / 0x8218aa08 / 0x8218aa2c).
     static constexpr const char* kMedalCues[] = {"Level_Complete_Bronze", "Level_Complete_Silver",
                                                  "Level_Complete_Gold"};
-    const int medal = RetMedalType();
+    constexpr int kNone = static_cast<int>(game::EMedal::None);
+    const int medal = RetMedalType(), best = mPanel.medal;
+    if (medal == kNone || (best != kNone && medal <= best)) return;
     mPanel.medal = medal;
+    mPanel.improved = true;
     if (medal >= 0 && medal < 3 && mServices.playSound) mServices.playSound(kMedalCues[medal]);
 }
 
@@ -311,6 +315,7 @@ void CGameHost::StartYouWipedOutTransfer() {
     const game::CPlayerData& data = g->RetMap().RetPlayerData();
     miSpoilsChest = data.RetSpoilsOfWar(g->RetDefender()) +
                     data.RetPowerups(g->RetDefender()) * game::CPlayerData::kSpoilsPerPowerup;
+    mbSpoilsSent = true;
 }
 
 void CGameHost::EndYouWipedOutTransfer() {

@@ -19,7 +19,8 @@ void CParticles::Render(CRenderContext& ctx) {
         st.texture0 = ctx.Textures().BindTexture(mpcTexture, p.frame);
         const STextureImage* im = mpcTexture ? mpcTexture->RetImage(p.frame) : nullptr;
         float u0 = im ? im->u0 : 0, v0 = im ? im->v0 : 0, u1 = im ? im->u1 : 1, v1 = im ? im->v1 : 1;
-        float h = CParticleSystem::CurrentSize(p) * 0.5f;
+        // The size is a scale of the image, as 0x8220aad8 has it.
+        float h = CParticleSystem::CurrentSize(p) * (im ? static_cast<float>(im->height) : 1.0f) * 0.5f;
         float c = std::cos(p.rotation) * h, s = std::sin(p.rotation) * h;
         const uint32_t col = PackColour(CParticleSystem::CurrentColour(p) * node);
         // Particle positions are in pixels with y down; the tree space is y-up.

@@ -1,5 +1,7 @@
 #include "app/MatchMap.h"
 
+#include "app/MatchChests.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -329,7 +331,7 @@ void UpdateMapPresentation(float dt) {
         const EVisual before = view->RetTerritoryVisual(i).RetState();
         const bool wasOn = view->RetTerritoryVisual(i).RetIndicated();
         const bool on = i == cursor || (source >= 0 && i == h.target);
-        EVisual want = VisualOf(*g, i, turn, quarrel, source);
+        EVisual want = VisualOf(*g, i, turn, quarrel || RetChestsStanding(), source);
         if (i == gRefused && turn) want = EVisual::Refused;  // 0x821bb3c0
         view->SetTerritoryState(i, want, on);
         const EVisual now = view->RetTerritoryVisual(i).RetState();

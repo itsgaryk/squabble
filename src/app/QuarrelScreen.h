@@ -49,6 +49,7 @@ struct SQuarrelUi {
     int localSide = -1;
     ui::CWordEntry entry;
     float elapsed = 0.0f;  // since the words were asked for (+0x3b4)
+    float wordTipTime = 0.0f;  // since the tutorial last named its word (+0x5c0)
     bool timed = false;
     audio::CTimerSounds timer;
     bool submitted = false;

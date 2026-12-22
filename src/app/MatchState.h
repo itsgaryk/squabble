@@ -7,7 +7,10 @@
 //   MatchInput      pad, keyboard and mouse
 //   MatchCeremony   the Ceremony_* scripts between states
 //   MatchMap        territories on screen, raised tiles, selector arrow
-//   MatchAvatars    the avatar rings
+//   MatchAvatars    the players' badges: where they go
+//   BadgeExtras     and their meters, texts and trails
+//   MatchChests     the spoils that fly to a badge
+//   LevelPanel      the badge of a cup or challenge level
 //   QuarrelScreen   the quarrel's states, word entry and result
 //   QuarrelCeremony info bar, deaths and badges
 //
@@ -50,7 +53,6 @@ struct SHost {
     int matchesFinished = 0;
 
     int ceremonyThread = -1;
-    std::string orderText;  // the order of play while its ceremony runs
     float ceremonyWait = 0.0f;
     int tutorialThread = -1;  // Tutorial_Script
     float delay = 0.0f;

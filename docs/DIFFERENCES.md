@@ -18,7 +18,7 @@ replace behaviour with what the original code does.
 | --- | --- | --- | --- | --- |
 | `quarrel-music` | Single-player quarrels play `Quarrel_Ambience` | Asks for `Quarrel_Ambience_01`, which is in no sound bank, so they are silent (0x821dd2ac) | PR 29 | `LevelWorldAndAmbience` |
 | `mouse` | Mouse in the menus, on the map, on the prompts and in word entry | Pad only | DECOMP-145, PR 39 | `PointerWindowToLogical`, `PointerHitTerritory`, `PointerHitCards`, `PointerHitPrompts`, `WordEntryRemoveAt`, `LocalTurnThroughTheHud` |
-| `unit-portraits` | The player rings show the player's unit type (Pirate, Ninja and so on) with a name | Moves the players' Xbox avatars | DECOMP-110, PR 37 | `UnitPortraits` |
+| `unit-portraits` | The player rings, and the ring of the player to beat on a challenge's level panel, show the player's unit type (Pirate, Ninja and so on) with a name. The menus show no rings | Moves the players' Xbox avatars | DECOMP-110, PR 37 | `UnitPortraits` |
 | `automatic-order` | Quick Play decides the order of play without a word quarrel, and "The winner!" clears when a turn starts | The same: 0x82189590 decides the order in every mode, and no mode plays a word quarrel for it. A random order never repeats the one before. "The winner!" clearing when a turn starts is squabble's | DECOMP-140, PR 38 | `FrontEndStartsALocalGame`, `OrderOfPlayIsAutomatic` |
 
 `LocalTurnThroughTheHud` and `FrontEndStartsALocalGame` need imported game data, so CI skips

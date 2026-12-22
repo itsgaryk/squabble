@@ -64,7 +64,6 @@ private:
         CCardRows cards;
         CAvatarHud avatars;
         XBJam::CBitmapText* pPlayPal;
-        XBJam::CBitmapText* pCentre;
     };
 
     float mfPausedTime = 0.0f;  // 0x8284b550

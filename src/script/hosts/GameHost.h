@@ -50,7 +50,9 @@ public:
     struct SLevelPanel {
         bool shown = false;      // on its way to (640, 175), or there
         bool opened = false;     // stage 1 played its flash
-        int medal = 3;           // EMedal: the best one so far, then the one just won
+        int medal = 3;           // EMedal: the best one so far, then a better one
+        bool ending = false;     // it is the end of the level
+        bool improved = false;   // the level earned a better medal
     };
     // Game.StartSpotLight / PanSpotLight / EndSpotLight.
     struct SSpotLight {
@@ -167,11 +169,15 @@ public:
     int RetUnlockedPlayer() const { return miUnlockedPlayer; }
     float RetDarken() const { return mfDarken; }  // opacity of the darkening sheet
     const SLightRays& RetLightRays() const { return mLightRays; }
+    // 0x8284b6ec: the best medal of the level before this match, an EMedal.
+    void SetBestMedal(int medal) { mPanel.medal = medal; }
     const SLevelPanel& RetLevelPanel() const { return mPanel; }
     // 0x82187688: the avatars line up for the sudden death.
     bool TakeSuddenDeathReady() { return std::exchange(mbSuddenDeathReady, false); }
     // +0x2d8: the spoils in the chest that flies to the winner; 0 when none is due.
     int RetSpoilsChest() const { return miSpoilsChest; }
+    // Game.StartYouWipedOutTransfer was called.
+    bool TakeSpoilsSent() { return std::exchange(mbSpoilsSent, false); }
     const std::string& RetNextAnagram() const { return msNextAnagram; }
     const std::vector<std::string>& RetNextAnagramWords() const { return masNextWords; }
     int RetNextAIMoveFrom() const { return miNextAIMove[0]; }
@@ -207,6 +213,7 @@ private:
     std::vector<std::string> masSurvivors;  // 0x82848164, 0x82848180
     bool mbTargetSpoils = false;  // 0x82848162
     int miSpoilsChest = 0;        // +0x2d8
+    bool mbSpoilsSent = false;
     bool mbSuddenDeathReady = false;
     bool mbOverviewCamera = false;
     SLightRays mLightRays;        // +0x300

@@ -136,6 +136,14 @@ TEST(WordEntryRemoveAt) {
 }
 
 // docs/DIFFERENCES.md, unit-portraits: each unit type has its own head and face.
+// The part of a badge's spoils meter that is left out: all of it when empty, the foot when full.
+TEST(SpoilsMeterGap) {
+    const SMeterGap empty = RetMeterGap(0.0f), full = RetMeterGap(1.0f);
+    CHECK(empty.to - empty.from >= 6.28f);
+    CHECK(full.from > 2.7f && full.from < 3.1415927f && full.to > 3.1415927f);
+    CHECK(RetMeterGap(0.5f).from < full.from);
+}
+
 TEST(UnitPortraits) {
     CHECK_EQ(RetPortrait(5).texture, std::string("Textures/Pirate.xbjampack"));
     CHECK_EQ(RetPortrait(5).head, std::string("PIRATE_PIRATEHEADBLANK"));

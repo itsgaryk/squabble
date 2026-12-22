@@ -8,6 +8,7 @@
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
 #include "app/MatchCeremony.h"
+#include "app/MatchChests.h"
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchAvatars.h"
@@ -542,6 +543,7 @@ void ShowWinner() {
         }
         ShowReactions(draw);
         if (!draw) ShowWinnerBadge(false);
+        if (AttackerWon()) AwardQuarrelChests();
         CGameGlobals::RetQuarrelHost().PopWinnerBubble();
         CGameGlobals::RetQuarrelHost().PopLoserBubble();
         if (r.bGiantKiller) {
@@ -776,7 +778,10 @@ void ApplyQuarrelResult() {
     h.last.surrendered = false;
     if (!shown) return;
     RecordQuarrelScore();
-    if (r.eWinner == game::EQuarrelWinner::None || r.bNoWords) return;
+    if (r.eWinner == game::EQuarrelWinner::None || r.bNoWords) {
+        EndQuarrelChests(false);
+        return;
+    }
     const SQuarrelUi& q = h.quarrel;
     const bool attackerWon = r.eWinner == game::EQuarrelWinner::Attacker;
     const SQuarrelSideUi& winner = q.sides[attackerWon ? 0 : 1];

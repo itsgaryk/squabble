@@ -8,7 +8,8 @@ namespace XBJam {
 
 class CTexture;
 
-// XBJam::CParticles: 2D particles in the render tree (pixel units, y down).
+// XBJam::CParticles: 2D particles in the render tree (places in pixels, y down; sizes as
+// a part of the image).
 class CParticles : public CRenderObject, public CParticleSystem {
 public:
     void SetTexture(CTexture* t) { mpcTexture = t; }

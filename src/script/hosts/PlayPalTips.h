@@ -21,6 +21,7 @@ struct SPlayPal {
     bool stay = false;             // PlayPalWaitTips: still there after the last tip (0x8284c888)
     EPlayPalBubble bubble = EPlayPalBubble::None;
     std::string text;              // key in the bubble
+    std::string word;              // what "%s" in it stands for (0x8219f6a8)
     float time = 0.0f;             // seconds in this state (0x8284cc54)
     int chars = 0;                 // letters of `text` typed so far
     float scale = 0.0f;            // of the bubble
@@ -36,8 +37,11 @@ public:
     void Tip(const std::vector<std::string>& textKeys);       // Game.PlayPalTip, 0x821d2450
     void WaitTips(const std::vector<std::string>& textKeys);  // Game.PlayPalWaitTips
     // One of the 24 tips that are each given once a profile (0x821d2280,
-    // tables 0x827e4490 and 0x827e44f0); it waits for a tip that is up.
-    void Once(int tip);
+    // tables 0x827e4490 and 0x827e44f0). Dropped while another tip is up, except that
+    // it waits for the one about prisoners. `bAlways`: also when it was given before.
+    void Once(int tip, bool bAlways = false);
+    static constexpr int kFirstTipValue = 8;  // 0x821d13f0: profile values 8..31
+    void SetWord(std::string word) { mState.word = std::move(word); }
     // Whether the profile has had tip `n`, and the saving of that.
     void SetProfile(std::function<bool(int)> seen, std::function<void(int)> mark) {
         mSeen = std::move(seen);

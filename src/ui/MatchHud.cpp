@@ -27,8 +27,7 @@ CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* re
       timer(canvas),
       cards(canvas),
       avatars(canvas),
-      pPlayPal(canvas.MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth)),
-      pCentre(canvas.MakeText("", 640.0f, 360.0f, 0.6f, 5, kPromptDepth)) {
+      pPlayPal(canvas.MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth)) {
     pPaused->SetPosition(XBJam::Vec2{1168.0f, 100.0f});
     pDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
     pDarken->SetScale(XBJam::Vec2{1280.0f, 720.0f});
@@ -74,7 +73,6 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     p.timer.Sync(model, dt);
     p.avatars.Sync(model);
     CHudCanvas::SetText(p.pPlayPal, model.visible ? model.playPal : std::string());
-    CHudCanvas::SetText(p.pCentre, model.visible ? model.centre : std::string());
 }
 
 }  // namespace ui
