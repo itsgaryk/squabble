@@ -114,6 +114,7 @@ std::string CQuarrel::GenerateRack(CWordList& wordList, CRandom& rng,
 // 0x821dda78 CQuarrel::EnterState(ShowWinner), two-player branch.
 SQuarrelResult CQuarrel::Resolve(SQuarrelSide attacker, SQuarrelSide defender, int iRackLength) {
     SQuarrelResult r;
+    r.iRackLength = iRackLength;
     if (attacker.sWord.empty() && defender.sWord.empty()) {
         r.bNoWords = true;  // Ceremony_NoWords, no winner
         r.fAttackerTime = attacker.fTime;
@@ -160,6 +161,8 @@ SQuarrelResult CQuarrel::Resolve(SQuarrelSide attacker, SQuarrelSide defender, i
     r.bCheekyWin = IsPluralOf(attacker.sWord, defender.sWord);
     int iLenA = static_cast<int>(attacker.sWord.size());
     int iLenD = static_cast<int>(defender.sWord.size());
+    r.bAttackerSolvedAnagram = iLenA > 0 && iLenA == iRackLength;
+    r.bDefenderSolvedAnagram = iLenD > 0 && iLenD == iRackLength;
     r.bHighScoringWin = a > kHighScore || d > kHighScore || iLenA == iRackLength ||
                         iLenD == iRackLength;
 

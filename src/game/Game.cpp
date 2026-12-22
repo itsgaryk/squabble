@@ -196,6 +196,7 @@ void CGame::EnterState(EGameState e) {
         break;
     case EGameState::PlayerWipedOut:
         RecordElimination(m_iDefenderOwner);
+        m_map.RetPlayerData().AwardWipedOutSpoils(iCurrent, m_iDefenderOwner);
         if (iCurrent >= 0 && iCurrent < kMaxOwners) m_aTally[iCurrent].iPlayersWipedOut += 1;
         break;
     case EGameState::GameOver: {
@@ -359,16 +360,23 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
                                  m_lastQuarrel.iDefenderScore);
         }
         {
-            // Word points (DECOMP-142): both fighters and every onlooker earn spoils
-            // for their words; 50 spoils make a powerup (an extra backup troop).
+            // Spoils of war (DECOMP-142, DECOMP-209). 50 of them make a powerup, a backup troop.
             CPlayerData& data = m_map.RetPlayerData();
-            for (const auto& side : {std::pair<int, int>{iAttacker, m_lastQuarrel.iAttackerScore},
-                                     std::pair<int, int>{m_iDefenderOwner, m_lastQuarrel.iDefenderScore}}) {
-                data.AwardWordSpoils(side.first, side.second, true);
-                data.AwardWordSpoils(side.first, side.second, false);
+            const SQuarrelResult& r = m_lastQuarrel;
+            data.AwardWordSpoils(iAttacker, r.iAttackerScore, false);
+            data.AwardWordSpoils(m_iDefenderOwner, r.iDefenderScore, false);
+            for (const SOnlookerWord& w : r.aOnlookers) {
+                if (!m_map.HasTerritories(w.iOwner)) continue;  // 0x821bb758
+                data.AwardWordSpoils(w.iOwner, w.iScore, true);
+                if (r.iRackLength > 0 && static_cast<int>(w.sWord.size()) == r.iRackLength)
+                    data.AddSpoilsOfWar(w.iOwner, CPlayerData::kAnagramSpoils);
             }
-            for (const SOnlookerWord& w : m_lastQuarrel.aOnlookers)
-                data.AwardWordSpoils(w.iOwner, w.iScore, false);
+            if (r.bAttackerSolvedAnagram) data.AddSpoilsOfWar(iAttacker, CPlayerData::kAnagramSpoils);
+            if (r.bDefenderSolvedAnagram) data.AddSpoilsOfWar(m_iDefenderOwner, CPlayerData::kAnagramSpoils);
+            // The squad's wins are read before AttackerWins counts this one.
+            if (r.eWinner == EQuarrelWinner::Attacker)
+                data.AddSpoilsOfWar(iAttacker, CPlayerData::RetChestSpoils(r.iAttackerScore,
+                                                                           m_map.RetSquadWins(m_iFrom)));
         }
         m_historyFlags = SQuarrelHistoryFlags{};
         if (m_lastQuarrel.eWinner == EQuarrelWinner::Attacker && iAttacker == m_options.iLocalOwner)

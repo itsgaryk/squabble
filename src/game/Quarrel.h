@@ -89,6 +89,9 @@ struct SQuarrelResult {
     // IQ sample for both sides (CPlayerData::AddWordIQSample); 0 skips it.
     int iAnagramScore = 0;
     std::vector<SOnlookerWord> aOnlookers;  // words of the players watching
+    int iRackLength = 0;
+    bool bAttackerSolvedAnagram = false;  // the word uses the whole rack (+0x200 + owner, 0x821d6af0)
+    bool bDefenderSolvedAnagram = false;
 };
 
 // One player's entry in a multi-player quarrel (who-goes-first and sudden

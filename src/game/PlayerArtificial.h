@@ -192,7 +192,6 @@ private:
     std::vector<STransfer> m_aTransfers;  // +0x1e8
     size_t m_iNextTransfer = 0;
     int m_iTransferSource = -1;  // +0xfc while transferring
-    int m_iTransferRounds = 0;   // not original: a guard against endless rounds
     // quarrel powerup decision
     int m_iQuarrelTerritory = -1;          // +0xfc in the quarrel
     int m_iQuarrelOpponentTerritory = -1;  // +0x100
