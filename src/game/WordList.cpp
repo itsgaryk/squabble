@@ -10,8 +10,7 @@ namespace game {
 
 namespace {
 
-// 0x8284f790: one score per letter, created on first use with every letter
-// worth 1 (0x821f4420).
+// 0x821f4420 makes the table at 0x8284f790 on first use: one score per letter, all 1.
 std::array<int, 26>& LetterScores() {
     static std::array<int, 26> scores = [] {
         std::array<int, 26> a{};
