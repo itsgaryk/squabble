@@ -61,4 +61,15 @@ bool LoadStringTable(std::string_view jsonText, StringTable& table, std::string*
     return StringTableFromJson(parsed.value, table, error);
 }
 
+// 0x8219ec78
+std::string FormatThousands(std::string_view digits) {
+    std::string out;
+    const std::size_t n = digits.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        if (i > 0 && (n - i) % 3 == 0) out += ',';
+        out += digits[i];
+    }
+    return out;
+}
+
 }  // namespace engine::data

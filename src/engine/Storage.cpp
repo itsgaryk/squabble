@@ -57,7 +57,7 @@ void CStorage::Parse(std::string_view text) {
     }
 }
 
-// 0x821eea10 (with the profile read of 0x821ee550)
+// 0x821eea10, 0x821eef38 (the end of the profile read)
 bool CStorage::Load(const CTitleStorage& storage, int profile) {
     ResetToDefaults();
     const auto data = storage.Read(profile, kSlot);

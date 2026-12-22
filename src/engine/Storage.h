@@ -44,6 +44,7 @@ public:
     static constexpr int kShowdownBest = 79;
     static constexpr int kChallengeBest = 88;
 
+    // 0x821ee790 CStorage::Initialise
     CStorage() { ResetToDefaults(); }
 
     // A new profile's values.

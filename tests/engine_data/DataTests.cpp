@@ -247,4 +247,12 @@ TEST(ImportedAssetsLoad) {
     std::printf("  checked %d imported files\n", count);
 }
 
+TEST(ThousandsSeparators) {
+    using engine::data::FormatThousands;
+    CHECK_EQ(FormatThousands("7"), std::string("7"));
+    CHECK_EQ(FormatThousands("123"), std::string("123"));
+    CHECK_EQ(FormatThousands("1234"), std::string("1,234"));
+    CHECK_EQ(FormatThousands("1234567"), std::string("1,234,567"));
+}
+
 int main(int argc, char** argv) { return test::RunAll(argc, argv); }

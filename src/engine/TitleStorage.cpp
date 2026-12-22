@@ -16,6 +16,7 @@ fs::path CTitleStorage::SlotPath(int profile, int slot) const {
     return mFolder / ("profile" + std::to_string(profile) + "_title" + std::to_string(slot + 1) + ".bin");
 }
 
+// 0x821ee550 (XUserReadProfileSettings)
 std::optional<std::vector<std::uint8_t>> CTitleStorage::Read(int profile, int slot) const {
     if (slot < 0 || slot >= kSlotCount) return std::nullopt;
     std::ifstream in(SlotPath(profile, slot), std::ios::binary);
@@ -25,6 +26,7 @@ std::optional<std::vector<std::uint8_t>> CTitleStorage::Read(int profile, int sl
     return data;
 }
 
+// 0x821ee608 (XUserWriteProfileSettings)
 bool CTitleStorage::Write(int profile, int slot, const std::vector<std::uint8_t>& data) const {
     if (slot < 0 || slot >= kSlotCount || data.size() > kSlotSize) return false;
     std::error_code ec;

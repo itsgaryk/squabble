@@ -39,6 +39,10 @@ private:
     std::unordered_map<std::string, std::size_t> index_;
 };
 
+// 0x8219ec78: a whole number's digits with a comma between each group of
+// three ("12345" -> "12,345"), as the match review screen shows them.
+std::string FormatThousands(std::string_view digits);
+
 constexpr const char* kStringTableFormat = "squabble.strings";
 constexpr int kStringTableFormatVersion = 1;
 
