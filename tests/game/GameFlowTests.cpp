@@ -74,6 +74,8 @@ TEST(PlayerDataRampageEndsOnLoss) {
     CHECK_EQ(map.RetTerritory(1).RetReinforcements(), 1);
     map.RetTerritory(2).SetNumTroops(4);
     map.DefenderWins(2, 3);
+    // Twice 4 defenders let one attacker go.
+    CHECK_EQ(map.RetPlayerData().RetGameReviewStat(EReviewStat::TroopsKilled, 1), 6);
     CHECK(map.RetPlayerData().RetIsRampage());
     CHECK_EQ(map.RetPlayerData().EndRampage(map), 1);
     CHECK_EQ(map.RetTerritory(1).RetReinforcements(), 0);
@@ -450,10 +452,10 @@ TEST(SeededAIMatchRunsToCompletion) {
 TEST(MatchStatistics) {
     CPlayerData data;
     using E = EReviewStat;
-    data.SetGameReviewStat(E::QuarrelsWon, 1);
-    data.SetGameReviewStat(E::QuarrelsWon, 1);
-    CHECK_EQ(data.RetGameReviewStat(E::QuarrelsWon, 1), 2);
-    CHECK_EQ(data.RetGameReviewStat(E::QuarrelsWon, 0), 0);
+    data.SetGameReviewStat(E::GiantKills, 1);
+    data.SetGameReviewStat(E::GiantKills, 1);
+    CHECK_EQ(data.RetGameReviewStat(E::GiantKills, 1), 2);
+    CHECK_EQ(data.RetGameReviewStat(E::GiantKills, 0), 0);
     data.SetGameReviewStat(E::TroopsKilled, 0, 3);
     data.SetGameReviewStat(E::TroopsKilled, 0, 2);
     CHECK_EQ(data.RetGameReviewStat(E::TroopsKilled, 0), 5);

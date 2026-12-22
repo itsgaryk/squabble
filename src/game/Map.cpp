@@ -500,6 +500,7 @@ bool CMap::AddBackupTroop(int iTerritory) {
     CTerritory& t = m_aTerritories[iTerritory];
     if (t.m_iTroops >= kMaxTroops) return false;
     t.m_iTroops += 1;
+    m_playerData.SetGameReviewStat(EReviewStat::BackupsCalled, t.m_iOwner);  // 0x821db4cc
     return true;
 }
 
@@ -620,10 +621,14 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     // the defenders are prisoners), otherwise every defender.
     const int iKilled = iAttackers < iDefenders ? iAttackers : iDefenders;
     const int iPrisoners = iAttackers < iDefenders ? iDefenders - iAttackers : 0;
-    const int iDifficulty =
-        iDefenderOwner >= 0 && iDefenderOwner < kMaxOwners ? m_aiOwnerDifficulty[iDefenderOwner] : 0;
+    const int iDifficulty = RetOwnerDifficulty(iDefenderOwner);
     // 0x821bed24: review stat 9 (prisoners) for the attacking owner.
-    if (iPrisoners > 0) m_playerData.AddPrisoners(to.m_iOwner, iPrisoners);
+    if (iPrisoners > 0) {
+        m_playerData.AddPrisoners(to.m_iOwner, iPrisoners);
+        m_playerData.SetGameReviewStat(EReviewStat::PrisonerPoints, to.m_iOwner,
+                                       CPlayerData::RetDifficultyMultiplier(iDifficulty) * iPrisoners);
+    }
+    m_playerData.SetGameReviewStat(EReviewStat::TroopsKilled, to.m_iOwner, iKilled);
     m_playerData.AttackerWon(*this, m_playerData.RetSquadForTerritory(iFrom), iKilled, iPrisoners,
                              iTo, iDifficulty);
     ClearExhausted();  // 0x821bf0b0
@@ -657,7 +662,11 @@ void CMap::DefenderWins(int iFrom, int iTo) {
         to.m_iTroops = std::min(iAttackers, kMaxTroops);  // prisoners
         // 0x821be45c: review stat 9 (prisoners) for the defending owner.
         m_playerData.AddPrisoners(to.m_iOwner, iAttackers - iDefenders);
+        m_playerData.SetGameReviewStat(EReviewStat::PrisonerPoints, to.m_iOwner,
+                                       CPlayerData::RetDifficultyMultiplier(RetOwnerDifficulty(from.m_iOwner)) * (iAttackers - iDefenders));
     }
+    // One attacker always gets away.
+    m_playerData.SetGameReviewStat(EReviewStat::TroopsKilled, to.m_iOwner, std::min(iAttackers, iDefenders) - 1);
     if (iDamage > 0) {
         to.m_iDamage = 0;
         to.m_iTroops -= iDamage;

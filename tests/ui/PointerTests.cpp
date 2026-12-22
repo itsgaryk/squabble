@@ -78,9 +78,21 @@ TEST(PointerHitPrompts) {
     CHECK(pointer::HitPrompt(m, 60, 385) == pointer::EPrompt::TransferCancel);
     SHudModel q;
     q.visible = q.quarrel = q.quarrelPrompts = true;
-    CHECK(pointer::HitPrompt(q, 60, 280) == pointer::EPrompt::SelectLetter);
-    CHECK(pointer::HitPrompt(q, 60, 340) == pointer::EPrompt::ClearWord);
-    CHECK(pointer::HitPrompt(q, 60, 400) == pointer::EPrompt::SubmitWord);
+    CHECK(pointer::HitPrompt(q, 80, 260) == pointer::EPrompt::None);  // not on screen yet
+    q.promptX = 72;
+    CHECK(pointer::HitPrompt(q, 80, 260) == pointer::EPrompt::SelectLetter);
+    CHECK(pointer::HitPrompt(q, 80, 302) == pointer::EPrompt::SubmitWord);
+    CHECK(pointer::HitPrompt(q, 80, 428) == pointer::EPrompt::ClearWord);
+    CHECK(pointer::HitPrompt(q, 80, 100) == pointer::EPrompt::None);
+    q.promptConcede = true;
+    CHECK(pointer::HitPrompt(q, 80, 100) == pointer::EPrompt::Concede);
+    q.promptX = 940;
+    q.promptsLow = true;
+    CHECK(pointer::HitPrompt(q, 950, 480) == pointer::EPrompt::SelectLetter);
+    // Backup can be called before the letters are out.
+    q.quarrelPrompts = false;
+    q.promptBackup = true;
+    CHECK(pointer::HitPrompt(q, 640, 90) == pointer::EPrompt::Backup);
 }
 
 TEST(WordEntryRemoveAt) {

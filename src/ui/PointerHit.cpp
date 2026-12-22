@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "render/Viewport.h"
+#include "ui/QuarrelHud.h"
 
 namespace ui::pointer {
 
@@ -12,6 +13,10 @@ namespace {
 constexpr float kPromptLeft = 0.0f;
 constexpr float kPromptRight = hud::kPromptRight;  // left-aligned prompt text
 constexpr float kPromptHalfHeight = hud::kPromptHalfHeight;
+// The mouse is squabble's own (KEEP(mouse)), and so are the sizes of what it can click.
+constexpr float kQuarrelPromptWidth = 280.0f;
+constexpr float kCentrePromptHalfWidth = 160.0f;
+constexpr float kCentrePromptHalfHeight = 30.0f;
 
 bool InPromptRow(float x, float y, float rowY) {
     return x >= kPromptLeft && x <= kPromptRight && std::fabs(y - rowY) <= kPromptHalfHeight;
@@ -62,15 +67,14 @@ SCardHit HitCard(const std::vector<SHudCardRow>& rows, float x, float y) {
 EPrompt HitPrompt(const SHudModel& m, float x, float y) {
     if (!m.visible) return EPrompt::None;
     if (m.quarrel) {
+        if (m.promptBackup && std::fabs(x - quarrel_prompts::kBackupX) <= kCentrePromptHalfWidth &&
+            std::fabs(y - quarrel_prompts::kBackupY) <= kCentrePromptHalfHeight)
+            return EPrompt::Backup;
         if (!m.quarrelPrompts) return EPrompt::None;
-        static const EPrompt kOrder[] = {EPrompt::SelectLetter, EPrompt::Backspace, EPrompt::ClearWord,
-                                         EPrompt::Jumble, EPrompt::SubmitWord, EPrompt::Concede};
-        float rowY = hud::kQuarrelPromptY;  // CMatchHud: first prompt y, 30 apart
-        for (EPrompt p : kOrder) {
-            if (InPromptRow(x, y, rowY)) return p;
-            rowY += hud::kQuarrelPromptStep;
-        }
-        if (m.promptBackup && InPromptRow(x, y, hud::kBackupPromptY)) return EPrompt::Backup;
+        for (const quarrel_prompts::SPrompt& prompt : quarrel_prompts::kPrompts)
+            if (quarrel_prompts::RetShown(prompt, m) && x >= m.promptX && x <= m.promptX + kQuarrelPromptWidth &&
+                std::fabs(y - quarrel_prompts::RetY(prompt, m)) <= kPromptHalfHeight)
+                return prompt.action;
         return EPrompt::None;
     }
     if (m.promptTransfer) {
@@ -78,7 +82,8 @@ EPrompt HitPrompt(const SHudModel& m, float x, float y) {
         if (InPromptRow(x, y, 385.0f)) return EPrompt::TransferCancel;
         return EPrompt::None;
     }
-    if (m.promptEndTurn && m.promptEndTurnCentre && std::fabs(x - 640.0f) <= 160.0f && std::fabs(y - 360.0f) <= 30.0f)
+    if (m.promptEndTurn && m.promptEndTurnCentre && std::fabs(x - 640.0f) <= kCentrePromptHalfWidth &&
+        std::fabs(y - 360.0f) <= kCentrePromptHalfHeight)
         return EPrompt::EndTurn;
     if (m.promptSelect && InPromptRow(x, y, 315.0f)) return EPrompt::Select;
     if (m.promptDeselect && InPromptRow(x, y, 350.0f)) return EPrompt::Deselect;

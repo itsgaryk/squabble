@@ -180,8 +180,8 @@ void CPlayerData::SetGameReviewStat(EReviewStat eStat, int iOwner, int iValue) {
     auto value = [&](EReviewStat e) -> int& { return review.aiValues[static_cast<size_t>(e)]; };
     switch (eStat) {
     case EReviewStat::WordsPlayed:
-    case EReviewStat::QuarrelsWon:
-    case EReviewStat::QuarrelsLost:
+    case EReviewStat::GiantKills:
+    case EReviewStat::LostOnTime:
     case EReviewStat::Count15:
     case EReviewStat::TurnsEnded:
     case EReviewStat::Count28:
@@ -215,8 +215,8 @@ void CPlayerData::SetGameReviewStat(EReviewStat eStat, int iOwner, int iValue) {
     case EReviewStat::TroopsTransferred:
     case EReviewStat::AnagramsSolved:
     case EReviewStat::QuarrelPoints:
+    case EReviewStat::QuarrelsWon:
     case EReviewStat::AttacksWon:
-    case EReviewStat::AttacksWon2:
     case EReviewStat::DamageTaken:
     case EReviewStat::QuarrelScore:
         value(eStat) += iValue;
@@ -252,7 +252,7 @@ int CPlayerData::RetGameReviewStat(EReviewStat eStat, int iOwner) const {
     case EReviewStat::WordsPlayed:
     case EReviewStat::QuarrelPoints:
     case EReviewStat::BiggestUpset:
-    case EReviewStat::AttacksWon2:
+    case EReviewStat::AttacksWon:
     case EReviewStat::AverageWordLength:
     case EReviewStat::DamageTaken:
     case EReviewStat::Count28:

@@ -10,35 +10,60 @@
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
-#include "app/QuarrelCeremony.h"
-#include "audio/GameSounds.h"
-#include "game/ArtificialController.h"
 #include "game/PlayerArtificial.h"
 #include "game/WordList.h"
+#include "script/CLuaManager.h"
+#include "script/EngineLuaManager.h"
 #include "ui/CardRows.h"
 #include "ui/CeremonyHud.h"
 #include "ui/PointerHit.h"
+#include "ui/QuarrelHud.h"
 
 namespace app::match {
 
 namespace {
 
-constexpr float kTypeLetterTime = 0.12f;  // ESTIMATE: seconds per letter of an opponent's word (0x821cd7c8, 0x821cd638)
-constexpr float kQuarrelTimeLimit = 30.99f;  // CTimer::Reset 0x821c4538 (0x41f7eb85)
-constexpr float kQuarrelWarningTime = 10.0f; // CTimer +0x10
-constexpr float kRevealWordTime = 1.5f;      // ESTIMATE: CQuarrel 0x821e39d0
-constexpr float kShowWinnerTime = 2.0f;      // ESTIMATE: CQuarrel 0x821e39d0
-constexpr float kOnlookerWindow = 15.0f;     // ESTIMATE: CQuarrel 0x821e5064; seconds a player not in the quarrel gets without a timer
-constexpr int kMaxStrikes = 3;               // ESTIMATE: CQuarrel 0x821e39d0; the script has Quarrel_MakingWords_InvalidWord_Strike1..3
+// ---- times, in seconds (CQuarrel::Update 0x821e39d0, EnterState 0x821dda78) ----
+constexpr float kTimeLimit = 30.99f;            // 0x8200ed98
+constexpr float kTimerFastRate = 1.5f;          // 0x8200250c
+constexpr float kNearlyOver = 0.5f;             // 0x82002528
+constexpr float kOnlookerLimit = 29.5f;         // 0x82012148
+constexpr float kNoticeTime = 1.5f;             // 0x8200250c
+constexpr float kFirstBadWordTime = 1.0f;       // 0x82001584
+constexpr float kLongestBadWordTime = 4.0f;     // 0x820084e4
+constexpr float kQuickAnswer = 5.0f;            // 0x82008a48
+constexpr float kLateAnswer = 27.0f;            // 0x82011f94
+constexpr int kMaxStrikes = 3;                  // at 0x821e6424
+// 0x821d9a48: the fighters' answer times while the local player only watches.
+constexpr float kWatchedAttackerTime = 15.0f;   // 0x82008d4c
+constexpr float kWatchedDefenderTime = 10.0f;   // 0x82002520
+constexpr float kWatchedTimeRange = 2.0f;       // 0x82001868
+constexpr float kTutorialTimeCut = 9.0f;        // 0x82011560
+
+// ---- where things stand ----
+constexpr float kCentreX = 640.0f;              // 0x8200252c
+// The rack (0x821af448, 0x821f2d80): a fighter's, an onlooker's, and that of a quarrel of
+// all the players. The word under it (0x821d9a48).
+constexpr float kRackX = 401.0f, kRackY = 560.0f, kRackSpacing = 100.0f;
+constexpr float kSlotX = 341.0f;                // 0x8200df24
+constexpr float kSlotSpacing = 55.0f;           // 0x820075e4
+constexpr float kWordY = 649.0f;                // 0x8201155c
+constexpr float kOnlookerRackY = 578.0f;        // 0x8200e084
+constexpr float kMultiRackY = 215.0f;           // 0x82007bb0
+constexpr float kMultiSpacing = 77.0f;          // 0x8200a304
+constexpr float kMultiFirstRowY = 330.0f;       // at 0x821da324
+constexpr float kMultiRowStep = 95.0f;          // at 0x821da430
+constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 0x827e42f0
+
+// Little people actions a quarrel uses (table 0x827e6300).
+constexpr int kSubmitAction = 0x24;
+constexpr int kAnxiousAction = 0x45;   // 10 to 5 seconds left (0x821d4578)
+constexpr int kPanicAction = 0x46;     // the last 5
+constexpr int kShuffleAction = 0x1d;   // 0x821d5110
 
 // The camera state of Quarrel.PauseCamera; it has no move of its own, so the shot holds still.
-constexpr int kCameraPause = 17;
+constexpr int kCameraPause = 17;  // at 0x821e8b3c
 
-// The shots CQuarrel::EnterState (0x821dda78) asks the game for with the two
-// quarrel territories (CGame::SetCameraState 0x821bd7e8): 12/14 at the start
-// (0x821d6590: 12 when a human takes part, else 14), 15 after both words are
-// in, 16 on ShowWinner, 18 on Attack, 10 on ZoomOutTransfer and 11 at the end
-// (the original's case is a state past Celebrate; Celebrate stands in).
 // The people of both quarrel territories hold their cards while the quarrel runs
 // (action table 0x827e6300).
 void HoldCards(bool hold) {
@@ -52,47 +77,498 @@ void HoldCards(bool hold) {
     }
 }
 
-void FollowQuarrel(EQuarrelState state) {
+void SetCamera(int shot) {
     SHost& h = H();
     CGameCamera* camera = CGameGlobals::RetGameCamera();
-    if (h.moveFrom < 0 || h.moveTo < 0) return;
-    if (state == EQuarrelState::ZoomToFormation) HoldCards(true);
-    if (!camera) return;
-    int shot = -1;
-    switch (state) {
-        case EQuarrelState::ZoomToFormation: shot = LocalInQuarrel() ? CGameCamera::kQuarrelSide : CGameCamera::kQuarrelSideFar; break;
-        case EQuarrelState::TransitionAfterBothWords: shot = CGameCamera::kQuarrelKick; break;
-        case EQuarrelState::ShowWinner: shot = CGameCamera::kQuarrelHold; break;
-        case EQuarrelState::Attack: shot = CGameCamera::kQuarrelNudge; break;
-        case EQuarrelState::ZoomOutTransfer: shot = CGameCamera::kQuarrelOverview; break;
-        case EQuarrelState::Celebrate: shot = CGameCamera::kQuarrelStrategic; break;
-        default: break;
-    }
-    if (shot >= 0) camera->SetState(shot, TerritoryWorld(h.moveFrom), TerritoryWorld(h.moveTo));
+    if (camera && h.moveFrom >= 0 && h.moveTo >= 0)
+        camera->SetState(shot, TerritoryWorld(h.moveFrom), TerritoryWorld(h.moveTo));
 }
 
-void EnterQuarrelState(EQuarrelState state) {
-    SHost& h = H();
-    h.quarrel.state = state;
-    h.quarrel.stateTime = 0.0f;
-    // The onlooker's Not_Quarrelling loop has no stop of its own; end it when the
-    // result is shown so it doesn't play on under the level music.
-    if (state == EQuarrelState::ShowWinner) audio::CGameSounds::Stop(audio::ESound::NotQuarrelling, false);
-    FollowQuarrel(state);
-    // The tutorial latch (Quarrel.SuspendAt): hold in this state.
-    if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state)))
-        h.quarrel.suspended = true;
+// 0x821d6590: to the side view of the two squads, nearer when a human takes part.
+void StartZoom() {
+    H().quarrel.zoomed = true;
+    HoldCards(true);
+    SetCamera(LocalInQuarrel() ? CGameCamera::kQuarrelSide : CGameCamera::kQuarrelSideFar);
 }
 
 // What the Quarrel.* calls of the ceremony scripts do on this screen.
 void BindCeremonyCalls() {
     script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
     qh.SetPlaySound([](std::string_view cue) { CGameGlobals::PlaySound(cue); });
-    qh.SetStartZoom([] { FollowQuarrel(EQuarrelState::ZoomToFormation); });  // 0x821d6590
-    qh.SetPauseCamera([] {                                                   // 0x821e8b3c
+    qh.SetStartZoom(StartZoom);
+    qh.SetPauseCamera([] {
         if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->SetState(kCameraPause);
     });
 }
+
+// ---- the quarrel's texts ----
+
+script::IEntityManagerHost* Texts() { return CGameGlobals::RetHosts().entityManager; }
+
+void HideText(SQuarrelText& text) {
+    if (text.id != 0) Texts()->TextFadeOut(text.id);
+    text = SQuarrelText{};
+}
+
+void ShowText(SQuarrelText& text, const char* key, float y, float scale, float time) {
+    if (text.id != 0) Texts()->DestroyText(text.id);
+    text.id = Texts()->CreateText(kCentreX, y, key, scale, 3, true);
+    text.time = time;
+}
+
+void HideAllTexts() {
+    SQuarrelUi& q = H().quarrel;
+    HideText(q.wrongText);
+    HideText(q.strikeText);
+    HideText(q.noticeText);
+}
+
+void UpdateTexts(float dt) {
+    SQuarrelUi& q = H().quarrel;
+    for (SQuarrelText* text : {&q.wrongText, &q.strikeText, &q.noticeText})
+        if (text->time > 0.0f && (text->time -= dt) <= 0.0f) HideText(*text);
+}
+
+template <size_t N>
+const char* AnyOf(const char* const (&keys)[N]) {
+    return keys[CGameGlobals::RetRandom().RetRandInt(static_cast<int>(N) - 1)];
+}
+
+void ShowNotice(const char* key, float y, float scale) {
+    ShowText(H().quarrel.noticeText, key, y, scale, kNoticeTime);
+}
+
+// 0x821e7528: more letters than the squad has troops.
+void NotEnoughUnits() {
+    SQuarrelUi& q = H().quarrel;
+    if (q.entry.RetMaxLetters() >= q.entry.RetNumCards() || q.noticeText.time > 0.0f) return;
+    ShowNotice("Quarrel_MakingWords_NotEnoughUnits", 390.0f, 0.75f);
+    CGameGlobals::PlaySound("Word_Submit_Invalid_01");
+}
+
+// ---- the face-off and start ceremonies ----
+
+// EnterState(ShowingFaceOffCeremony), 0x821ddddc: what Ceremony_AvatarFaceOff asks about.
+void SetFaceOffState() {
+    const SQuarrelUi& q = H().quarrel;
+    script::SQuarrelCeremonyState& cs = CGameGlobals::RetQuarrelHost().RetState();
+    const int a = q.sides[0].troops, d = q.sides[1].troops;
+    cs.numPlayers = 2;
+    cs.anagramSolver = q.localSide < 0;
+    cs.rackStateFlag = q.localSide >= 0;
+    cs.rackState = -1;
+    cs.battleOfGiants = a >= 7 && d >= 7;
+    cs.davidVsGoliath = (a >= 7 && d <= 3) || (d >= 7 && a <= 3);
+    cs.oneTerritoryLeft = Game()->RetMap().RetNumTerritories(q.sides[1].owner) == 1;
+    cs.names = {RetNameInQuarrel(q.sides[0].owner), RetNameInQuarrel(q.sides[1].owner)};
+}
+
+const char* StartCeremony() {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.multi) return "Ceremony_WhoGoesFirstStart";
+    if (q.localSide >= 0) return "Ceremony_StartQuarrel";
+    return q.onlookerOwner >= 0 ? "Ceremony_StartQuarrelAnagram" : "Ceremony_StartQuarrelAnagramKnockedOut";
+}
+
+// Leaving ShowingStartCeremony, 0x821dd2ac.
+void StartQuarrelMusic() {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.multi) return;
+    audio::CGameSounds::PlayMusicNow(audio::RetQuarrelMusic(q.localSide >= 0, false, q.timed));
+}
+
+// ---- calling a backup troop ----
+
+bool CanCallBackup(const SQuarrelSideUi& s) {
+    const game::CMap& map = Game()->RetMap();
+    return map.RetPlayerData().RetHasPowerup(s.owner) && !map.RetPlayerData().RetPowerupUsed(s.owner) &&
+           map.RetTerritory(s.territory).RetNumTroops() < game::kMaxTroops;
+}
+
+bool BackupAvailable() {
+    const SQuarrelUi& q = H().quarrel;
+    return q.active && q.backupWindow > 0.0f && q.localSide >= 0 && CanCallBackup(q.sides[q.localSide]);
+}
+
+// 0x821da7f0: a fighter with a powerup and room for one more troop can call it, from the
+// face-off on, for as long as the timer of the window runs.
+void OpenBackupWindow() {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    if (!CanCallBackup(q.sides[0]) && !CanCallBackup(q.sides[1])) return;
+    q.backupWindow = game::CArtificialController::kPowerupWindow;
+    h.ai->PlayPowerups(*Game(), h.moveFrom, h.moveTo);
+}
+
+void UpdateBackupWindow(SInput& in, float dt) {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    if (q.backupWindow <= 0.0f) return;
+    const bool clicked = in.click && ui::pointer::HitPrompt(h.model, in.px, in.py) == ui::pointer::EPrompt::Backup;
+    if (BackupAvailable() && (in.x || clicked)) {
+        const SQuarrelSideUi& s = q.sides[q.localSide];
+        game::CMap& map = Game()->RetMap();
+        if (map.AddBackupTroop(s.territory)) {
+            map.RetPlayerData().SetPowerupUsed(s.owner, true);
+            CGameGlobals::PlaySound("Powerup_Played");
+        }
+    }
+    q.backupWindow -= dt;
+}
+
+// ---- the words ----
+
+bool ValidWord(const std::string& word) {
+    game::CWordList& list = CGameGlobals::RetWordList();
+    return !word.empty() && list.IsValidWord(word) && !list.IsOffensive(word);
+}
+
+bool TimeIsUp() { return H().quarrel.timer.RetState() == audio::CTimerSounds::EState::TimeUp; }
+
+// EnterState(Selecting) for the first time: 0x821d9a48 gives every player the rack.
+void BeginWords() {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    game::CRandom& random = CGameGlobals::RetRandom();
+    float delays[2] = {0.0f, 0.0f};
+    if (!q.multi && q.localSide < 0) {
+        delays[0] = random.RetRandFloat(kWatchedTimeRange) + kWatchedAttackerTime;
+        delays[1] = random.RetRandFloat(kWatchedTimeRange) + kWatchedDefenderTime;
+        if (Game()->RetOptions().bTutorial) {
+            std::swap(delays[0], delays[1]);
+            for (float& delay : delays) delay -= kTutorialTimeCut;
+        }
+    }
+    for (size_t i = 0; i < q.sides.size(); ++i) {
+        SQuarrelSideUi& s = q.sides[i];
+        if (!q.multi) s.troops = Game()->RetMap().RetTerritory(s.territory).RetNumTroops();
+        if (s.local) continue;
+        s.flag08 = true;
+        s.word = AIWord(s.owner, q.rack, s.troops);
+        if (const game::CPlayerArtificial* p = h.ai->RetPlayer(s.owner))
+            s.answer.Start(random, p->RetData().iThinking, p->RetPersona(), s.troops, q.multi ? 0.0f : delays[i]);
+        else
+            s.answered = true;
+    }
+    if (q.localSide >= 0) q.entry.Reset(q.rack, q.sides[q.localSide].troops);
+    else if (q.onlookerOwner >= 0) q.entry.Reset(q.rack, game::kMaxTroops);
+    audio::CTimerSounds::SOptions options;
+    options.quarrelTimer = true;
+    options.fastRate = kTimerFastRate;
+    options.localPlayer = q.localSide >= 0;
+    q.timer = audio::CTimerSounds(options);
+    if (q.timed) {
+        q.timer.Reset(kTimeLimit);
+        q.timer.Start();
+    }
+    if (h.autoplay && (q.localSide >= 0 || q.onlookerOwner >= 0)) {
+        game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
+        if (p)
+            q.autoWord = game::CPlayerArtificial::ChooseWord(CGameGlobals::RetWordList(), random, p->RetData(),
+                                                             p->RetPersona(), q.rack, q.entry.RetMaxLetters());
+        q.autoTime = 2.0f + random.RetRandFloat(4.0f);
+    }
+}
+
+void SideAction(int side, int action) {
+    const SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (people && !q.multi && side >= 0) people->PlayTerritoryAction(q.sides[side].territory, action);
+}
+
+// 0x821d9408: the first answer sets the clock running fast and lifts the music.
+void HurryEveryone() {
+    SQuarrelUi& q = H().quarrel;
+    if (q.timed && !TimeIsUp()) q.timer.SpeedUp();
+    audio::CGameSounds::SetPitch(audio::RetQuarrelMusic(true, false, q.timed), 700.0f);
+}
+
+// What a computer player does while it thinks (messages 0x1f to 0x22) is seen and heard by
+// those it fights.
+void ShowAnswerAction(int side, game::CArtificialAnswer::EAction action) {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.localSide < 0) return;
+    using EAction = game::CArtificialAnswer::EAction;
+    switch (action) {
+    case EAction::Shuffle:
+        CGameGlobals::PlaySound("Letter_Shuffle");
+        SideAction(side, kShuffleAction);
+        break;
+    case EAction::Clear: CGameGlobals::PlaySound("Word_Clear"); break;
+    case EAction::WrongWord: CGameGlobals::PlaySound("Word_Submit_Invalid_02"); break;
+    case EAction::StartThinking: break;  // the avatar scratches its head
+    }
+}
+
+void UpdateAnswers(float dt) {
+    SQuarrelUi& q = H().quarrel;
+    for (size_t i = 0; i < q.sides.size(); ++i) {
+        SQuarrelSideUi& s = q.sides[i];
+        if (s.local || s.answered) continue;
+        if (q.timed && q.timer.RetTimeLeft() < kNearlyOver) s.answer.AnswerNow();
+        if (const auto action = s.answer.Update(dt)) ShowAnswerAction(static_cast<int>(i), *action);
+        if (!s.answer.RetAnswered()) continue;
+        s.answered = true;
+        s.time = q.elapsed;
+        if (q.multi) CGameGlobals::PlaySound("Word_Submit_Valid");
+        HurryEveryone();
+    }
+}
+
+int NumAnswered() {
+    const SQuarrelUi& q = H().quarrel;
+    return static_cast<int>(std::count_if(q.sides.begin(), q.sides.end(), [](const auto& s) { return s.answered; }));
+}
+
+// 0x821d4578: the squads grow nervous as the time runs out.
+void UpdateNerves(float before) {
+    const SQuarrelUi& q = H().quarrel;
+    if (!q.timed || q.multi) return;
+    const float left = q.timer.RetTimeLeft();
+    const auto passed = [&](float seconds) { return before > seconds && left <= seconds; };
+    const int action = passed(5.0f) ? kPanicAction : passed(10.0f) ? kAnxiousAction : -1;
+    for (int side = 0; action >= 0 && side < 2; ++side)
+        if (!q.sides[side].answered) SideAction(side, action);
+}
+
+void UpdateClock(float dt) {
+    SQuarrelUi& q = H().quarrel;
+    const float before = q.timer.RetTimeLeft();
+    q.elapsed += dt;
+    if (q.timed) {
+        q.timer.Update(dt);
+        UpdateNerves(before);
+    }
+    UpdateAnswers(dt);
+}
+
+// The local onlooker is done. A word that scores gets its points at once (0x821e6c94).
+void SubmitOnlooker(const std::string& word) {
+    SQuarrelUi& q = H().quarrel;
+    q.onlookerWord = word;
+    q.onlookerDone = true;
+    for (SQuarrelSideUi& s : q.sides)
+        if (!s.answered) s.answer.Hurry();
+    if (word.empty()) return;
+    HideText(q.noticeText);
+    CGameGlobals::PlaySound("Word_Submit_Valid");
+    script::SQuarrelCeremonyState& cs = CGameGlobals::RetQuarrelHost().RetState();
+    cs.nonQuarrelWordPoints = game::CWordList::RetScoreForWord(word);
+    cs.nonQuarrelAnagram = word.size() == q.rack.size();
+    cs.wordLength = static_cast<int>(word.size());
+    if (H().setup.ceremonies && cs.nonQuarrelWordPoints > 0)
+        CGameGlobals::StartScriptThread("Ceremony_NonQuarrelingPoints");
+}
+
+// The local fighter's word, or none. 0x821e6400
+void SubmitFighter(const std::string& word) {
+    SQuarrelUi& q = H().quarrel;
+    SQuarrelSideUi& s = q.sides[q.localSide];
+    s.word = word;
+    s.time = q.elapsed;
+    s.answered = true;
+    q.submitted = true;
+    if (!word.empty()) {
+        static constexpr const char* kQuick[] = {"Script_Quarrel_MakingWords_Quick_01", "Script_Quarrel_MakingWords_Quick_02",
+                                                 "Script_Quarrel_MakingWords_Quick_03"};
+        static constexpr const char* kJust[] = {"Script_Quarrel_MakingWords_Just_01", "Script_Quarrel_MakingWords_Just_02",
+                                                "Script_Quarrel_MakingWords_Just_03", "Script_Quarrel_MakingWords_Just_04"};
+        const float clock = q.timed ? kTimeLimit - q.timer.RetTimeLeft() : q.elapsed;
+        CGameGlobals::PlaySound("Word_Submit_Valid");
+        SideAction(q.localSide, kSubmitAction);
+        if (clock < kQuickAnswer) ShowNotice(AnyOf(kQuick), 390.0f, 1.0f);
+        else if (q.timed && clock > kLateAnswer) ShowNotice(AnyOf(kJust), 390.0f, 1.0f);
+        for (SQuarrelSideUi& other : q.sides)
+            if (!other.answered) other.answer.Hurry();
+        HurryEveryone();
+    }
+    EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
+}
+
+// 0x821e78c8: the other fighter wins at once. One without an answer yet gets the word "Test".
+void Surrender() {
+    SQuarrelUi& q = H().quarrel;
+    q.strikes = kMaxStrikes;
+    if (!q.multi) {
+        q.surrendered = true;
+        SQuarrelSideUi& winner = q.sides[1 - q.localSide];
+        if (!winner.answered || winner.word.empty()) winner.word = "test";
+        if (!winner.answered) winner.time = q.elapsed;
+        winner.answered = true;
+        audio::CGameSounds::StopMusic();
+    }
+    SubmitFighter(std::string());
+}
+
+// EnterState(BadWordEntered), 0x821de888.
+void ShowBadWord() {
+    SQuarrelUi& q = H().quarrel;
+    if (q.localSide >= 0 && !q.multi) {
+        ShowText(q.wrongText, q.strikes == 1 ? "Quarrel_MakingWords_InvalidWord_01" : "Quarrel_MakingWords_InvalidWord_02",
+                 410.0f, 0.8f, q.badWordTime);
+        ShowText(q.strikeText, q.strikes == 1 ? "Quarrel_MakingWords_InvalidWord_Strike1" : "Quarrel_MakingWords_InvalidWord_Strike2",
+                 310.0f, 0.9f, q.badWordTime);
+        return;
+    }
+    static constexpr const char* kWrong[] = {"Quarrel_MakingWords_InvalidWord_04", "Quarrel_MakingWords_InvalidWord_05",
+                                             "Quarrel_MakingWords_InvalidWord_06"};
+    ShowText(q.wrongText, AnyOf(kWrong), 460.0f, 0.8f, q.badWordTime);
+    ShowText(q.strikeText, "Quarrel_MakingWords_InvalidWord_Indicator", 360.0f, 0.9f, q.badWordTime);
+}
+
+// A word that is not in the list: the letters lock for a moment. A fighter's third one
+// surrenders (0x821e6e44).
+void BadWord(const std::string& word) {
+    SQuarrelUi& q = H().quarrel;
+    CGameGlobals::PlaySound(word == "DENKI" || word == "denki" ? "Denki" : "Word_Submit_Invalid_02");
+    ++q.strikes;
+    q.entry.Clear();
+    if (q.strikes >= kMaxStrikes && q.localSide >= 0 && !q.multi) Surrender();
+    else EnterQuarrelState(EQuarrelState::BadWordEntered);
+}
+
+void AddLetter(ui::CWordEntry::EAdd added) {
+    if (added == ui::CWordEntry::EAdd::Added) CGameGlobals::PlaySound("Letter_Selected");
+    else if (added == ui::CWordEntry::EAdd::NotEnoughTroops) NotEnoughUnits();
+}
+
+// Mouse: hover a rack card to move the cursor; click a rack card to add it, a placed letter
+// to take it out, a prompt for its button.
+void HandlePointer(SInput& in) {
+    SHost& h = H();
+    if (!in.hover && !in.click) return;
+    ui::CWordEntry& e = h.quarrel.entry;
+    const ui::pointer::SCardHit hit = ui::pointer::HitCard(h.model.rows, in.px, in.py);
+    if (hit.row == 0) e.SetCursor(hit.card);
+    if (!in.click) return;
+    if (hit.row == 0) {
+        in.a = true;
+    } else if (hit.row == 1) {
+        if (e.RemoveAt(hit.card)) CGameGlobals::PlaySound("Letter_Deleted");
+    } else {
+        switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
+        case ui::pointer::EPrompt::SelectLetter: in.a = true; break;
+        case ui::pointer::EPrompt::Backspace: in.backspace = true; break;
+        case ui::pointer::EPrompt::ClearWord: in.lb = true; break;
+        case ui::pointer::EPrompt::Jumble: in.rb = true; break;
+        case ui::pointer::EPrompt::SubmitWord: in.enter = true; break;
+        case ui::pointer::EPrompt::Concede: in.ltHeld = in.rtHeld = true; break;
+        default: break;
+        }
+    }
+}
+
+// The letters and buttons of the Selecting state. May leave the state.
+void HandleWordEntry(SInput& in) {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    if (h.autoplay && q.autoTime >= 0.0f && q.elapsed >= q.autoTime) {
+        q.autoTime = -1.0f;
+        in.typed += q.autoWord;
+        if (!q.autoWord.empty()) in.y = true;
+        else in.ltHeld = in.rtHeld = true;  // nothing to say: concede
+    }
+    ui::CWordEntry& e = q.entry;
+    for (char c : in.typed) AddLetter(e.AddLetter(c));
+    HandlePointer(in);
+    if (in.dx) {
+        e.MoveCursor(in.dx);
+        CGameGlobals::PlaySound("Letter_Indicated");
+    }
+    if (in.a) AddLetter(e.AddAtCursor());
+    if ((in.b || in.backspace) && e.Backspace()) CGameGlobals::PlaySound("Letter_Deleted");
+    if (in.lb && !e.RetWord().empty()) {
+        e.Clear();
+        CGameGlobals::PlaySound("Word_Clear");
+    }
+    if (in.rb) {
+        e.Jumble(CGameGlobals::RetRandom());
+        CGameGlobals::PlaySound("Letter_Shuffle");
+        SideAction(q.localSide, kShuffleAction);
+        EnterQuarrelState(EQuarrelState::Jumble);
+        return;
+    }
+    if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede: fighters only, but an onlooker may pass
+        if (q.localSide >= 0) Surrender();
+        else SubmitOnlooker(std::string());
+        return;
+    }
+    if ((in.y || in.enter) && !e.RetWord().empty()) {
+        const std::string word = e.RetWord();
+        if (!ValidWord(word)) BadWord(word);
+        else if (q.localSide >= 0) SubmitFighter(word);
+        else SubmitOnlooker(word);
+    }
+}
+
+// 0x821e5a30 and 0x821e5e10: the onlooker hears when one fighter has answered, and has a
+// moment to finish when both have. Returns true when that moment is over.
+bool UpdateOnlooker(float dt) {
+    SQuarrelUi& q = H().quarrel;
+    if (q.onlookerOwner < 0 || q.onlookerDone) return false;
+    const int answered = NumAnswered();
+    if (q.onlookerCall == EOnlookerCall::TimeUp) return (q.onlookerTime -= dt) <= 0.0f;
+    if (answered == 2 || q.elapsed >= kOnlookerLimit) {
+        q.onlookerCall = EOnlookerCall::TimeUp;
+        q.onlookerTime = kNoticeTime;
+        if (q.timed) q.timer.AddTime(kNoticeTime);
+        ShowNotice("Script_TimeUp", 175.0f, 0.9f);
+        audio::CGameSounds::StopMusic();
+        CGameGlobals::PlaySound("Time_Up");
+        audio::CGameSounds::Stop(audio::ESound::HurryUp, true);
+    } else if (answered == 1 && q.onlookerCall == EOnlookerCall::None) {
+        q.onlookerCall = EOnlookerCall::HurryUp;
+        ShowNotice("Script_HurryUp", 175.0f, 0.9f);
+        audio::CGameSounds::StopMusic();
+        CGameGlobals::PlaySound("Hurry_Up");
+    }
+    return false;
+}
+
+// The time is over: a valid word on the slots still counts.
+void SubmitWhatIsThere() {
+    SQuarrelUi& q = H().quarrel;
+    const std::string word = ValidWord(q.entry.RetWord()) ? q.entry.RetWord() : std::string();
+    if (q.localSide >= 0) SubmitFighter(word);
+    else SubmitOnlooker(word);
+}
+
+bool LocalTyping() {
+    const SQuarrelUi& q = H().quarrel;
+    return (q.localSide >= 0 && !q.submitted) || (q.onlookerOwner >= 0 && !q.onlookerDone);
+}
+
+void UpdateSelecting(SInput& in, float dt) {
+    SQuarrelUi& q = H().quarrel;
+    if (LocalTyping()) {
+        if ((q.timed && TimeIsUp()) || UpdateOnlooker(dt)) {
+            SubmitWhatIsThere();
+            return;
+        }
+        HandleWordEntry(in);
+    }
+    if (q.localSide < 0 && NumAnswered() == static_cast<int>(q.sides.size()) &&
+        (q.onlookerOwner < 0 || q.onlookerDone))
+        EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
+}
+
+// 0x821d7b18
+void SlidePrompts(float dt) {
+    using namespace ui::quarrel_prompts;
+    SQuarrelUi& q = H().quarrel;
+    const float away = q.multi ? kMultiAwayX : kAwayX;
+    const bool in = LocalTyping() && (q.state == EQuarrelState::Selecting || q.state == EQuarrelState::Jumble);
+    const float target = !in ? away : q.multi ? kMultiX : kX;
+    const float step = kSlideSpeed * dt;
+    q.promptX += std::clamp(target - q.promptX, -step, step);
+}
+
+bool IsAnswering(EQuarrelState state) {
+    return state == EQuarrelState::Selecting || state == EQuarrelState::Jumble ||
+           state == EQuarrelState::BadWordEntered || state == EQuarrelState::WaitForAllPlayers;
+}
+
+}  // namespace
 
 std::string AIWord(int owner, const std::string& rack, int maxLetters) {
     SHost& h = H();
@@ -105,20 +581,96 @@ std::string AIWord(int owner, const std::string& rack, int maxLetters) {
                                                                               : std::string_view{});
 }
 
-}  // namespace
+std::string RetNameInQuarrel(int owner) {
+    return IsLocal(owner) ? CGameGlobals::RetGameText().get("Script_Name_You") : CMatchHost::RetPlayerName(owner);
+}
+
+// A script that never ends must not hang the match (as MatchCeremony.cpp).
+constexpr float kScriptTimeout = 20.0f;
+
+// Longer than any of the quarrel's camera moves. The camera only moves while the level is drawn.
+constexpr float kCameraTimeout = 2.0f;
+
+// 0x821baf00
+bool RetCameraFinished() {
+    const CGameCamera* camera = CGameGlobals::RetGameCamera();
+    return !camera || camera->RetFinished() || H().quarrel.stateTime > kCameraTimeout;
+}
+
+void RunScripts(std::vector<std::string> names) {
+    SHost& h = H();
+    h.quarrel.thread = -1;
+    h.quarrel.scripts = h.setup.ceremonies ? std::move(names) : std::vector<std::string>{};
+}
+
+// 0x821da708
+bool RetScriptRunning() {
+    SQuarrelUi& q = H().quarrel;
+    XBJam::CLuaManager* lua = script::RetEngineLuaManager();
+    if (!lua) return false;
+    if (q.thread >= 0 && lua->RetIsThreadRunning(q.thread) && q.scriptTime < kScriptTimeout) return true;
+    q.thread = -1;
+    if (q.scripts.empty()) return false;
+    q.thread = CGameGlobals::StartScriptThread(q.scripts.front());
+    q.scripts.erase(q.scripts.begin());
+    q.scriptTime = 0.0f;
+    return true;
+}
+
+// 0x821dda78 CQuarrel::EnterState, up to the answers; EnterResultState has the rest.
+void EnterQuarrelState(EQuarrelState state) {
+    SHost& h = H();
+    SQuarrelUi& q = h.quarrel;
+    const EQuarrelState previous = q.state;
+    q.state = state;
+    q.stateTime = 0.0f;
+    switch (state) {
+    case EQuarrelState::ShowingFaceOffCeremony:
+        SetFaceOffState();
+        OpenBackupWindow();
+        RunScripts({"Ceremony_AvatarFaceOff"});
+        break;
+    case EQuarrelState::ZoomToFormation:
+        if (!q.zoomed) StartZoom();  // the ceremony did not run
+        break;
+    case EQuarrelState::ShowingStartCeremony:
+        // CMatchHost plays the start of the quarrel for the order of play itself.
+        if (!q.multi || q.suddenDeath) RunScripts({StartCeremony()});
+        break;
+    case EQuarrelState::Selecting:
+        if (previous != EQuarrelState::ShowingStartCeremony) break;
+        BeginWords();
+        StartQuarrelMusic();
+        break;
+    case EQuarrelState::BadWordEntered:
+        ShowBadWord();
+        break;
+    case EQuarrelState::WaitForAllPlayers:
+    case EQuarrelState::Jumble:
+        break;
+    default:
+        EnterResultState(state);
+        break;
+    }
+    // The tutorial latch (Quarrel.SuspendAt): hold in this state.
+    if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state))) q.suspended = true;
+}
 
 void BeginQuarrel(bool multi, bool suddenDeath) {
     SHost& h = H();
     game::CGame* g = Game();
     game::CMap& map = g->RetMap();
     SQuarrelUi& q = h.quarrel;
+    HideAllTexts();
     q = SQuarrelUi{};
     q.active = true;
     q.multi = multi;
     q.suddenDeath = suddenDeath;
-    game::SAnagramOptions options = g->RetAnagramOptions();
-    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(), options,
-                                          &q.anagram);
+    q.timed = h.setup.timer;
+    q.badWordTime = kFirstBadWordTime;
+    q.promptX = multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX;
+    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
+                                          g->RetAnagramOptions(), &q.anagram);
     if (h.fx) h.fx->Clear();
     BindCeremonyCalls();
     if (multi) {
@@ -126,167 +678,38 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
             if (g->RetIsEliminated(owner) && suddenDeath) continue;
             SQuarrelSideUi s;
             s.owner = owner;
-            s.local = IsLocal(owner);
             s.troops = game::kMaxTroops;
             q.sides.push_back(s);
         }
     } else {
         // The quarrel's territories: CGame keeps them (+0x34 / +0x30); the
         // last move the controller returned names them.
-        SQuarrelSideUi attacker, defender;
-        attacker.territory = h.moveFrom;
-        defender.territory = h.moveTo;
-        q.sides = {attacker, defender};
-        // 0x821de114: both sides may call a backup troop again; the computer's
-        // players do so before the quarrel starts (0x821da7f0).
-        for (const SQuarrelSideUi& s : q.sides)
-            map.RetPlayerData().SetPowerupUsed(map.RetTerritory(s.territory).RetOwnership(), false);
-        h.ai->PlayPowerups(*g, h.moveFrom, h.moveTo);
+        for (int territory : {h.moveFrom, h.moveTo}) {
+            SQuarrelSideUi s;
+            s.territory = territory;
+            s.owner = map.RetTerritory(territory).RetOwnership();
+            s.troops = s.startTroops = map.RetTerritory(territory).RetNumTroops();
+            q.sides.push_back(s);
+            // 0x821de114: both sides may call a backup troop again.
+            map.RetPlayerData().SetPowerupUsed(s.owner, false);
+        }
+        q.attackerWins = map.RetSquadWins(h.moveFrom);
     }
     for (size_t i = 0; i < q.sides.size(); ++i) {
-        SQuarrelSideUi& s = q.sides[i];
-        if (!multi) {
-            s.owner = map.RetTerritory(s.territory).RetOwnership();
-            s.local = IsLocal(s.owner);
-            s.troops = map.RetTerritory(s.territory).RetNumTroops();
-        }
-        if (s.local) {
-            q.localSide = static_cast<int>(i);
-        } else {
-            s.word = AIWord(s.owner, q.rack, s.troops);
-            if (const game::CPlayerArtificial* p = h.ai->RetPlayer(s.owner)) {
-                game::CArtificialAnswer answer;
-                answer.Start(CGameGlobals::RetRandom(), p->RetData().iThinking, p->RetPersona(), s.troops);
-                s.time = answer.RetTimeLeft();
-            }
-            s.flag08 = true;
-        }
+        q.sides[i].local = IsLocal(q.sides[i].owner);
+        if (q.sides[i].local) q.localSide = static_cast<int>(i);
     }
-    if (q.localSide >= 0) q.entry.Reset(q.rack, q.sides[q.localSide].troops);
-    else if (!multi && h.setup.localOwner >= 0 && !g->RetIsEliminated(h.setup.localOwner) &&
-             map.HasTerritories(h.setup.localOwner)) {
-        q.onlookerOwner = h.setup.localOwner;  // 0x821d5858: players not quarrelling still make a word
-        q.entry.Reset(q.rack, game::kMaxTroops);
+    // 0x821d5858: players not quarrelling still make a word.
+    if (q.localSide < 0 && !multi && LocalCanWatch()) q.onlookerOwner = h.setup.localOwner;
+    // 0x821db988: nobody has beaten any troops yet.
+    for (const SQuarrelSideUi& s : q.sides) {
+        map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastPrisoners, s.owner);
+        map.RetPlayerData().SetGameReviewStat(game::EReviewStat::LastTroopsKilled, s.owner);
     }
-    q.limit = h.setup.timer ? kQuarrelTimeLimit : 0.0f;
-    if (h.autoplay && (q.localSide >= 0 || q.onlookerOwner >= 0)) {
-        game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
-        if (p)
-            q.autoWord = game::CPlayerArtificial::ChooseWord(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
-                                                             p->RetData(), p->RetPersona(), q.rack,
-                                                             q.localSide >= 0 ? q.sides[q.localSide].troops
-                                                                              : game::kMaxTroops);
-        q.autoTime = 2.0f + CGameGlobals::RetRandom().RetRandFloat(4.0f);
-    }
-    if (q.onlookerOwner >= 0) CGameGlobals::PlaySound("Not_Quarrelling_Preview");  // 0x821d5858 preview sting
     EnterQuarrelState(EQuarrelState::WaitingToStart);
 }
 
-namespace {
-
-void SubmitLocal(const std::string& word) {
-    SHost& h = H();
-    SQuarrelUi& q = h.quarrel;
-    if (q.localSide < 0) {  // an onlooker's word: the quarrel carries on
-        q.onlookerWord = word;
-        q.onlookerDone = true;
-        return;
-    }
-    SQuarrelSideUi& s = q.sides[q.localSide];
-    s.word = word;
-    s.time = std::min(q.elapsed, q.limit > 0.0f ? q.limit : q.elapsed);
-    q.submitted = true;
-    EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
-}
-
-void ShowMessage(const char* key) {
-    SHost& h = H();
-    h.quarrel.message = CGameGlobals::RetGameText().get(key);
-    h.quarrel.messageTime = 1.5f;
-}
-
-void Resolve() {
-    SHost& h = H();
-    SQuarrelUi& q = h.quarrel;
-    if (q.multi) {
-        q.entries.clear();
-        for (const SQuarrelSideUi& s : q.sides) {
-            game::SSuddenDeathEntry e;
-            e.iOwner = s.owner;
-            e.sWord = s.word;
-            e.fTime = s.time;
-            q.entries.push_back(e);
-        }
-        // The ranking CGame::ResolveMultiQuarrel will make, for the winner banner.
-        q.ranked = q.entries;
-        for (game::SSuddenDeathEntry& e : q.ranked) {
-            e.bHasTerritories = Game()->RetMap().HasTerritories(e.iOwner);
-            e.iMultiplier = q.suddenDeath ? game::CQuarrel::RetSuddenDeathMultiplier(
-                                                Game()->RetMap().RetPlayerData().RetPowerups(e.iOwner),
-                                                Game()->RetMap().RetNumTroops(e.iOwner),
-                                                Game()->RetMap().RetNumReinforcements(e.iOwner))
-                                          : 1;
-        }
-        q.outcome = game::CQuarrel::RankSuddenDeath(q.ranked);
-        return;
-    }
-    game::SQuarrelSide a, d;
-    a.sWord = q.sides[0].word;
-    a.fTime = q.sides[0].time;
-    a.iTroops = q.sides[0].troops;
-    a.bFlag08 = q.sides[0].flag08;
-    d.sWord = q.sides[1].word;
-    d.fTime = q.sides[1].time;
-    d.iTroops = q.sides[1].troops;
-    d.bFlag08 = q.sides[1].flag08;
-    q.result = game::CQuarrel::Resolve(a, d);
-    {
-        // A backup troop called in this quarrel does not count towards the best score.
-        const game::CPlayerData& data = Game()->RetMap().RetPlayerData();
-        game::CQuarrel::SetBestScores(q.result, CGameGlobals::RetWordList(), q.rack,
-                                      a.iTroops - (data.RetPowerupUsed(q.sides[0].owner) ? 1 : 0),
-                                      d.iTroops - (data.RetPowerupUsed(q.sides[1].owner) ? 1 : 0));
-    }
-    // The players watching: the local one typed a word, the computer players choose theirs.
-    {
-        game::CGame* g = Game();
-        for (int owner = 0; owner < h.setup.numPlayers; ++owner) {
-            if (owner == q.sides[0].owner || owner == q.sides[1].owner) continue;
-            if (g->RetIsEliminated(owner) || !g->RetMap().HasTerritories(owner)) continue;
-            game::SOnlookerWord w;
-            w.iOwner = owner;
-            if (owner == q.onlookerOwner) w.sWord = q.onlookerWord;
-            else if (h.ai->RetPlayer(owner)) w.sWord = AIWord(owner, q.rack, game::kMaxTroops);
-            else continue;
-            if (!CGameGlobals::RetWordList().IsValidWord(w.sWord)) w.sWord.clear();
-            w.iScore = game::CWordList::RetScoreForWord(w.sWord);
-            q.result.aOnlookers.push_back(w);
-        }
-    }
-    if (q.result.eWinner != game::EQuarrelWinner::None) {
-        // As CArtificialController::PlayQuarrel (0x821e0cac / 0x821e0d34).
-        const bool attackerWon = q.result.eWinner == game::EQuarrelWinner::Attacker;
-        game::CPlayerData& data = Game()->RetMap().RetPlayerData();
-        const int bonus = CGameGlobals::RetAIData().RetBonusMultiplier();
-        data.SetQuarrelHistory(q.sides[0].owner, q.sides[1].owner, attackerWon, false,
-                               game::CQuarrel::RetQuarrelPoints(a.sWord, a.iTroops), bonus);
-        data.SetQuarrelHistory(q.sides[1].owner, q.sides[0].owner, !attackerWon, true,
-                               game::CQuarrel::RetQuarrelPoints(d.sWord, a.iTroops), bonus);
-    }
-}
-
-// The local fighter holds an unused powerup and has room for one more troop.
-bool BackupAvailable() {
-    const SQuarrelUi& q = H().quarrel;
-    if (!q.active || q.multi || q.localSide < 0 || q.submitted) return false;
-    const SQuarrelSideUi& s = q.sides[q.localSide];
-    const game::CMap& map = Game()->RetMap();
-    return map.RetPlayerData().RetHasPowerup(s.owner) && !map.RetPlayerData().RetPowerupUsed(s.owner) &&
-           map.RetTerritory(s.territory).RetNumTroops() < game::kMaxTroops;
-}
-
-}  // namespace
-
+// 0x821e39d0 CQuarrel::Update
 void UpdateQuarrel(SInput& in, float dt) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
@@ -295,259 +718,109 @@ void UpdateQuarrel(SInput& in, float dt) {
         CGameGlobals::RetQuarrelHost().ResumeQuarrel();
         q.suspended = false;
     }
+    q.scriptTime += dt;  // the ceremony scripts keep real time
+    dt /= std::max(h.pacing, 0.0001f);
     q.stateTime += dt;
-    if (q.messageTime > 0.0f && (q.messageTime -= dt) <= 0.0f) q.message.clear();
+    UpdateTexts(dt);
+    UpdateBackupWindow(in, dt);
+    SlidePrompts(dt);
+    if (IsAnswering(q.state)) UpdateClock(dt);
     switch (q.state) {
     case EQuarrelState::WaitingToStart:
-        EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
+        EnterQuarrelState(q.multi ? EQuarrelState::ShowingStartCeremony : EQuarrelState::ShowingFaceOffCeremony);
+        break;
+    case EQuarrelState::ShowingFaceOffCeremony:
+        if (!RetScriptRunning()) EnterQuarrelState(EQuarrelState::ZoomToFormation);
+        break;
+    case EQuarrelState::ZoomToFormation:
+        if (RetCameraFinished()) EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
         break;
     case EQuarrelState::ShowingStartCeremony:
-        if (q.stateTime >= 0.5f * h.pacing) {
-            EnterQuarrelState(EQuarrelState::Selecting);
-            if (q.onlookerOwner >= 0) CGameGlobals::PlaySound("Not_Quarrelling");  // the onlooker's music
-        }
+        if (!RetScriptRunning() && q.backupWindow <= 0.0f) EnterQuarrelState(EQuarrelState::Selecting);
         break;
     case EQuarrelState::Selecting:
-    case EQuarrelState::BadWordEntered: {
-        q.elapsed += dt;
-        if (q.state == EQuarrelState::BadWordEntered && q.stateTime > 1.0f)
-            EnterQuarrelState(EQuarrelState::Selecting);
-        if (q.localSide < 0 && (q.onlookerOwner < 0 || q.onlookerDone)) {
-            // Computer players only: they answer at their times.
-            float last = 0.0f;
-            for (const SQuarrelSideUi& s : q.sides) last = std::max(last, s.time);
-            if (q.elapsed >= std::min(last, 2.0f)) EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
-            break;
-        }
-        if (q.limit > 0.0f && !q.warned && q.limit - q.elapsed <= kQuarrelWarningTime) {
-            q.warned = true;
-            CGameGlobals::PlaySound("Timer_Warning");
-        }
-        if (h.autoplay && q.autoTime >= 0.0f && q.elapsed >= q.autoTime) {
-            q.autoTime = -1.0f;
-            in.typed += q.autoWord;
-            if (!q.autoWord.empty()) in.y = true;
-            else in.ltHeld = in.rtHeld = true;  // nothing to say: concede
-        }
-        ui::CWordEntry& e = q.entry;
-        for (char c : in.typed)
-            if (e.AddLetter(c) == ui::CWordEntry::EAdd::NotEnoughTroops)
-                ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
-        // Mouse: hover a rack card to move the cursor; click a rack card to add
-        // it, a placed letter to take it out, a prompt for its button.
-        if (in.hover || in.click) {
-            const ui::pointer::SCardHit hit = ui::pointer::HitCard(h.model.rows, in.px, in.py);
-            if (hit.row == 0) e.SetCursor(hit.card);
-            if (in.click) {
-                if (hit.row == 0) {
-                    in.a = true;
-                } else if (hit.row == 1) {
-                    e.RemoveAt(hit.card);
-                } else {
-                    switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
-                    case ui::pointer::EPrompt::SelectLetter: in.a = true; break;
-                    case ui::pointer::EPrompt::Backspace: in.backspace = true; break;
-                    case ui::pointer::EPrompt::ClearWord: in.lb = true; break;
-                    case ui::pointer::EPrompt::Jumble: in.rb = true; break;
-                    case ui::pointer::EPrompt::SubmitWord: in.enter = true; break;
-                    case ui::pointer::EPrompt::Concede: in.ltHeld = in.rtHeld = true; break;
-                    default: break;
-                    }
-                }
-            }
-        }
-        // 0x821daa74: <X> Call Backup spends a powerup for one more troop.
-        if (BackupAvailable() && (in.x || (in.click && ui::pointer::HitPrompt(h.model, in.px, in.py) ==
-                                                           ui::pointer::EPrompt::Backup))) {
-            SQuarrelSideUi& s = q.sides[q.localSide];
-            game::CMap& map = Game()->RetMap();
-            if (map.AddBackupTroop(s.territory)) {
-                map.RetPlayerData().SetPowerupUsed(s.owner, true);
-                s.troops = map.RetTerritory(s.territory).RetNumTroops();
-                e.Reset(q.rack, s.troops);
-                ShowMessage("GameAvatar_ExtraUnitDeployed");
-            }
-        }
-        if (in.dx) e.MoveCursor(in.dx);
-        if (in.a && e.AddAtCursor() == ui::CWordEntry::EAdd::NotEnoughTroops)
-            ShowMessage("Quarrel_MakingWords_NotEnoughUnits");
-        if (in.b || in.backspace) e.Backspace();
-        if (in.lb) e.Clear();
-        if (in.rb) e.Jumble(CGameGlobals::RetRandom());
-        if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede
-            q.surrendered = q.localSide >= 0;
-            SubmitLocal(std::string());
-            break;
-        }
-        if ((in.y || in.enter) && !e.RetWord().empty()) {
-            const std::string& word = e.RetWord();
-            if (CGameGlobals::RetWordList().IsValidWord(word) && !CGameGlobals::RetWordList().IsOffensive(word)) {
-                SubmitLocal(word);
-                break;
-            }
-            ++q.strikes;
-            EnterQuarrelState(EQuarrelState::BadWordEntered);
-            static const char* const kStrikes[] = {"Quarrel_MakingWords_InvalidWord_Strike1",
-                                                   "Quarrel_MakingWords_InvalidWord_Strike2",
-                                                   "Quarrel_MakingWords_InvalidWord_Strike3"};
-            ShowMessage(kStrikes[std::min(q.strikes, kMaxStrikes) - 1]);
-            e.Clear();
-            if (q.strikes >= kMaxStrikes) {
-                SubmitLocal(std::string());
-                break;
-            }
-        }
-        if (q.localSide < 0 && !q.onlookerDone && q.elapsed >= (q.limit > 0.0f ? q.limit : kOnlookerWindow)) {
-            // An onlooker has only as long as the quarrel lasts.
-            const std::string& word = e.RetWord();
-            SubmitLocal(!word.empty() && CGameGlobals::RetWordList().IsValidWord(word) ? word : std::string());
-            break;
-        }
-        if (q.limit > 0.0f && q.elapsed >= q.limit) {
-            // Time up: a valid word on the rack still counts.
-            const std::string& word = e.RetWord();
-            SubmitLocal(!word.empty() && CGameGlobals::RetWordList().IsValidWord(word) ? word : std::string());
-        }
+        UpdateSelecting(in, dt);
         break;
-    }
+    case EQuarrelState::Jumble:
+        EnterQuarrelState(EQuarrelState::Selecting);
+        break;
+    case EQuarrelState::BadWordEntered:
+        if (q.stateTime <= q.badWordTime && !(q.timed && TimeIsUp())) break;
+        if (q.onlookerOwner < 0 && q.badWordTime < kLongestBadWordTime) q.badWordTime *= 2.0f;
+        EnterQuarrelState(EQuarrelState::Selecting);
+        break;
     case EQuarrelState::WaitForAllPlayers:
-        if (q.stateTime >= 0.5f * h.pacing) {
-            EnterQuarrelState(EQuarrelState::TransitionAfterBothWords);
-        }
-        break;
-    case EQuarrelState::TransitionAfterBothWords:
-        if (q.multi) Resolve();
-        EnterQuarrelState(q.multi ? EQuarrelState::ShowWinner : EQuarrelState::ShowAttackerWord);
-        break;
-    case EQuarrelState::ShowAttackerWord:
-        if (q.stateTime >= kRevealWordTime * h.pacing) EnterQuarrelState(EQuarrelState::ShowDefenderWord);
-        break;
-    case EQuarrelState::ShowDefenderWord:
-        if (q.stateTime >= kRevealWordTime * h.pacing) {
-            Resolve();
-            PopNonQuarrelingPoints();
-            EnterQuarrelState(EQuarrelState::ShowWinner);
-            // CQuarrel pops the result bubbles when the winner is shown.
-            CGameGlobals::RetQuarrelHost().PopWinnerBubble();
-            CGameGlobals::RetQuarrelHost().PopLoserBubble();
-        }
-        break;
-    case EQuarrelState::ShowWinner:
-        if (q.stateTime >= kShowWinnerTime * h.pacing) {
-            q.done = true;
-            HoldCards(false);
-        }
+        if (NumAnswered() < static_cast<int>(q.sides.size())) break;
+        HideAllTexts();
+        EnterQuarrelState(EQuarrelState::TransitionAfterBothWords);
         break;
     default:
+        UpdateResultState(dt);
+        if (q.done) HoldCards(false);
         break;
     }
 }
+
+namespace {
+
+ui::SHudCardRow PlaceRow(ui::SHudCardRow row, float x, float spacing, float scale) {
+    row.firstX = x;
+    row.spacing = spacing;
+    row.scale = scale;
+    return row;
+}
+
+float MultiRowY(size_t side) { return kMultiFirstRowY + kMultiRowStep * static_cast<float>(side); }
+
+// The rack, and the word being made from it.
+void BuildEntryRows(ui::SHudModel& m) {
+    const SQuarrelUi& q = H().quarrel;
+    const bool onlooking = q.onlookerOwner >= 0;
+    const int typist = onlooking ? q.onlookerOwner : q.sides[q.localSide].owner;
+    ui::SHudCardRow rack = ui::CCardRows::RackRow(q.entry, typist, q.multi ? kMultiRackY : onlooking ? kOnlookerRackY : kRackY,
+                                                  q.state == EQuarrelState::Selecting);
+    ui::SHudCardRow word = ui::CCardRows::WordRow(q.entry.RetWord(), typist, q.multi ? MultiRowY(q.localSide) : kWordY);
+    if (q.multi) {
+        m.rows.push_back(PlaceRow(rack, kSlotX, kMultiSpacing, kCardScales[2]));
+        m.rows.push_back(PlaceRow(word, kSlotX, kMultiSpacing, kCardScales[2]));
+    } else {
+        m.rows.push_back(onlooking ? PlaceRow(rack, kSlotX, kSlotSpacing, kCardScales[1])
+                                   : PlaceRow(rack, kRackX, kRackSpacing, kCardScales[0]));
+        m.rows.push_back(PlaceRow(word, kSlotX, kSlotSpacing, kCardScales[1]));
+    }
+}
+
+}  // namespace
 
 void BuildQuarrelHud(ui::SHudModel& m) {
     const SQuarrelUi& q = H().quarrel;
-    if (q.active && !q.done) {
-        m.quarrel = true;
-        const int localOwner = q.localSide >= 0 ? q.sides[q.localSide].owner : -1;
-        const bool entering = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::BadWordEntered;
-        const bool onlooking = q.localSide < 0 && q.onlookerOwner >= 0 && !q.onlookerDone;
-        if ((q.localSide >= 0 && !q.submitted) || onlooking) {
-            const int typist = onlooking ? q.onlookerOwner : localOwner;
-            m.rows.push_back(ui::CCardRows::RackRow(q.entry, typist, 590.0f, entering));
-            m.rows.push_back(ui::CCardRows::WordRow(q.entry.RetWord(), typist, 400.0f));
-            if (onlooking && entering) m.status = CGameGlobals::RetGameText().get("Script_QuarrelPreview_NotQuarrelling");
-            m.quarrelPrompts = entering;
-            m.promptBackup = BackupAvailable();
-            m.timer = q.limit > 0.0f ? std::max(0.0f, q.limit - q.elapsed) : -1.0f;
-        } else {
-            ui::SHudCardRow rack = ui::CCardRows::WordRow(q.rack, -1, 590.0f);
-            m.rows.push_back(rack);
-        }
-        const bool showA = q.state == EQuarrelState::ShowAttackerWord || q.state == EQuarrelState::ShowDefenderWord ||
-                           q.state == EQuarrelState::ShowWinner;
-        const bool showD = q.state == EQuarrelState::ShowDefenderWord || q.state == EQuarrelState::ShowWinner;
-        if (!q.multi && q.sides.size() == 2) {
-            // The opponent's word is typed in letter by letter while its state runs.
-            auto typed = [&](int side, EQuarrelState own) {
-                const std::string& w = q.sides[side].word;
-                if (side == q.localSide || q.state != own) return w;
-                return w.substr(0, std::min(w.size(), static_cast<size_t>(q.stateTime / kTypeLetterTime)));
-            };
-            if (showA)
-                m.rows.push_back(ui::CCardRows::WordRow(typed(0, EQuarrelState::ShowAttackerWord), q.sides[0].owner, 220.0f));
-            if (showD)
-                m.rows.push_back(ui::CCardRows::WordRow(typed(1, EQuarrelState::ShowDefenderWord), q.sides[1].owner, 390.0f));
-        } else if (q.multi && q.state == EQuarrelState::ShowWinner) {
-            float y = 140.0f;
-            for (const SQuarrelSideUi& s : q.sides) {
-                m.rows.push_back(ui::CCardRows::WordRow(s.word, s.owner, y));
-                y += 140.0f;
-            }
-        }
-        m.message = q.message;
-        if (q.state == EQuarrelState::ShowWinner && !q.multi) {
-            const game::SQuarrelResult& r = q.result;
-            m.status = std::to_string(r.iAttackerScore) + " - " + std::to_string(r.iDefenderScore);
-        }
-        m.banner.clear();
+    if (!q.active || q.done) return;
+    m.quarrel = true;
+    m.banner.clear();
+    m.promptBackup = BackupAvailable();
+    m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
+    m.promptsLow = q.multi;
+    m.promptX = q.promptX == (q.multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX) ? 0.0f : q.promptX;
+    m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial;
+    if (LocalTyping() && IsAnswering(q.state)) {
+        BuildEntryRows(m);
+        m.quarrelPrompts = q.state == EQuarrelState::Selecting || q.state == EQuarrelState::Jumble;
+        m.timer = q.timed && q.localSide >= 0 ? std::max(0.0f, q.timer.RetTimeLeft()) : -1.0f;
     }
-}
-
-void ApplyQuarrelResult() {
-    SHost& h = H();
-    game::CGame* g = Game();
-    const game::SQuarrelResult& r = g->RetLastQuarrel();
-    script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
-    qh.SetFromResult(r);
-    // Ceremony index from the attacker's view, flipped when the local
-    // player defends (0x821dda78).
-    int index = r.iCeremony;
-    if (IsLocal(h.moveDefender)) index = 5 - index;
-    const int winner = r.eWinner == game::EQuarrelWinner::Attacker   ? h.moveAttacker
-                       : r.eWinner == game::EQuarrelWinner::Defender ? h.moveDefender
-                                                                     : -1;
-    script::SQuarrelCeremonyState& cs = qh.RetState();
-    cs.winnerLocal = IsLocal(winner);
-    const int loser = winner == h.moveAttacker ? h.moveDefender : winner == h.moveDefender ? h.moveAttacker : -1;
-    cs.winnerName = CMatchHost::RetPlayerName(winner);
-    cs.loserName = CMatchHost::RetPlayerName(loser);
-    cs.ceremonyName = cs.winnerName;
-    cs.names = {CMatchHost::RetPlayerName(h.moveAttacker), CMatchHost::RetPlayerName(h.moveDefender)};
-    cs.words.clear();
-    if (h.last.words.size() == 2) cs.words = h.last.words;
-    cs.defenceWon = winner == h.moveDefender && winner >= 0 && !IsLocal(h.moveAttacker);
-    cs.surrendered = h.last.surrendered;
-    cs.localGiantKilled = r.bGiantKiller && IsLocal(loser);
-    cs.history = g->RetHistoryFlags();
-    cs.wordLength = static_cast<int>(h.last.words.empty() ? 0 : h.last.words[0].size());
-    h.last.words.clear();
-    h.last.surrendered = false;
-    // Who solved the anagram: a word that uses the whole rack (Quarrel.RetNumAnagramSolvers).
-    const SQuarrelUi& qu = h.quarrel;
-    cs.anagramSolvers.clear();
-    cs.anagramSolver = false;
-    for (const SQuarrelSideUi& side : qu.sides) {
-        std::string a = side.word, b = qu.anagram;
-        std::sort(a.begin(), a.end());
-        std::sort(b.begin(), b.end());
-        if (!a.empty() && a == b) {
-            cs.anagramSolvers.push_back(CMatchHost::RetPlayerName(side.owner));
-            if (IsLocal(side.owner)) cs.anagramSolver = true;
-        }
+    if (q.multi) {
+        m.scoreRows = q.scoreRows;
+        if (q.state != EQuarrelState::ShowAttackerWord && q.state != EQuarrelState::ShowWinner) return;
+        for (size_t i = 0; i < q.sides.size(); ++i)
+            m.rows.push_back(PlaceRow(ui::CCardRows::WordRow(q.sides[i].word, q.sides[i].owner, MultiRowY(i)), kSlotX,
+                                      kMultiSpacing, kCardScales[2]));
+        return;
     }
-    cs.numAnagramSolvers = static_cast<int>(cs.anagramSolvers.size());
-    h.last.attackerWon = r.eWinner == game::EQuarrelWinner::Attacker;
-    h.last.loserTroops = qu.sides.size() == 2 ? qu.sides[h.last.attackerWon ? 1 : 0].troops : 0;
-    if (r.bNoWords) {
-        RunCeremony("Ceremony_NoWords");
-    } else if (index >= 0 && index < 6) {
-        RunCeremony(game::kQuarrelCeremonies[index]);
-    }
-    // What the result brings with it, one ceremony after the other.
-    if (!r.bNoWords && winner >= 0) {
-        if (cs.numAnagramSolvers > 0) QueueCeremony("Ceremony_AnagramSolved");
-        if (r.bGiantKiller) QueueCeremony("Ceremony_GiantKiller");
-        if (h.last.loserTroops > 0) QueueCeremony("Ceremony_Death");
-    }
+    // The words. Squabble shows them as cards until the speech bubbles are rebuilt.
+    // The result bubbles have them once the winner is named.
+    const bool defender = q.state == EQuarrelState::ShowDefenderWord;
+    const bool attacker = q.state == EQuarrelState::ShowAttackerWord || q.state == EQuarrelState::DropDefenderCards;
+    if (attacker || defender) m.rows.push_back(ui::CCardRows::WordRow(q.sides[0].word, q.sides[0].owner, 220.0f));
+    if (defender) m.rows.push_back(ui::CCardRows::WordRow(q.sides[1].word, q.sides[1].owner, 390.0f));
 }
 
 bool LocalCanWatch() {

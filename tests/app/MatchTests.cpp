@@ -3,8 +3,10 @@
 // skipped without them, no game data is in this repository).
 #include "support/Check.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <queue>
 #include <string>
@@ -12,6 +14,8 @@
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
+#include "app/MatchState.h"
+#include "app/QuarrelScreen.h"
 #include "engine/Globals.h"
 #include "engine/System.h"
 #include "engine/Timer.h"
@@ -256,5 +260,150 @@ TEST(LocalTurnThroughTheHud) {
         app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
         CHECK(RunUntil([&] { return g->RetCurrentPlayer() == 1; }, 60 * 30));
     }
+    Shutdown();
+}
+
+namespace {
+
+using app::match::EOnlookerCall;
+using app::match::SInput;
+using app::match::SQuarrelUi;
+using game::EQuarrelState;
+
+// A quarrel on its own: the match host is not updated, so the test drives every frame of it.
+// The local player is owner 0.
+bool StartQuarrel(int players, const std::function<bool(int attacker, int defender)>& wanted) {
+    app::SMatchSetup setup;
+    setup.level = players == 2 ? "Q1_Forest_2Player" : "Q0_Paradise_4Player";
+    setup.numPlayers = players;
+    setup.seed = 99;
+    setup.assemble = setup.ceremonies = false;
+    setup.skipWhoGoesFirst = true;
+    app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+    if (!app::CMatchHost::Start(setup)) return false;
+    Frames(5);
+    app::match::SHost& h = app::match::H();
+    const game::CMap& map = app::CMatchHost::RetGame()->RetMap();
+    for (int from = 0; from < map.RetNumTerritories(); ++from)
+        for (int to = 0; to < map.RetNumTerritories(); ++to) {
+            const int attacker = map.RetTerritory(from).RetOwnership(), defender = map.RetTerritory(to).RetOwnership();
+            if (attacker < 0 || defender < 0 || !wanted(attacker, defender)) continue;
+            if (map.RetSelectionType(from, to) != game::ESelectionType::Attack) continue;
+            h.moveFrom = from;
+            h.moveTo = to;
+            h.moveAttacker = attacker;
+            h.moveDefender = defender;
+            app::match::BeginQuarrel(false, false);
+            return true;
+        }
+    return false;
+}
+
+SQuarrelUi& Quarrel() { return app::match::H().quarrel; }
+
+// Seconds until the quarrel is in `state`, or -1 after a minute.
+float RunQuarrelTo(EQuarrelState state) {
+    SInput none;
+    for (int frame = 0; frame < 60 * 60; ++frame) {
+        if (Quarrel().state == state) return static_cast<float>(frame) / 60.0f;
+        app::match::UpdateQuarrel(none, 1.0f / 60);
+    }
+    return -1.0f;
+}
+
+void Type(const std::string& word) {
+    SInput in;
+    in.typed = word;
+    in.enter = true;
+    app::match::UpdateQuarrel(in, 1.0f / 60);
+}
+
+// Two letters of the rack that are no word.
+std::string NoWord() {
+    const std::string& rack = Quarrel().rack;
+    for (char a : rack)
+        for (char b : rack) {
+            const std::string word{a, b};
+            if (a != b && !app::CGameGlobals::RetWordList().IsValidWord(word)) return word;
+        }
+    return "";
+}
+
+}  // namespace
+
+// Three bad words: the letters lock for 1 and then 2 seconds, and the third one concedes.
+TEST(QuarrelThirdBadWordConcedes) {
+    if (!HaveAssets("QuarrelThirdBadWordConcedes")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    const std::string bad = NoWord();
+    for (float locked : {1.0f, 2.0f}) {
+        Type(bad);
+        CHECK(Quarrel().state == EQuarrelState::BadWordEntered);
+        CHECK(Quarrel().entry.RetWord().empty());
+        CHECK(std::fabs(RunQuarrelTo(EQuarrelState::Selecting) - locked) < 0.05f);
+    }
+    CHECK(!Quarrel().submitted);
+    Type(bad);
+    CHECK(Quarrel().surrendered);
+    CHECK(RunQuarrelTo(EQuarrelState::ShowWinner) >= 0.0f);
+    CHECK(Quarrel().result.eWinner == game::EQuarrelWinner::Defender);
+    // Nobody fights over a surrender: straight back to the map.
+    CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f);
+    Shutdown();
+}
+
+// Without a word the clock ends the quarrel after 30.99 seconds; a word on the slots counts.
+TEST(QuarrelTimeRunsOut) {
+    if (!HaveAssets("QuarrelTimeRunsOut")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int, int defender) { return defender == 0; }));
+    CHECK_EQ(Quarrel().localSide, 1);
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    const auto words = app::CGameGlobals::RetWordList().RetWordsFromLetters(3.0f, Quarrel().rack, Quarrel().sides[1].troops);
+    CHECK(!words.empty());
+    SInput in;
+    in.typed = words.back();
+    app::match::UpdateQuarrel(in, 1.0f / 60);
+    // The computer's answer makes the clock run faster, so it is over sooner than that.
+    const float time = RunQuarrelTo(EQuarrelState::WaitForAllPlayers);
+    CHECK(time > 15.0f && time < 31.0f);
+    CHECK_EQ(Quarrel().sides[1].word, words.back());
+    CHECK(Quarrel().sides[0].answered);
+    Shutdown();
+}
+
+// The local player only watches: told to hurry after the first answer, and stopped 1.5 seconds
+// after the second one.
+TEST(QuarrelOnlookerIsHurried) {
+    if (!HaveAssets("QuarrelOnlookerIsHurried")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(4, [](int attacker, int defender) { return attacker != 0 && defender != 0; }));
+    CHECK_EQ(Quarrel().onlookerOwner, 0);
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    SInput none;
+    float hurried = -1.0f, stopped = -1.0f;
+    while (Quarrel().state == EQuarrelState::Selecting && Quarrel().elapsed < 60.0f) {
+        app::match::UpdateQuarrel(none, 1.0f / 60);
+        if (hurried < 0.0f && Quarrel().onlookerCall == EOnlookerCall::HurryUp) hurried = Quarrel().elapsed;
+        if (stopped < 0.0f && Quarrel().onlookerCall == EOnlookerCall::TimeUp) stopped = Quarrel().elapsed;
+    }
+    CHECK(hurried >= 10.0f && hurried <= 12.1f);  // the defender answers after 10 to 12 seconds
+    CHECK(stopped >= 15.0f && stopped <= 17.1f);  // the attacker after 15 to 17
+    CHECK(Quarrel().onlookerDone);
+    CHECK(std::fabs(Quarrel().elapsed - (stopped + 1.5f)) < 0.1f);
+    CHECK(RunQuarrelTo(EQuarrelState::ShowWinner) >= 0.0f);
+    // The review at the end of the match knows both words and who won.
+    using E = game::EReviewStat;
+    const game::CPlayerData& data = app::CMatchHost::RetGame()->RetMap().RetPlayerData();
+    int won = 0;
+    for (const auto& side : Quarrel().sides) {
+        CHECK_EQ(data.RetBestWord(side.owner), side.word);
+        CHECK(data.RetGameReviewStat(E::AverageAnswerTime, side.owner) >= 1000);
+        won += data.RetGameReviewStat(E::QuarrelsWon, side.owner);
+    }
+    CHECK_EQ(won, Quarrel().sides[0].word.empty() || Quarrel().sides[1].word.empty() ? 0 : 1);
+    CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f || Quarrel().result.bNoWords);
     Shutdown();
 }

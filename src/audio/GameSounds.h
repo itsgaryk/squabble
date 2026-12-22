@@ -237,7 +237,8 @@ constexpr float kFrontEndMusicFade = 1.0f;  // 0x82001584
 //   * Reaching 0 (Running, or Fast at fFastRate x speed): the three cues stop
 //     and Time_Up plays; state TimeUp.
 //   * The quarrel timer also raises "Quarrel_Ambience"'s pitch to 700 as time
-//     runs out, and plays the ticks only for the local player (+0x24).
+//     runs out, ticks when it runs fast too, and is heard only by the local
+//     player (+0x24).
 class CTimerSounds {
 public:
     enum class EState { Idle, Running, Fast, Stopped, TimeUp };
@@ -266,6 +267,8 @@ public:
     // 0x821c4248: a running timer runs fast from now on (+0xc), e.g. once
     // every player has finished.
     void SpeedUp();
+    // 0x821e90e0 (quarrel timer): more time, which runs fast. Starts a timer that was over.
+    void AddTime(float seconds);
 
     EState RetState() const { return meState; }
     float RetTimeLeft() const { return mfTime; }
