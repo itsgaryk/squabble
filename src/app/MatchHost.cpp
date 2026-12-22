@@ -538,7 +538,7 @@ void CMatchHost::Update(float dt) {
             s.quitGameRequested = s.quitToMainMenu = s.matchOverHandled = false;
             s.gamePaused = false;
             Stop();
-            fe->NavigateFirst("MainMenuScene.xur");
+            fe->ReturnFromMatch();
             return;
         }
     }
