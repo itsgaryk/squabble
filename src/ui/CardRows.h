@@ -67,6 +67,30 @@ private:
     int miUsed = 0, miSecond = -1;
     bool mbShaken = false;
 
+    // A card in flight (0x821ae618, 0x821ae7b8): itself and four trails behind it, each a
+    // little slower. A card tossed away (0x821ae280) has no trails.
+    struct SFlight {
+        std::array<XBJam::CSprite*, 5> sprites{};
+        XBJam::CSprite* letter = nullptr;  // on the card itself
+        XBJam::Vec2 from, to;
+        float time = 0.0f, fromScale = 1.0f;
+        bool tossed = false, toPerson = false;
+    };
+    struct SWordCard {
+        XBJam::Vec2 place;
+        float scale = 1.0f;
+        int owner = -1;
+        char letter = 0;
+    };
+    void Fly(const SWordCard& card, XBJam::Vec2 to, bool toPerson, bool tossed);
+    void UpdateFlights(float dt);
+    void DropFlights();
+    void Recycle(const SFlight& f);
+    std::vector<SFlight> mFlights;
+    std::array<std::vector<XBJam::CSprite*>, 6> mSpare;  // the sprites of finished flights
+    std::vector<SWordCard> mWordCards;  // the word row as it was last drawn
+    bool mbTossed = false, mbBadWord = false;
+
     CHudCanvas& mCanvas;
     XBJam::CTexture* mpCards;
     XBJam::CSprite* mpCardCursor = nullptr;

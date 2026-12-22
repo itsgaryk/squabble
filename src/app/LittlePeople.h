@@ -173,6 +173,9 @@ public:
     // Where the person's head is: a world point, and an offset from it across and up the screen
     // (0x821b14a0, the "Head" part of the animation).
     bool RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const;
+    // Where the card in the person's hands is, in the same terms (0x821b0cf0). False if the
+    // animation has no card.
+    bool RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const;
     // People who only wait (idle, anxious or panicking) change to `action`; the others carry on.
     void SetWaitingAction(int territory, int action);
     // 0x8284b6a8: how far a letter that hits pushes its target.

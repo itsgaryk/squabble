@@ -66,6 +66,7 @@ SSpeechLayout RetSpeechLayout(int score, bool left) {
     return out;
 }
 
+// 0x821ebdf0: the constructor
 CSpeechBubble::CSpeechBubble(SSpeechBubble desc)
     : mDesc(std::move(desc)), mLayout(RetSpeechLayout(mDesc.score, mDesc.left)) {
     mDesc.style = std::clamp(mDesc.style, 0, 4);
@@ -199,7 +200,11 @@ void CSpeechBubble::StopJitter() {
     SetNodes(mLayout.anchor);
 }
 
+// 0x821eb328: the tails
 // 0x821eaf68, 0x821eb328 (the tails), 0x821eac18 (the whisper's fade), 0x821ead28 (the glow).
+// 0x821eac18: the whisper's fade
+// 0x821ead28: the glow
+// 0x821ebd88: update
 void CSpeechBubble::Update(float dt) {
     if (!mpRM) return;
     if (mfScale < mLayout.scale) {

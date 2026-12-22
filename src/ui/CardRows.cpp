@@ -1,5 +1,7 @@
 #include "ui/CardRows.h"
 
+#include "effects/Effects2DMore.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -74,11 +76,19 @@ constexpr float kBackWobble = 40.0f;             // 0x821ae358(1.3, 0.5)
 constexpr float kBackRate = 195.0f * 0.15923566f;
 constexpr float kBackDecay = 50.0f;
 constexpr float kBackSize = 0.004f;
+constexpr float kFlightSeconds = 0.05f;          // and 0.05 more for each trail
+constexpr float kFlownScale = 0.7f;
+constexpr float kBurstX = 0.5f, kBurstY = 1.0f;  // the puffs where a card lands on a person
+constexpr float kTossSeconds = 0.5f, kTossRise = 37.0f, kTossSpread = 34.0f, kTossScale = 1.75f;
+constexpr float kBadWobble = 80.0f, kBadRate = 150.0f * 0.15923566f;  // 0x821ae358, a bad word
 constexpr float kBumpSeconds = 0.5f, kBumpSize = 0.7f;  // the cursor arriving (0x821b0858)
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
 
+// 0x821aee20: a card
+// 0x821adbf0: its letter and score
+// 0x821b0878: the cursor
 CCardRows::CCardRows(CHudCanvas& canvas)
     : mCanvas(canvas), mpCards(canvas.LoadTexture("Textures/Cards.xbjampack")) {
     mpCardCursor = mCanvas.MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
@@ -93,6 +103,12 @@ CCardRows::CCardRows(CHudCanvas& canvas)
 }
 
 // 0x821f2cf8 (a puff appears), 0x821f32b0 and 0x821f31a0.
+// 0x821f2e90: the thought bubble
+// 0x821f31a0: its wobble
+// 0x821f32b0: its update
+// 0x821af3f8: a letter back
+// 0x821af410: a puff
+// 0x821b00c8: a bad word
 void CCardRows::SyncThought(const SHudModel& m, float dt) {
     const bool on = m.visible && m.quarrel && m.thought >= 0;
     // The little one by the squad comes first.
@@ -155,6 +171,7 @@ void CCardRows::SyncThought(const SHudModel& m, float dt) {
     mfPulse = std::max(mfPulse - kPulseDecay * dt, 0.0f);
 }
 
+// 0x821af448: where a row's cards go
 SHudCardRow CCardRows::RackRow(const CWordEntry& entry, int owner, float y, bool showCursor) {
     SHudCardRow row;
     row.letters = entry.RetRack();
@@ -173,8 +190,33 @@ SHudCardRow CCardRows::WordRow(const std::string& word, int owner, float y) {
     return row;
 }
 
+// 0x821adf30: a card changes size
+// 0x821adfc8: over 0.05 s
+// 0x821ae0e0: and moves
+// 0x821aed58: the wobble
+// 0x821af630: picked cards hide
+// 0x821af6a0: and show again
+// 0x821af790: a shuffle
+// 0x821afa10: the cursor's card
+// 0x821afc70: a letter comes back
+// 0x821afef8: the deal
+// 0x821b0020: the row's update
+// 0x821b01f8: cards in their new order
+// 0x821b0a58: the cursor
 void CCardRows::Sync(const SHudModel& m, float dt) {
     SyncThought(m, dt);
+    if (!m.visible || !m.quarrel) DropFlights();
+    UpdateFlights(dt);
+    // The word handed in hops up, spreads and grows as it goes.
+    if (m.visible && m.quarrel && m.wordTossed && !mbTossed)
+        for (size_t i = 0; i < mWordCards.size(); ++i) {
+            const SWordCard& w = mWordCards[i];
+            Fly(w, XBJam::Vec2{w.place.x + kTossSpread * static_cast<float>(i), w.place.y - kTossRise}, false, true);
+        }
+    mbTossed = m.wordTossed;
+    const bool badWord = m.thoughtShaken && !mbBadWord;
+    mbBadWord = m.thoughtShaken;
+    mWordCards.clear();
     const bool on = m.visible && m.quarrel;
     while (mRows.size() < m.rows.size()) mRows.emplace_back();
     mLetters.resize(mRows.size());
@@ -213,6 +255,19 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             // A picked letter leaves its place in the rack (0x821af630) and comes back to it.
             const bool used = i < row->dim.size() && row->dim[i];
             const float to = RetCardX(*row, static_cast<int>(i));
+            // A letter picked for the word flies from the rack to where it will be.
+            if (r == 0 && used && !c.used && c.size > 0.0f && m.rows.size() > 1 && !m.rows[1].letters.empty()) {
+                const int slot = static_cast<int>(m.rows[1].letters.size()) - 1;
+                const bool toPerson = slot < static_cast<int>(m.cardTargets.size());
+                Fly({XBJam::Vec2{c.x, row->y}, rowScale * c.size, row->owner, letter},
+                    toPerson ? m.cardTargets[static_cast<size_t>(slot)]
+                             : XBJam::Vec2{RetCardX(m.rows[1], slot), m.rows[1].y},
+                    toPerson, false);
+            }
+            if (r == 1 && badWord) {
+                c.wobble = kBadWobble;
+                c.wobblePhase = 0.0f;
+            }
             if (dealt) c.wait = kDealGap * static_cast<float>(i);
             c.x = c.size > 0.0f ? c.x + (to - c.x) * std::min(dt / kMoveSeconds, 1.0f) : to;
             if (shuffled && !used) c.pop = kShufflePopSeconds;
@@ -240,6 +295,7 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             const float scale = rowScale * size;
             const float alpha = 1.0f;
             const bool shown = size > 0.0f;
+            if (r == 1) mWordCards.push_back({XBJam::Vec2{x, row->y}, rowScale, row->owner, letter});
             if (c.face) {
                 c.face->SetFrame(cards::FaceForOwner(row->owner));
                 c.face->SetPosition(XBJam::Vec2{x, row->y});
@@ -288,6 +344,101 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
         CHudCanvas::Show(mpCardCursor, false);
         mbCursorUp = false;
     }
+}
+
+// 0x821ae618: to the hands of a person
+// 0x821ae7b8: to a place in the word row
+// 0x821ae280: tossed away
+void CCardRows::Fly(const SWordCard& card, XBJam::Vec2 to, bool toPerson, bool tossed) {
+    SFlight f;
+    f.from = card.place;
+    f.to = to;
+    f.fromScale = card.scale;
+    f.toPerson = toPerson;
+    f.tossed = tossed;
+    for (size_t i = 0; i < (tossed ? 1u : f.sprites.size()); ++i)
+    {
+        if (mSpare[i].empty()) {
+            f.sprites[i] = mCanvas.MakeSprite(mpCards, cards::kFaceGrey, kCardDepth - 2 + static_cast<int>(i));
+        } else {
+            f.sprites[i] = mSpare[i].back();
+            mSpare[i].pop_back();
+        }
+        if (f.sprites[i]) f.sprites[i]->SetFrame(cards::FaceForOwner(card.owner));
+    }
+    if (const int frame = cards::LetterFrame(card.letter); frame >= 0) {
+        if (mSpare[5].empty()) {
+            f.letter = mCanvas.MakeSprite(mpCards, cards::kLetterA, kCardDepth - 3);
+        } else {
+            f.letter = mSpare[5].back();
+            mSpare[5].pop_back();
+        }
+        if (f.letter) f.letter->SetFrame(frame);
+    }
+    mFlights.push_back(f);
+}
+
+void CCardRows::Recycle(const SFlight& f) {
+    for (size_t i = 0; i < f.sprites.size(); ++i) {
+        if (!f.sprites[i]) continue;
+        CHudCanvas::Show(f.sprites[i], false);
+        mSpare[i].push_back(f.sprites[i]);
+    }
+    if (f.letter) {
+        CHudCanvas::Show(f.letter, false);
+        mSpare[5].push_back(f.letter);
+    }
+}
+
+// 0x821ae8e8: the card and its trails
+// 0x821aeca8: arrival
+// 0x821af2b0: each card's update
+void CCardRows::UpdateFlights(float dt) {
+    for (SFlight& f : mFlights) {
+        const float before = f.time;
+        f.time += dt;
+        for (size_t i = 0; i < f.sprites.size(); ++i) {
+            XBJam::CSprite* sprite = f.sprites[i];
+            if (!sprite) continue;
+            const float length = f.tossed ? kTossSeconds : kFlightSeconds * static_cast<float>(i + 1);
+            const float t = std::min(f.time / length, 1.0f);
+            float scale = f.fromScale + (kFlownScale - f.fromScale) * t;
+            float along = t;
+            if (f.tossed) {
+                along = std::sin(t * kTwoPi * 0.25f);
+                scale = f.fromScale * kTossScale + std::sin(along * kTwoPi * 0.5f);
+            }
+            const XBJam::Vec2 at{f.from.x + (f.to.x - f.from.x) * along, f.from.y + (f.to.y - f.from.y) * along};
+            sprite->SetPosition(at);
+            sprite->SetScale(XBJam::Vec2{scale, scale});
+            sprite->SetVisible(t < 1.0f);
+            if (i == 0 && f.letter) {
+                f.letter->SetPosition(XBJam::Vec2{at.x, at.y + kLetterY * scale});
+                f.letter->SetScale(XBJam::Vec2{scale, scale});
+                f.letter->SetVisible(t < 1.0f);
+            }
+            // Each trail leaves puffs behind it.
+            if (i > 0 && t < 1.0f && effects::Installed()) effects::Spawn<effects::CShotPuff>(at, XBJam::Vec2{0.0f, 0.0f});
+        }
+        if (f.toPerson && before < kFlightSeconds && f.time >= kFlightSeconds && effects::Installed())
+            for (int i = 0; i < 4; ++i)
+                effects::Spawn<effects::CShotCloud>(f.to, XBJam::Vec2{i < 2 ? kBurstX : -kBurstX,
+                                                                      i % 2 ? -kBurstY : kBurstY});
+    }
+    // The slowest trail takes five times as long as the card.
+    const auto done = [](const SFlight& f) {
+        return f.time >= (f.tossed ? kTossSeconds : kFlightSeconds * static_cast<float>(f.sprites.size()));
+    };
+    for (SFlight& f : mFlights)
+        if (done(f)) Recycle(f);
+    mFlights.erase(std::remove_if(mFlights.begin(), mFlights.end(), done), mFlights.end());
+}
+
+// 0x821affb8: flights end at once when the quarrel moves on.
+void CCardRows::DropFlights() {
+    for (SFlight& f : mFlights) Recycle(f);
+    mFlights.clear();
+    mWordCards.clear();
 }
 
 }  // namespace ui
