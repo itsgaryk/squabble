@@ -16,6 +16,7 @@
 #include "engine/Globals.h"
 #include "engine/Random.h"
 #include "engine/SceneStack.h"
+#include "engine/Storage.h"
 #include "engine/System.h"
 #include "engine/TitleStorage.h"
 #include "engine/Timer.h"
@@ -415,6 +416,48 @@ void TestRandom() {
     }
 }
 
+void TestStorage() {
+    namespace fs = std::filesystem;
+    using XBJam::CStorage;
+    CStorage storage;
+    CHECK(storage.Get(CStorage::kVibration) == 1);
+    CHECK(storage.Get(31) == -1);
+    // 103 values: "0 1 1 0 ... 0/"
+    const std::string text = storage.Serialize();
+    CHECK(text.rfind("0 1 1 0 0 0 1 1 0 ", 0) == 0);
+    CHECK(text.back() == '/');
+    storage.Set(CStorage::kVibration, 0);
+    storage.Set(102, 7);
+    CStorage copy;
+    copy.Parse(storage.Serialize());
+    CHECK(copy.Get(CStorage::kVibration) == 0);
+    CHECK(copy.Get(102) == 7);
+    storage.Set(0, 5);
+    CHECK(storage.Get(0) == 34);
+
+    CHECK(storage.RecordShowdown(0, 0, 6));
+    CHECK(storage.Get(CStorage::kShowdownsBeaten) == 1);
+    CHECK(!storage.RecordShowdown(0, 0, 9));  // worse, and already unlocked
+    CHECK(storage.RecordShowdown(0, 0, 4));
+    CHECK(storage.Get(CStorage::kShowdownBest) == 4);
+    CHECK(storage.RecordChallenge(2, 10));
+    CHECK(!storage.RecordChallenge(2, 8));
+    CHECK(storage.Get(CStorage::kChallengeBest + 2) == 10);
+    CHECK(storage.RecordDomination(1, 3, 120));
+    CHECK(storage.Get(CStorage::kDominationWon + 3) == 1);
+    CHECK(storage.Get(CStorage::kDominationBest + 1) == 120);
+
+    const fs::path folder = fs::temp_directory_path() / "squabble_engine_test_profile";
+    fs::remove_all(folder);
+    XBJam::CTitleStorage files(folder);
+    CStorage loaded;
+    CHECK(!loaded.Load(files));  // a new profile keeps the defaults
+    CHECK(storage.Save(files));
+    CHECK(loaded.Load(files));
+    CHECK(loaded.Serialize() == storage.Serialize());
+    fs::remove_all(folder);
+}
+
 void TestTitleStorage() {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / "squabble_engine_test_save";
@@ -448,6 +491,7 @@ int main() {
     TestResourcePaths();
     TestRandom();
     TestTitleStorage();
+    TestStorage();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
