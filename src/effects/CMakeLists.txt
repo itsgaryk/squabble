@@ -5,6 +5,8 @@ add_library(squabble_effects STATIC
   Context.cpp
   Effect3D.cpp
   Effects2D.cpp
+  Effects2DMore.cpp
+  Props.cpp
   Effects3D.cpp
   Particles3D.cpp)
 target_include_directories(squabble_effects PUBLIC ${PROJECT_SOURCE_DIR}/src)

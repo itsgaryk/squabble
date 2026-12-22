@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "effects/Ambient.h"
+#include "effects/Effects2DMore.h"
+#include "effects/Props.h"
 #include "render/NullRenderDevice.h"
 
 using namespace effects;
@@ -172,7 +174,76 @@ void TestRainbowTeardown() {
 
 } // namespace
 
+void TestMore2D() {
+    Fixture f;
+    Spawn<CBubblePiece>(Vec2{10, 10}, Vec2{1, 0}, 1.0f, 20);
+    Spawn<CThrownStar>(Vec2{10, 10}, 5.0f, Colour{1, 0, 0, 1}, 20);
+    Spawn<CColourFlash>(1, f.tree2D);
+    Spawn<CShotPuff>(Vec2{0, 0}, Vec2{1, 0});
+    Spawn<CShotCloud>(Vec2{0, 0}, Vec2{1, 0});
+    CSparkSpray* sparks = Spawn<CSparkSpray>(20);
+    CHitSpray* hits = Spawn<CHitSpray>(20);
+    CWhisperSpray* whisper = Spawn<CWhisperSpray>(20);
+    for (int i = 0; i < 30; ++i) {
+        sparks->Emit({0, 0}, {1, 1}, 8.0f);
+        hits->Emit({0, 0}, {1, 1}, 8.0f);
+        whisper->Emit({0, 0}, {1, 1}, 8.0f);
+    }
+    CHECK(sparks->RetNumParticles() == 20);
+    CSparkleField* field = Spawn<CSparkleField>(20);
+    field->Emit({0, 0}, 8.0f, 2);
+    CStarGlow* glow = Spawn<CStarGlow>(Vec2{0, 0}, 1.0f, Colour{1, 1, 1, 1}, 20);
+    CHudIndicator* hud = Spawn<CHudIndicator>();
+    hud->AddTo(f.tree2D);
+    hud->SetColour(1);
+    hud->SetState(CHudIndicator::kAppear);
+    glow->Spin();
+    glow->SizeTo(2.0f, 0.5f);
+    for (int i = 0; i < 90; ++i) f.entities.Update(1.0f / 60.0f);
+    CHECK(hud->RetState() == CHudIndicator::kPulse);
+    hud->SetState(CHudIndicator::kLeave);
+    glow->FadeOut();
+    field->Kill();
+    for (int i = 0; i < 90; ++i) f.entities.Update(1.0f / 60.0f);
+    CHECK(hud->RetState() == CHudIndicator::kBlink);
+}
+
+void TestProps() {
+    Fixture f;
+    int hits = 0;
+    for (int k = 0; k < 4; ++k)
+        Spawn<CFlyingLetter>(Vec3{0, 0, 0}, Vec3{10, 0, 0}, 1, k == 2 ? ' ' : 'e',
+                             static_cast<CFlyingLetter::EKind>(k), 1.0f,
+                             [&](CFlyingLetter::EKind, Vec3) { ++hits; });
+    for (int i = 0; i < 90; ++i) f.entities.Update(1.0f / 60.0f);
+    CHECK(hits == 3);
+    CSpoilsChests spoils;
+    int paid = 0;
+    spoils.arrived = [&](int) { ++paid; };
+    spoils.Start(Vec3{0, 0, 0}, 3, 1);
+    spoils.SetLighting(1.0f, 0.5f);
+    CHECK(spoils.RetNumChests() == 3);
+    for (int i = 0; i < 60; ++i) spoils.Update(1.0f / 60.0f, 1.0f);
+    spoils.SetFrom({100, 100});
+    spoils.Close(false);
+    spoils.SetPayout(3, {100, 100});
+    for (int i = 0; i < 90; ++i) spoils.Update(1.0f / 60.0f, 1.0f);
+    CHECK(paid == 3);
+    CHECK(spoils.IsFinished());
+    CSpotlight light;
+    light.SetVisible(true);
+    light.SetPosition({100, 100});
+    light.MoveTo({200, 100}, 2.0f, 0.2f);
+    for (int i = 0; i < 30; ++i) light.Update(1.0f / 60.0f);
+    CHECK(light.RetPosition().x == 200.0f);
+    light.ScaleTo(1.0f, 0.2f, true);
+    for (int i = 0; i < 30; ++i) light.Update(1.0f / 60.0f);
+    CHECK(!light.RetVisible());
+}
+
 int main() {
+    TestProps();
+    TestMore2D();
     TestOneShotsEnd();
     TestFireballExplodes();
     TestEmitters();

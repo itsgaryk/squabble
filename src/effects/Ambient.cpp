@@ -1,4 +1,5 @@
 #include "effects/Ambient.h"
+#include "effects/Props.h"
 
 #include <algorithm>
 #include <cmath>
@@ -126,6 +127,7 @@ bool CAmbientEffects::RetEnabled(int effect) const {
 
 void CAmbientEffects::Update(float dt, int cameraState) {
     if (!Installed()) return;
+    CFlyingLetter::CountDownPopups(dt);
     const bool quarrel = IsQuarrelView(cameraState);
     const bool changed = quarrel != mbQuarrelView;
     mbQuarrelView = quarrel;
