@@ -346,6 +346,9 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
     }
 }
 
+// 0x821ae618: to the hands of a person
+// 0x821ae7b8: to a place in the word row
+// 0x821ae280: tossed away
 void CCardRows::Fly(const SWordCard& card, XBJam::Vec2 to, bool toPerson, bool tossed) {
     SFlight f;
     f.from = card.place;
@@ -387,7 +390,9 @@ void CCardRows::Recycle(const SFlight& f) {
     }
 }
 
-// 0x821ae8e8, 0x821aeca8
+// 0x821ae8e8: the card and its trails
+// 0x821aeca8: arrival
+// 0x821af2b0: each card's update
 void CCardRows::UpdateFlights(float dt) {
     for (SFlight& f : mFlights) {
         const float before = f.time;
