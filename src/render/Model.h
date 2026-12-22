@@ -92,6 +92,10 @@ public:
     // Forces a technique for the main pass (otherwise lit/shadowed/fogged is chosen).
     void SetTechnique(ETechnique t) { meTechnique = t; mbForceTechnique = true; }
     void SetFogged(bool fog) { mbFog = fog; }
+    // Light the object adds to the scene's ambient (0x8220b958, through 0x82203fa0): the glow of a
+    // selected territory and of the selector arrow.
+    void SetAmbient(Colour c) { mcAmbient = c; }
+    Colour RetAmbient() const { return mcAmbient; }
     void Render(CRenderContext3D& ctx) override;
 
 private:
@@ -99,6 +103,7 @@ private:
     ETechnique meTechnique = ETechnique::DefaultTexturedLit;
     bool mbForceTechnique = false;
     bool mbFog = false;
+    Colour mcAmbient{0, 0, 0, 0};
 };
 
 } // namespace XBJam
