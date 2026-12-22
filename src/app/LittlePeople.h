@@ -192,6 +192,15 @@ public:
     void SetSoundPlayer(std::function<void(std::string_view)> play) { mPlaySound = std::move(play); }
 
     float RetPersonScale() const { return mfScale; }
+    // People are drawn at the level's scale only from far off: they shrink as the camera comes
+    // down (0x821b2518). `zoom` is CGameCamera::RetZoom of the territory looked at, 1 at the
+    // strategic view; `fighting` while a quarrel's attack and deaths play (0x8284b6b2).
+    void SetZoom(float zoom, bool fighting) {
+        mfZoom = zoom;
+        mbFighting = fighting;
+    }
+    // The size a person is drawn at now.
+    float RetPersonSize(int territory, int person) const;
     float RetSpacing() const { return mfSpacing; }
 
     // Layout of `count` people around a point (0x821b7018 / 0x821b5478):
@@ -213,6 +222,7 @@ private:
     void StartAnimation(SGuy& guy, int animation, bool loop);
     void UpdateGuy(SGuy& guy, float dt);
     void BuildBillboards(SGuy& guy);
+    void Resize(SGuy& guy);
     SGuy* RetPerson(int territory, int person) const;
     SGuy* FindPerson(int id) const;
     SGuy* PickTarget();
@@ -234,6 +244,8 @@ private:
     std::vector<STerritory> mTerritories;
     std::map<std::string, std::unique_ptr<SAnimation>> mAnimations;
     float mfScale = 0.17f;
+    float mfZoom = 1.0f;
+    bool mbFighting = false;
     float mfSpacing = 9.0f;
     float mfHitForce = 0.0f;
     int miNextId = 1;

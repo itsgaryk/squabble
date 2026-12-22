@@ -273,6 +273,11 @@ int RetShoutFrame(int action) {
                : -1;
 }
 
+// The sizes of a person seen from level with their territory (0x821b2518).
+constexpr float kSmallSize = 0.02799f;
+constexpr float kBusySize = 0.07f;   // actions 2 to 15
+constexpr float kFightSize = 0.05f;
+
 bool IsThrow(int action) { return action >= little_action::kThrowShot && action <= little_action::kThrowLob; }
 
 // Part of 0x821b3548: the action that follows when the time of this one is over, or kNone.
@@ -395,6 +400,7 @@ struct CLittlePeopleView::SGuy {
     float frame = 0;               // +0x4c
     int shownFrame = -1;           // +0x5c
     bool finished = false;
+    float size = 1.0f;             // +0x84
     SAnimation* data = nullptr;    // +0x58
     XBJam::CBillboard3DGroup* group = nullptr;  // +0x44
 };
@@ -578,6 +584,7 @@ std::unique_ptr<CLittlePeopleView::SGuy> CLittlePeopleView::CreateGuy(int territ
     guy->owner = owner;
     guy->skin = owner >= 0 && owner < 4 ? maSkins[owner] : ELittleSkin::Pirate;
     guy->position = position;
+    guy->size = mfScale;
     XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(kSkinTextures[static_cast<size_t>(guy->skin)]);
     guy->group = mManager.CreateBillboard3DGroup(nullptr, texture);
     guy->group->mbCameraPlane = true;
@@ -724,7 +731,7 @@ void CLittlePeopleView::Throw(SGuy& guy) {
     const SGuy* target = PickTarget();
     if (!target) return;
     const auto at = [this](const SGuy& g, float height) {
-        return g.position + XBJam::Vec3{0.0f, mTerritories[g.territory].raise + height * mfScale, 0.0f};
+        return g.position + XBJam::Vec3{0.0f, mTerritories[g.territory].raise + height * g.size, 0.0f};
     };
     using ELetter = effects::CFlyingLetter;
     const ELetter::EKind kind = guy.action == little_action::kThrowShot    ? ELetter::kShot
@@ -761,13 +768,22 @@ void CLittlePeopleView::HitPerson(int id, int kind, XBJam::Vec3 direction) {
 // Part of 0x821b2018
 void CLittlePeopleView::DropCard(const SGuy& guy) {
     if (!effects::Installed()) return;
-    const XBJam::Vec3 height{0.0f, mTerritories[guy.territory].raise + kHeadHeight * mfScale, 0.0f};
+    const XBJam::Vec3 height{0.0f, mTerritories[guy.territory].raise + kHeadHeight * guy.size, 0.0f};
     effects::Spawn<effects::CCardHop>(guy.position + height, guy.owner, ' ');
     effects::PlayCue("Letter_Attack");
 }
 
+// 0x821b2518: small + (level scale - small) * zoom.
+void CLittlePeopleView::Resize(SGuy& guy) {
+    const bool action2to15 = guy.action >= little_action::kIdle && guy.action <= little_action::kWaving;
+    const float small = mbFighting ? kFightSize : action2to15 ? kBusySize : kSmallSize;
+    guy.size = small + (mfScale - small) * std::clamp(mfZoom, 0.0f, 1.0f);
+    if (guy.group) guy.group->mfPlaneScale = guy.size;
+}
+
 // Part of 0x821b3548 (CLittleGuy::Update).
 void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
+    Resize(guy);
     if (guy.walkTime >= 0.0f) {
         guy.walkTime += dt;
         const float t = std::min(guy.walkTime / kWalkSeconds, 1.0f);
@@ -975,6 +991,11 @@ void CLittlePeopleView::Unfreeze(int territory) {
     for (int i = 0; i < RetNumPeople(territory); ++i) RetPerson(territory, i)->frozen = false;
 }
 
+float CLittlePeopleView::RetPersonSize(int territory, int person) const {
+    const SGuy* guy = RetPerson(territory, person);
+    return guy ? guy->size : mfScale;
+}
+
 // 0x821b14a0
 bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
     const SGuy* guy = RetPerson(territory, person);
@@ -983,7 +1004,7 @@ bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, 
     *offset = {};
     if (guy->data && !guy->data->heads.empty()) {
         const int frame = std::clamp(static_cast<int>(guy->frame), 0, static_cast<int>(guy->data->heads.size()) - 1);
-        *offset = guy->data->heads[static_cast<size_t>(frame)] * mfScale;
+        *offset = guy->data->heads[static_cast<size_t>(frame)] * guy->size;
     }
     return true;
 }

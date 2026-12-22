@@ -407,6 +407,21 @@ void UpdateMapPresentation(float dt) {
                        state != EGameState::PlayerWipedOut && state != EGameState::GameOver,
                    zoom);
 
+    // The little people's size follows the camera down to the territory it looks at.
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) {
+        const bool wide = shot == CGameCamera::kEstablishing || shot == CGameCamera::kOrbit ||
+                          shot == CGameCamera::kTrack || shot == CGameCamera::kVictory;
+        const int focus = quarrel ? h.moveFrom : h.source;
+        if (wide) h.focused = false;
+        else if (focus >= 0 && focus < count) {
+            h.focusHeight = TerritoryWorld(focus).y + view->RetTerritoryRaise(focus);
+            h.focused = true;
+        }
+        const bool fighting = h.quarrel.active && (h.quarrel.state == EQuarrelState::Attack ||
+                                                   h.quarrel.state == EQuarrelState::Death);
+        people->SetZoom(camera && h.focused ? camera->RetZoom(h.focusHeight) : 1.0f, fighting);
+    }
+
     // The selector arrow.
     CSelector& arrow = view->RetSelector();
     view->SetSelectorOwner(h.model.cursorOwner);
