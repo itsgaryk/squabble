@@ -39,7 +39,19 @@ struct SHudCardRow {
     float y = 0;
     std::vector<bool> dim;     // per card (used letters)
     int cursor = -1;           // highlighted card
+    // A row that starts at a fixed place (the quarrel's); 0 = centred, kCardSpacing apart.
+    float firstX = 0.0f;       // centre of the first card
+    float spacing = hud::kCardSpacing;
+    float scale = 1.0f;
 };
+
+// The centre of card `i` of a row.
+inline float RetCardX(const SHudCardRow& row, int i) {
+    const float x0 = row.firstX != 0.0f
+                         ? row.firstX
+                         : 640.0f - row.spacing * (static_cast<float>(row.letters.size()) - 1.0f) * 0.5f;
+    return x0 + row.spacing * static_cast<float>(i);
+}
 
 // Player avatar badge (stands in for the Xbox avatars): portrait ring with
 // the player's name; the team character portrait goes inside the ring later
