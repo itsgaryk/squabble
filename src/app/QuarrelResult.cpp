@@ -294,6 +294,7 @@ void RecordStatistics() {
         data.SetGameReviewStatBestWord(w.iOwner, w.sWord, w.iScore, false);
         if (w.sWord.size() == q.rack.size()) data.SetGameReviewStat(E::AnagramsSolved, w.iOwner, 1);
     }
+    data.AddQuarrelTally(q.sides[AttackerWon() ? 0 : 1].owner, q.sides[AttackerWon() ? 1 : 0].owner);
     if (q.sides[0].word.empty() || q.sides[1].word.empty()) return;
     const SQuarrelSideUi& winner = q.sides[AttackerWon() ? 0 : 1];
     const SQuarrelSideUi& loser = q.sides[AttackerWon() ? 1 : 0];

@@ -629,6 +629,7 @@ void CMap::AttackerWins(int iFrom, int iTo) {
                                        CPlayerData::RetDifficultyMultiplier(iDifficulty) * iPrisoners);
     }
     m_playerData.SetGameReviewStat(EReviewStat::TroopsKilled, to.m_iOwner, iKilled);
+    m_playerData.AddTroopsLost(iDefenderOwner, iKilled);
     m_playerData.AttackerWon(*this, m_playerData.RetSquadForTerritory(iFrom), iKilled, iPrisoners,
                              iTo, iDifficulty);
     ClearExhausted();  // 0x821bf0b0
@@ -667,6 +668,7 @@ void CMap::DefenderWins(int iFrom, int iTo) {
     }
     // One attacker always gets away.
     m_playerData.SetGameReviewStat(EReviewStat::TroopsKilled, to.m_iOwner, std::min(iAttackers, iDefenders) - 1);
+    m_playerData.AddTroopsLost(from.m_iOwner, std::min(iAttackers, iDefenders) - 1);
     if (iDamage > 0) {
         to.m_iDamage = 0;
         to.m_iTroops -= iDamage;

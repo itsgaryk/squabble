@@ -1,4 +1,5 @@
 #include "app/MatchHost.h"
+#include "app/MatchReviewScreen.h"
 
 #include <algorithm>
 #include <memory>
@@ -210,8 +211,14 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     // the quarrel and the winner view / ceremonies that follow it (DECOMP-143).
     if (state <= EGameState::LevelAssemble || state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
         state == EGameState::Quarrel || state == EGameState::RampageEnded || state == EGameState::PlayerWipedOut ||
-        state == EGameState::GameOver || h.quarrel.active)
+        state == EGameState::GameOver || state == EGameState::GameReviewSync || state == EGameState::GameReview ||
+        h.quarrel.active)
         for (ui::SHudTerritory& t : m.territories) t.visible = false;
+    if (state == EGameState::GameReview) {  // the review takes the screen (0x8219c940 puts the badges away)
+        m.avatars.clear();
+        m.darken = 0.0f;  // the review darkens the screen itself
+        return;
+    }
     const bool selecting = IsSelecting(state);
     if (current >= 0 && state != EGameState::Finished) m.banner = InfoBarText(*g, current);
     const bool waiting = h.ceremonyThread >= 0 || h.delay > 0.0f;
@@ -364,6 +371,9 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
             if (!h.quarrel.done) return;
         }
         break;
+    case EGameState::GameReview:
+        if (!UpdateMatchReview(in, dt)) return;  // until the players have read it
+        break;
     default:
         break;
     }
@@ -469,6 +479,7 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
 }
 
 void CMatchHost::Stop() {
+    CloseMatchReview();
     SHost& h = H();
     if (!h.active) return;
     SetPaused(false);
