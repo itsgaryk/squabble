@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "effects/Context.h"
+#include "effects/Effects2D.h"
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -30,12 +32,25 @@ constexpr float kWobbleTime = 0.5f;  // 0x82160ba8
 constexpr float kWobble = 0.05f;
 constexpr float kPulse = 0.0333333f;  // 0x82161d98
 constexpr float kPulseSpeed = 1.75f;
-constexpr float kPreviewScale = 1.2f;
-constexpr float kPreviewNameY = -90.0f;
+// The panel, made by 0x8217a450.
+constexpr int kPanelDepth = 0x52, kModeDepth = 0x73;
+constexpr int kDiscDepth = 0x60, kPictureDepth = 0x5f, kPieceDepth = 0x5e;
+constexpr int kPanelRingDepth = 0x5b, kPanelGlossDepth = 0x5a, kPanelNameDepth = 0x52;
+constexpr float kPanelNameY = -75.0f, kPanelNameScale = 0.3f;
+constexpr int kPuzzleFrame = 0x43, kPieceFrame = 0x37, kPieces = 12;
+constexpr int kPanelRing[] = {kRingFrame, 0x13, 0x19, 0x14};  // 0x82174bc8
+constexpr int kPanelDisc[] = {0xd, 9, 0x10, 0xa};
+constexpr int kModeFrame[] = {0x25, 0x27, 0x26};              // 0x82176238
+constexpr float kModeY[] = {-20.0f, 15.0f, 0.0f};
+constexpr float kPieceTime = 1.0f;
+constexpr float kPieceSpread = 140.0f;   // 0x8200a0a0
+constexpr float kPieceSparkle = 1.25f;   // 0x82003fc4
 // 0x82159628: with a level picked the wheel folds away (0x8215f758 state 2)
-// and the level rises over the middle of it.
-constexpr float kPickedY = 317.0f;
-constexpr float kRiseTime = 0.5f;
+// and the panel rises over the middle of it.
+constexpr float kPanelScale = 1.4f, kPickedScale = 1.2f;
+constexpr float kPickedY = 317.0f;      // 0x82008b18
+constexpr float kAwayY = -300.0f;       // 0x82157170
+constexpr float kRiseTime = 0.5f, kFallTime = 0.3f;
 }  // namespace
 
 // 0x82161a88: one entry
@@ -59,13 +74,6 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
             XBJam::CSprite* s = rm->CreateSprite(mpcTree, general, frame);
             s->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
             return s;
-        };
-        const auto text = [&](float scale) {
-            XBJam::CBitmapText* t = rm->CreateBitmapText(mpcTree, services.RetMenuFont(), "");
-            t->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
-            t->SetDepth(0x11);
-            t->SetScale(XBJam::Vec2{scale, scale});
-            return t;
         };
         // Arrow x offsets: 0x82008d2c / 0x82008d28 (+-115, y 150), moved by type
         // 1 to +-90 and type 2 to +-110 at y 120 (0x82007aa4). Types 3 and 4
@@ -93,30 +101,42 @@ CSelectionList::CSelectionList(IFrontEndServices& services, XBJam::CRenderTree* 
             }
         }
         if (type == Type_Cups) {
+            mpcStarTree = rm->CreateRenderTree(frontEndTree);
+            mpcStarTree->SetPosition(XBJam::Vec2{x, y});
+            mpcStarTree->SetDepth(kModeDepth);  // behind the wheel and the panel
             for (XBJam::CSprite*& star : mapStars) {
-                star = sprite(0x2b);
+                star = rm->CreateSprite(mpcStarTree, general, 0x2b);
+                star->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
                 star->SetVisible(false);
             }
         }
         if (RetIsLevelWheel()) {
             // The level shown, in the middle of the wheel.
             mpcMiddle = rm->CreateRenderTree(frontEndTree);
-            mpcMiddle->SetPosition(XBJam::Vec2{x, y});
-            mpcMiddle->SetDepth(kListDepth);
-            mpcPreview = rm->CreateSprite(mpcMiddle, general, 0);
-            mpcPreview->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
-            mpcPreview->SetScale(XBJam::Vec2{kPreviewScale, kPreviewScale});
-            mpcPreview->SetDepth(kListDepth);
+            mpcMiddle->SetDepth(kPanelDepth);
+            mpcMode = rm->CreateRenderTree(frontEndTree);
+            mpcMode->SetDepth(kModeDepth);
+            const auto part = [&](XBJam::CRenderTree* tree, int frame, int depth) {
+                XBJam::CSprite* s = rm->CreateSprite(tree, general, frame);
+                s->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+                s->SetDepth(depth);
+                return s;
+            };
+            mpcDisc = part(mpcMiddle, kPanelDisc[0], kDiscDepth);
+            mpcPreview = part(mpcMiddle, 0, kPictureDepth);
+            mpcRing = part(mpcMiddle, kPanelRing[0], kPanelRingDepth);
+            mpcGloss = part(mpcMiddle, kGlossFrame, kPanelGlossDepth);
+            mpcModePicture = part(mpcMode, kModeFrame[0], 0);
+            mpcModePicture->SetVisible(false);
         }
-        mpcLabel = text(RetIsLevelWheel() ? 0.45f : 0.3f);
-        if (mpcMiddle) {
-            rm->DestroyBitmapText(mpcLabel);
-            mpcLabel = rm->CreateBitmapText(mpcMiddle, services.RetMenuFont(), "");
-            mpcLabel->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
-            mpcLabel->SetDepth(0x11);
-            mpcLabel->SetScale(XBJam::Vec2{0.45f, 0.45f});
-        }
+        mpcLabel = rm->CreateBitmapText(mpcMiddle ? mpcMiddle : mpcTree, services.RetMenuFont(), "");
+        mpcLabel->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        mpcLabel->SetDepth(mpcMiddle ? kPanelNameDepth : 0x11);
+        mpcLabel->SetScale(XBJam::Vec2{kPanelNameScale, kPanelNameScale});
     }
+    mPanel.x = x;
+    mPanel.y = kAwayY;
+    mPanel.scale = kPanelScale;
     Place(0.0f);
     Refresh();
 }
@@ -128,12 +148,17 @@ CSelectionList::~CSelectionList() {
     for (SItem& item : mItems)
         for (XBJam::CSprite* s : {item.picture, item.ring, item.gloss, item.lock, item.glow})
             if (s) rm->DestroySprite(s);
-    if (mpcPreview) rm->DestroySprite(mpcPreview);
+    for (XBJam::CSprite* s : {mpcDisc, mpcPreview, mpcRing, mpcGloss, mpcModePicture})
+        if (s) rm->DestroySprite(s);
+    for (SPiece& piece : mPieces)
+        if (piece.sprite) rm->DestroySprite(piece.sprite);
     for (XBJam::CSprite* s : mapStars)
         if (s) rm->DestroySprite(s);
     for (XBJam::CSprite* s : mpcArrow)
         if (s) rm->DestroySprite(s);
     if (mpcMiddle) rm->DestroyRenderTree(mpcMiddle);
+    if (mpcMode) rm->DestroyRenderTree(mpcMode);
+    if (mpcStarTree) rm->DestroyRenderTree(mpcStarTree);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
 }
 
@@ -206,6 +231,8 @@ int CSelectionList::HitTest(float x, float y) const {
     return Hit_None;
 }
 
+// 0x82174cb0: the panel's name
+// 0x82174cf0: shown unless the level is locked
 // 0x821609f0: taken entries
 // 0x82160bc8: the entry's text
 // 0x82160490: a lock in place of the picture
@@ -223,15 +250,16 @@ void CSelectionList::Refresh() {
     if (mpcLabel) {
         // Map lists use the level file name as GameText key ("Q0_Paradise_2Player.txt").
         mpcLabel->SetText(mServices.RetGameText(e.textKey ? e.textKey : ""));
-        const bool preview = RetIsLevelWheel() && e.stat >= 0;
-        mpcLabel->SetPosition(XBJam::Vec2{0.0f, RetIsLevelWheel() ? (preview ? kPreviewNameY : 0.0f) : kLabelY});
+        mpcLabel->SetPosition(XBJam::Vec2{0.0f, RetIsLevelWheel() ? kPanelNameY : kLabelY});
         // The maps have no name under them: 0x821612a8 hides it and only the
         // other lists show it again (0x821602f0, 0x82161d98).
         mpcLabel->SetVisible(!mLocked[miIndex] && miType != Type_Maps);
     }
     if (mpcPreview) {
-        mpcPreview->SetVisible(e.stat >= 0 && !mLocked[miIndex]);
-        if (e.stat >= 0) mpcPreview->SetFrame(e.stat);
+        const bool puzzle = !mPieces.empty();
+        mpcPreview->SetVisible(puzzle || (e.stat >= 0 && !mLocked[miIndex]));
+        if (puzzle) mpcPreview->SetFrame(kPuzzleFrame);
+        else if (e.stat >= 0) mpcPreview->SetFrame(e.stat);
     }
     Draw();
 }
@@ -366,15 +394,88 @@ void CSelectionList::Update(float dt) {
     mfWobble = std::max(mfWobble - dt, 0.0f);
     mfGlow = std::min(mfGlow + dt * 5.0f, 1.8f);
     if (mpcTree) mpcTree->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
-    if (mpcMiddle) {
-        const float towards = miState == State_Selected ? 1.0f : 0.0f;
-        const float step = dt / kRiseTime;
-        mfAside = towards > mfAside ? std::min(mfAside + step, towards) : std::max(mfAside - step, towards);
-        mpcMiddle->SetPosition(XBJam::Vec2{mfX, mfY + (kPickedY - mfY) * mfAside});
-        mpcMiddle->SetVisible(miState != State_Hidden && mfOpen >= kOpenDelay);
-    }
+    UpdatePanel(dt);
     Draw();
     DrawStars(dt);
+}
+
+// 0x821755c0: the pieces of the puzzle
+void CSelectionList::SetPanel(int challengeType, int tier, const std::vector<bool>& passed, bool fade) {
+    if (!RetIsLevelWheel()) return;
+    challengeType = std::clamp(challengeType, 0, 2);
+    miPanelTier = tier = std::clamp(tier, 0, 3);
+    if (mpcRing) {
+        mpcRing->SetFrame(kPanelRing[tier]);
+        mpcDisc->SetFrame(kPanelDisc[tier]);
+        mpcModePicture->SetFrame(kModeFrame[challengeType]);
+        mpcModePicture->SetPosition(XBJam::Vec2{0.0f, kModeY[challengeType]});
+        mpcModePicture->SetVisible(true);
+    }
+    if (challengeType != 0) return;
+    if (mPieces.empty()) {
+        mPieces.resize(kPieces);
+        XBJam::CRenderManager* rm = mServices.RetRenderManager();
+        for (int i = 0; rm && i < kPieces; ++i) {
+            XBJam::CSprite* s =
+                rm->CreateSprite(mpcMiddle, rm->TextureManager().LoadTexture(kGeneralTexture), kPieceFrame + i);
+            s->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+            s->SetDepth(kPieceDepth);
+            mPieces[i].sprite = s;
+        }
+        Refresh();
+    }
+    for (int i = 0; i < kPieces; ++i) {
+        SPiece& piece = mPieces[i];
+        const bool covers = i >= static_cast<int>(passed.size()) || !passed[i];
+        piece.fading = fade && piece.covers && !covers ? kPieceTime : 0.0f;
+        piece.covers = covers;
+        if (!piece.sprite) continue;
+        piece.sprite->SetVisible(covers || piece.fading > 0.0f);
+        piece.sprite->SetOpacity(1.0f);
+        piece.sprite->SetScale(XBJam::Vec2{1.0f, 1.0f});
+    }
+}
+
+int CSelectionList::RetPiecesLeft() const {
+    return static_cast<int>(std::count_if(mPieces.begin(), mPieces.end(), [](const SPiece& p) { return p.covers; }));
+}
+
+void CSelectionList::ShowPanel() {
+    mPanel.x = mfX;
+    mPanel.y = kAwayY;
+    mPanel.scale = kPanelScale;
+    mbPanelPicked = false;
+    Move(mPanel, mfX, mfY, kPanelScale, kFallTime);
+}
+
+// The panel's part of 0x82159628 and 0x8217a450.
+void CSelectionList::UpdatePanel(float dt) {
+    if (const bool picked = miState == State_Selected; picked != mbPanelPicked) {
+        mbPanelPicked = picked;
+        Move(mPanel, mfX, picked ? kPickedY : mfY, picked ? kPickedScale : kPanelScale, picked ? kRiseTime : kFallTime);
+    }
+    StepFlight(mPanel, dt);
+    for (XBJam::CRenderTree* tree : {mpcMiddle, mpcMode}) {
+        if (!tree) continue;
+        tree->SetPosition(XBJam::Vec2{mPanel.x, mPanel.y});
+        tree->SetScale(XBJam::Vec2{mPanel.scale, mPanel.scale});
+        tree->SetVisible(miState != State_Hidden && mPanel.state != SBadgeFlight::Hidden);
+    }
+    for (SPiece& piece : mPieces) {
+        if (piece.fading <= 0.0f) continue;
+        piece.fading = std::max(piece.fading - dt, 0.0f);
+        if (!piece.sprite) continue;
+        piece.sprite->SetVisible(piece.fading > 0.0f);
+        piece.sprite->SetOpacity(piece.fading);
+        const float scale = 2.0f - piece.fading;
+        piece.sprite->SetScale(XBJam::Vec2{scale, scale});
+        if (!effects::Installed()) continue;
+        const auto spread = [this] {
+            return (static_cast<float>(mServices.RetRandInt(1000)) / 1000.0f - 0.5f) * kPieceSpread;
+        };
+        const float x = mPanel.x + spread(), y = mPanel.y + spread();
+        effects::Spawn<effects::CRainbowSparkle>(mPanel.scale * kPieceSparkle, XBJam::Vec2{x, y}, 0, 7);
+    }
 }
 
 // 0x82160e90: while an entry of the cup wheel is picked, three white stars glint behind it
@@ -397,7 +498,6 @@ void CSelectionList::DrawStars(float dt) {
         // A new angle each glint, and a slow turn during it.
         star.SetRotation(std::floor(turn) * 2.4f + static_cast<float>(i) * 2.1f + a * 0.5f);
         star.SetColour(XBJam::Colour{1.0f, 1.0f, 1.0f, a < 0.5f ? a * 2.0f : 2.0f - a * 2.0f});
-        star.SetDepth(0x73);
     }
 }
 

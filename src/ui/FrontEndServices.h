@@ -54,8 +54,9 @@ public:
     virtual void CrossfadeMusic(float fadeTime, std::string_view cue) { (void)fadeTime; (void)cue; }
     // 0x821a2410 -> 0x821d1d70: the play pal (the helper character) says the
     // GameText line `textKey` ("PlayPal_MainMenu_SinglePlayer"), appearing if
-    // it has to; empty takes the bubble away and the character stays.
-    virtual void PlayPal(std::string_view textKey) { (void)textKey; }
+    // it has to; empty takes the bubble away and the character stays. With `waiting`
+    // it goes on with lines of its own, except in scenes that hold them (CXuiScene::HoldsPlayPal).
+    virtual void PlayPal(std::string_view textKey, bool waiting = true) { (void)textKey; (void)waiting; }
     // 0x821d29d8: the play pal leaves.
     virtual void PlayPalLeave() {}
     // 0x821a8648: the info bar's line on the main menu and its definition.
@@ -98,6 +99,13 @@ public:
         (void)levelId;
         (void)tier;
         return 0;
+    }
+    // CChallengeData::RetArtificialPlayer: the player type (0..8) of a level's opponent 0..2, or -1.
+    virtual int RetChallengeOpponent(int type, int levelId, int opponent) {
+        (void)type;
+        (void)levelId;
+        (void)opponent;
+        return -1;
     }
     // The name shown for a player slot: the persona of player type 0..8, or
     // the local human (10). `slot` is the player slot, 0..3.

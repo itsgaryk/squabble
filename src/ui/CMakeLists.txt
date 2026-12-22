@@ -3,6 +3,7 @@
 # framework and the game's menu scenes, drawn with squabble_render.
 add_library(squabble_ui STATIC
   AvatarHud.cpp
+  BadgeFlight.cpp
   Button.cpp
   CardRows.cpp
   CeremonyHud.cpp

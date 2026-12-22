@@ -23,7 +23,7 @@ public:
     CPlayPalView(const CPlayPalView&) = delete;
     CPlayPalView& operator=(const CPlayPalView&) = delete;
 
-    void Update(float dt, script::CPlayPalTips& pal);
+    void Update(float dt, script::CPlayPalTips& pal, bool paused = false);
 
 private:
     struct SImpl;
@@ -32,7 +32,8 @@ private:
 
 // Per frame, from CFrontEndHost::Update. Creates the view when there is
 // something to draw with; without it the lines still move on.
-void UpdatePlayPal(float dt);
+// It speaks more softly while the game is `paused`.
+void UpdatePlayPal(float dt, bool paused = false);
 void DestroyPlayPal();
 
 }  // namespace app
