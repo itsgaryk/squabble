@@ -9,7 +9,7 @@
 //   MatchMap        territories on screen, raised tiles, selector arrow
 //   MatchAvatars    the avatar rings
 //   QuarrelScreen   the quarrel's states, word entry and result
-//   QuarrelCeremony result bubbles, banner and info bar
+//   QuarrelCeremony info bar, deaths and badges
 //
 // Which piece of the remaining decomp work owns each file is listed in quarrel-game
 // docs/decomp-status.md. Keep new state in the file that uses it.

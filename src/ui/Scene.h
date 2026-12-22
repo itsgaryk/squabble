@@ -65,7 +65,7 @@ public:
     // button under the pointer; a left click also presses it (A). Option wheels
     // (RetPointerList): the arrows scroll, the picture presses. Right click is
     // B and comes from the pad layer. Coordinates are 1280x720. True = handled.
-    bool OnPointer(float x, float y, bool click);
+    virtual bool OnPointer(float x, float y, bool click);
     virtual class CSelectionList* RetPointerList() const { return nullptr; }
     virtual bool MeetsSceneSigninRequirements(int user) { (void)user; return true; }  // slot 27
     virtual const char* RetClassName() const = 0;
@@ -107,6 +107,7 @@ protected:
 
     CFrontEnd& mFrontEnd;
     bool mbSigninRequired = false;     // +0x0c
+    void StartSlideIn();               // 0x8213cf70: logo, bar and title come in from the left
     bool mbTransitionActive = false;   // +0x10
     bool mbPressPending = false;       // +0x14
     std::vector<std::unique_ptr<CMenuButton>> mButtons;  // +0x18

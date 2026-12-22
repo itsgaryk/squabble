@@ -8,6 +8,7 @@ add_library(squabble_ui STATIC
   CeremonyHud.cpp
   EntityText.cpp
   FrontEnd.cpp
+  HelpScenes.cpp
   HudCanvas.cpp
   HudTimer.cpp
   InfoBar.cpp

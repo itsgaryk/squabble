@@ -1,11 +1,13 @@
 #include "app/GameCamera.h"
 #include "app/QuarrelCeremony.h"
 
+#include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <string>
 
 #include "app/GameGlobals.h"
+#include "app/LittlePeople.h"
+#include "app/MatchAvatars.h"
 #include "app/MatchHost.h"
 #include "app/MatchState.h"
 #include "app/QuarrelScreen.h"
@@ -20,6 +22,8 @@ namespace app::match {
 // The Quarrel.* ceremony calls (DECOMP-88) queue effects on the host; the app draws them.
 
 namespace {
+
+constexpr int kDieAction = 0x35;
 
 std::string FormatText(const std::string& format, const std::string& a, const std::string& b = std::string()) {
     std::string out;
@@ -82,66 +86,51 @@ std::string MadeLine(const SQuarrelSideUi& side) {
     return made + UpperWord(side.word) + DefinitionText(side.word);
 }
 
-std::string PointsText(int points) {
-    return FormatText(CGameGlobals::RetGameText().get(points == 1 ? "Script_NotQuarreling_Points_01"
-                                                                  : "Script_NotQuarreling_Points_02"),
-                      std::to_string(points));
+// Quarrel.StartDeaths, 0x821d6348: the look rises, and the losers die but for those who change
+// sides. A squad beaten in an attack leaves one more at home.
+void StartDeaths() {
+    const SHost& h = H();
+    if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->LookUp();
+    CGameGlobals::PlaySound("Unit_Dead");
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people || h.quarrel.sides.size() != 2) return;
+    const bool attackerWon = h.last.attackerWon;
+    const SQuarrelSideUi& loser = h.quarrel.sides[attackerWon ? 1 : 0];
+    const SQuarrelSideUi& winner = h.quarrel.sides[attackerWon ? 0 : 1];
+    const int spared = std::max(loser.troops - winner.troops, 0) + (attackerWon ? 0 : 1);
+    for (int i = 0; i < loser.troops - spared; ++i) people->PlayPersonAction(loser.territory, i, kDieAction);
+}
+
+// The badges of the players still in, down the left side.
+void ShowSuddenDeathPlayers() {
+    const game::CGame* g = Game();
+    int row = 0;
+    for (int owner = 0; g && owner < g->RetNumPlayers(); ++owner)
+        if (!g->RetIsEliminated(owner)) SetBadge(owner, badge::kSuddenDeathRow + row++);
+}
+
+// Quarrel.StartGiantKillerCeremony, 0x821d55d0: the stars behind the badge of the smaller squad.
+void SpinGiantKiller() {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.sides.size() != 2) return;
+    for (int side = 0; side < 2; ++side)
+        if (q.sides[side].troops + 3 <= q.sides[1 - side].troops) SpinBadgeGlow(q.sides[side].owner);
 }
 
 }  // namespace
 
-// Ceremony_NonQuarrelingPoints (ceremonies.lua): the local onlooker's word points and a
-// comment picked by the points band, three to choose from.
-void PopNonQuarrelingPoints() {
-    SHost& h = H();
-    const SQuarrelUi& q = h.quarrel;
-    if (!h.fx || q.onlookerOwner < 0) return;
-    for (const game::SOnlookerWord& w : q.result.aOnlookers) {
-        if (w.iOwner != q.onlookerOwner) continue;
-        const int points = w.iScore;
-        const int band = points >= 20 ? 3 : points >= 15 ? 2 : points >= 10 ? 1 : 0;
-        const int pick = static_cast<int>(CGameGlobals::RetRandom().RetRandFloat(3.0f)) % 3;
-        char key[48];
-        std::snprintf(key, sizeof key, "Script_NotQuarreling_WordComment_%02d", band * 3 + pick + 1);
-        h.fx->ShowPopup(PointsText(points), 640.0f, 310.0f);
-        if (!w.sWord.empty()) h.fx->ShowPopup(CGameGlobals::RetGameText().get(key), 640.0f, 410.0f);
-    }
-}
-
-void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
+void UpdateCeremonyFx(float dt) {
     SHost& h = H();
     if (!h.fx) return;
     UpdateLightRays();
     script::CQuarrelHost& qh = CGameGlobals::RetQuarrelHost();
     const SQuarrelUi& q = h.quarrel;
     const script::SQuarrelFx fx = qh.TakeFx();
-    if (fx.startGiantKillerCeremony) h.fx->StartGiantKiller();
-    if (fx.awardCashBonus) h.fx->ShowCashBonus(CGameGlobals::RetGameText().get("Script_PlayerKnockedOut_CashBonus"));
-    if (fx.startDeaths) {
-        if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->LookUp();
-        // The loser's squad dies on its territory.
-        const bool attackerWon = h.last.attackerWon;
-        const int territory = attackerWon ? h.moveTo : h.moveFrom;
-        if (territory >= 0 && territory < static_cast<int>(screen.size()))
-            h.fx->StartDeaths({{screen[territory].x, screen[territory].y, h.last.loserTroops}});
-    }
-    if (fx.showSuddenDeathPlayers) {
-        std::vector<ui::SPlayerFx> players;
-        if (game::CGame* g = Game())
-            for (int owner : g->RetPlayerOrder())
-                if (!g->RetIsEliminated(owner) || !q.suddenDeath) players.push_back({owner, CMatchHost::RetPlayerName(owner)});
-        h.fx->ShowPlayers(players);
-    }
-    // The result of a multi-player quarrel (turn order / sudden death): the winner banner.
-    if (q.active && q.multi && q.state == EQuarrelState::ShowWinner && !q.resultShown && !q.ranked.empty()) {
-        h.quarrel.resultShown = true;
-        if (q.outcome == game::ESuddenDeathOutcome::Ranked || q.outcome == game::ESuddenDeathOutcome::IdenticalWords) {
-            const game::SSuddenDeathEntry& top = q.ranked.front();
-            if (!top.sWord.empty())
-                h.fx->ShowBanner({CGameGlobals::RetGameText().get("Script_Quarrel_ShoutOut_Winner01"),
-                                  CMatchHost::RetPlayerName(top.iOwner), top.iOwner});
-        }
-    }
+    if (fx.startGiantKillerCeremony) SpinGiantKiller();
+    // Part of 0x821e39d0: 50 spoils for the anagram, which CGame adds as the quarrel ends.
+    if (fx.awardCashBonus) CGameGlobals::PlaySound("Spoils_Added");
+    if (fx.startDeaths) StartDeaths();
+    if (fx.showSuddenDeathPlayers) ShowSuddenDeathPlayers();
     h.fx->SetPageHints(CGameGlobals::RetGameText().get("GameOption_Definitions02"),
                        CGameGlobals::RetGameText().get("GameOption_Definitions01"));
     // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
@@ -181,9 +170,7 @@ void UpdateCeremonyFx(const std::vector<ui::SHudTerritory>& screen, float dt) {
         if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER)) h.fx->PageInfo(-1);
         if (gate.IsButtonPressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER)) h.fx->PageInfo(1);
     }
-    // The quarrel is over: the result presentation goes with it (the ceremonies that follow
-    // keep their own effects).
-    if (q.done || (!q.active && h.fx->RetBannerVisible())) h.fx->ClearResult();
+    if (q.done) h.fx->Clear();
     h.fx->Update(dt);
 }
 

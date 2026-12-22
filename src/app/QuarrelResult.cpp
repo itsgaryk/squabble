@@ -10,6 +10,8 @@
 #include "app/MatchCeremony.h"
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
+#include "app/MatchAvatars.h"
+#include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/QuarrelScreen.h"
 #include "effects/Props.h"
@@ -316,6 +318,38 @@ bool UpdateScores(float dt) {
 
 // ---- the winner ----
 
+// 0x821d4fd8: the winner's badge comes to the middle with stars behind it. Someone who fights on
+// this machine sees their own there instead when they lose, unless `anyone` is set.
+void ShowWinnerBadge(bool anyone) {
+    const SQuarrelUi& q = H().quarrel;
+    const int winner = AttackerWon() ? 0 : 1;
+    if (!anyone && q.localSide == 1 - winner) {
+        SetBadge(q.sides[q.localSide].owner, badge::kLocalLost);
+        return;
+    }
+    SetBadge(q.sides[winner].owner, badge::kWinner);
+    SetBadge(q.sides[1 - winner].owner, badge::kStay);
+}
+
+// Part of 0x821dda78: the players who share the best score of a multi-player quarrel.
+void FlareStalemate() {
+    const SQuarrelUi& q = H().quarrel;
+    if (q.ranked.size() < 2 || q.ranked[1].fRank != q.ranked[0].fRank) return;
+    for (const game::SSuddenDeathEntry& e : q.ranked)
+        if (e.fRank == q.ranked[0].fRank) FlareBadge(e.iOwner);
+}
+
+// The end of Ceremony_GiantKiller, part of 0x821e39d0.
+void ShowGiantKiller() {
+    const SQuarrelUi& q = H().quarrel;
+    for (int side = 0; side < 2; ++side)
+        if (q.sides[side].troops + 3 <= q.sides[1 - side].troops) SetBadge(q.sides[side].owner, badge::kGlowGrows);
+}
+
+void PauseCamera() {
+    if (CGameCamera* camera = CGameGlobals::RetGameCamera()) camera->SetState(kCameraPause);
+}
+
 // 0x821d67c0: both squads react to the result.
 void ShowReactions(bool draw) {
     const SQuarrelUi& q = H().quarrel;
@@ -489,6 +523,7 @@ void ShowWinner() {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
     if (q.multi) {
+        FlareStalemate();
         if (q.outcome == game::ESuddenDeathOutcome::NoWords) RunScripts({"Ceremony_NoWordsSuddenDeath"});
         else if (q.outcome == game::ESuddenDeathOutcome::IdenticalWords) RunScripts({"Ceremony_IdenticalWordsSuddenDeath"});
         else if (q.outcome == game::ESuddenDeathOutcome::Stalemate) RunScripts({"Ceremony_StalemateSuddenDeath"});
@@ -497,7 +532,6 @@ void ShowWinner() {
     const game::SQuarrelResult& r = q.result;
     SetResultState();
     h.last.attackerWon = AttackerWon();
-    h.last.loserTroops = q.sides[AttackerWon() ? 1 : 0].troops;
     std::vector<std::string> scripts = {ResultCeremony()};
     effects::CFlyingLetter::SetQuarrelThrows(std::max(r.iAttackerScore, r.iDefenderScore));
     if (r.eWinner != game::EQuarrelWinner::None && !r.bNoWords) {
@@ -507,6 +541,7 @@ void ShowWinner() {
             RumbleFighter(3);  // 0x821e1350
         }
         ShowReactions(draw);
+        if (!draw) ShowWinnerBadge(false);
         CGameGlobals::RetQuarrelHost().PopWinnerBubble();
         CGameGlobals::RetQuarrelHost().PopLoserBubble();
         if (r.bGiantKiller) {
@@ -548,10 +583,11 @@ void StartAttack() {
 
 // The Death state of 0x821dda78.
 void ShineOnTheFallen() {
-    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
-    if (!people || !effects::Installed()) return;
-    const XBJam::Vec3 at = people->RetHome(H().quarrel.sides[AttackerWon() ? 1 : 0].territory) +
-                           XBJam::Vec3{0.0f, 0.0f, kDeathRayZ};
+    if (!effects::Installed()) return;
+    const int winner = AttackerWon() ? 0 : 1;
+    const std::vector<SQuarrelSideUi>& sides = H().quarrel.sides;
+    const XBJam::Vec3 at =
+        BorderPoint(sides[1 - winner].territory, sides[winner].territory) + XBJam::Vec3{0.0f, 0.0f, kDeathRayZ};
     for (int i = 0; i < kNumDeathRays; ++i)
         effects::Spawn<effects::CLightRay>(kDeathRayLength, kDeathRayWidth, at, false);
 }
@@ -680,11 +716,25 @@ void UpdateResultState(float dt) {
     case EQuarrelState::ShowWinner:
         if (cs.avatarWinCeremony) {  // the draw is decided
             cs.avatarWinCeremony = false;
-            if (!q.multi) ShowReactions(false);
+            if (!q.multi) {
+                ShowWinnerBadge(true);
+                ShowReactions(false);
+                PauseCamera();
+            }
             if (q.localSide == (AttackerWon() ? 0 : 1)) RumbleFighter(3);  // 0x821e8a3c
         }
+        if (cs.giantKillerCeremony) {
+            cs.giantKillerCeremony = false;
+            ShowGiantKiller();
+            PauseCamera();
+        }
         if (RetScriptRunning()) break;
-        if (H().fx) H().fx->ClearResult();
+        if (H().fx) H().fx->Clear();
+        if (q.multi) {
+            for (const SQuarrelSideUi& side : q.sides) SetBadge(side.owner, badge::kLeaveSideways);
+        } else {
+            FightersToCorners();
+        }
         if (q.multi) {
             RecordQuarrelScore();
             q.done = true;

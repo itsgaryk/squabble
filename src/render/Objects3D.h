@@ -97,13 +97,11 @@ public:
     void SetEnds(Vec3 a, Vec3 b) { mvStart = a; mvEnd = b; mWorld = Mat4::Translation((a + b) * 0.5f); }
     void SetWidth(float w) { mfWidth = w; }
     // Texture V scrolls along the beam.
-    void SetScroll(float v) { mfScroll = v; }
     void BuildVertices(const CCamera& camera, const CTexture* texture) override;
 
 private:
     Vec3 mvStart, mvEnd{0, 1, 0};
     float mfWidth = 1.0f;
-    float mfScroll = 0.0f;
 };
 
 class CParticles3D : public CDynamicObject3D, public CParticleSystem {

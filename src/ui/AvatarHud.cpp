@@ -18,6 +18,7 @@ namespace {
 constexpr int kMeterFrame = 1;
 constexpr int kMeterDepth = 0x59;
 constexpr float kNameY = -75.0f;  // 0x8200a314
+constexpr float kNameScale = 0.3f;  // 0x82002530
 
 // The unit types' texture packs (CPlayer skin type, 0x821c8940) and the
 // names of their portrait parts.
@@ -39,7 +40,7 @@ CAvatarHud::CAvatarHud(CHudCanvas& canvas) : mCanvas(canvas) {
     XBJam::CTexture* hudTexture = canvas.LoadTexture("Textures/HUD.xbjampack");
     for (int i = 0; i < 4; ++i) {
         mAvatarRings.push_back(mCanvas.MakeSprite(hudTexture, hud::RingForOwner(i), 46));
-        mAvatarNames.push_back(mCanvas.MakeText("", 0.0f, 0.0f, 0.3f, 5, 48));
+        mAvatarNames.push_back(mCanvas.MakeText("", 0.0f, 0.0f, kNameScale, 5, 48));
         mAvatarHeads.push_back(mCanvas.MakeSprite(hudTexture, 0, 47));
         mAvatarFaces.push_back(mCanvas.MakeSprite(hudTexture, 0, 47));
         mAvatarPortraitSkin.push_back(-1);
@@ -97,6 +98,7 @@ void CAvatarHud::Sync(const SHudModel& m) {
         }
         if (mAvatarNames[i]) {
             mAvatarNames[i]->SetPosition(XBJam::Vec2{a.x, a.y + kNameY * a.scale});
+            mAvatarNames[i]->SetScale(XBJam::Vec2{kNameScale * a.scale, kNameScale * a.scale});
             CHudCanvas::SetText(mAvatarNames[i], a.name);
         }
     }
