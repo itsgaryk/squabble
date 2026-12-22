@@ -28,23 +28,27 @@ void CCeremonyHud::SetInfoBar(const std::string& text) {
     }
 }
 
-void CCeremonyHud::ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages) {
+void CCeremonyHud::ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages, int yours) {
     if (mInfoExpanded && pages == mInfoPages && anagramLine == mInfoAnagram) return;
+    if (!mInfoExpanded && mpInfo) mpInfo->ForgetPages();
     mInfoExpanded = true;
     mInfoAnagram = anagramLine;
     mInfoPages = pages;
     mInfoPage = 0;
     if (!mpInfo) return;
     mpInfo->SetTitle(anagramLine);
-    mpInfo->SetPages(pages);
+    mpInfo->SetPages(pages, yours);
     mpInfo->SetMode(CInfoBar::kPages);
 }
 
 void CCeremonyHud::PageInfo(int delta) {
     if (!mInfoExpanded || mInfoPages.empty()) return;
-    const int n = static_cast<int>(mInfoPages.size());
-    mInfoPage = ((mInfoPage + delta) % n + n) % n;
-    if (mpInfo) mpInfo->Page(delta);
+    if (mpInfo) {
+        mpInfo->Page(delta);  // the bar turns once the old page has faded
+    } else {
+        const int n = static_cast<int>(mInfoPages.size());
+        mInfoPage = ((mInfoPage + delta) % n + n) % n;
+    }
 }
 
 void CCeremonyHud::SetPageHints(const std::string& previous, const std::string& next) {
@@ -64,9 +68,9 @@ void CCeremonyHud::Clear() {
     if (mpInfo) mpInfo->SetMode(CInfoBar::kHidden);
 }
 
-void CCeremonyHud::Update(float dt) {
+void CCeremonyHud::Update(float dt, float stick) {
     if (!mpInfo) return;
-    mpInfo->Update(dt);
+    mpInfo->Update(dt, stick);
     if (mInfoExpanded) mInfoPage = mpInfo->RetPage();
 }
 

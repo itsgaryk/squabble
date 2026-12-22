@@ -1009,6 +1009,21 @@ TEST(InfoBarLinesScrollAndPageAsTheOriginals) {
     CHECK(line.x == 64.0f);  // its end under the right cap
     CHECK(line.Update(2.1f));
 
+    // A page with no other to give way to stays; the stick scrolls it back to its start.
+    line.Start("short", 300.0f);
+    CHECK(!line.Update(60.0f, 0.0f, false));
+    CHECK(line.alpha == 1.0f);
+    line.Start("long", 1000.0f);
+    CHECK(!line.Update(1.0f, -1.0f));
+    CHECK(line.atEnd);
+    CHECK(!line.Update(1.0f / 60.0f, 1.0f));
+    CHECK(line.x > 64.0f);
+    line.Leave();
+    CHECK(line.Update(0.3f));
+
+    CHECK(ui::InfoMarkup("H<sub>2</sub>O <b>x</b>") == "H\xe2\x81\xb2O <b>x</b>");
+    CHECK(ui::InfoMarkup("T<mac>aj, <Gphi>") == "T\xc4\x81j, \xcf\x86");
+
     ui::SInfoSlide slide;
     slide.MoveTo(615.0f);
     for (int i = 0; i < 60; ++i) slide.Update(1.0f / 60.0f);

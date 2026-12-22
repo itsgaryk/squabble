@@ -14,12 +14,12 @@ namespace ui {
 namespace {
 constexpr float kDelay = 1.5f;       // before a long line moves
 constexpr float kShortTime = 3.5f;   // a page that fits
-constexpr float kEndTime = 2.0f;     // after a long page's end
+constexpr float kTitleEndTime = 1.5f;  // after a long title's end
 constexpr float kScroll = 60.0f;     // a second
 constexpr float kStickScroll = 4.0f; // times that, by hand
 constexpr float kFade = 0.25f;
 constexpr float kSlideTime = 0.75f;
-constexpr float kHiddenY = 730.0f, kTitleY = 660.0f, kPagesY = 615.0f;
+constexpr float kHiddenY = 730.0f, kTitleY = 660.0f, kPagesY = 615.0f, kRaisedY = 534.0f;
 constexpr float kLowerY = 720.0f;    // 0x82006f08
 constexpr float kTitleLine = 20.0f, kPageLine = 49.0f;  // under the bar's top
 constexpr float kHintY = -55.0f;
@@ -32,40 +32,117 @@ constexpr int kCap[] = {169, 154, 174, 159, 164};
 constexpr int kLowerStrip[] = {166, 151, 171, 156, 161};
 }  // namespace
 
-void SInfoLine::Start(const std::string& s, float textWidth) {
+void SInfoLine::Start(const std::string& s, float textWidth, float waitAtEnd) {
     text = s;
     width = textWidth;
     alpha = 1.0f;
-    atEnd = false;
+    atEnd = leaving = false;
     scrolls = textWidth >= kWidth;
     x = scrolls ? kLeft : 640.0f;
-    wait = scrolls ? kDelay : kShortTime;
+    endWait = waitAtEnd;
+    delay = scrolls ? kDelay : 0.0f;
+    wait = scrolls ? endWait : kShortTime;
 }
 
-bool SInfoLine::Update(float dt, float stick) {
+void SInfoLine::Leave() {
+    if (wait <= kFade) return;
+    wait = kFade;
+    leaving = true;
+}
+
+// 0x821acd18
+bool SInfoLine::Update(float dt, float stick, bool turns) {
     if (text.empty()) return false;
-    if (!scrolls) {
-        wait -= dt;
-        alpha = wait <= kFade ? std::clamp(wait * 2.0f, 0.0f, 1.0f) : 1.0f;
-        return wait <= 0.0f;
+    if (stick != 0.0f) delay = 0.0f;
+    if (leaving || (scrolls ? atEnd : turns)) wait -= dt;
+    if (scrolls && !leaving && wait > kFade) {
+        if (delay > 0.0f) {
+            delay -= dt;
+        } else {
+            const float last = kLeft + (kWidth - width);
+            x -= (stick != 0.0f ? -stick * kStickScroll : 1.0f) * kScroll * dt;
+            if (x <= last) {
+                x = last;
+                atEnd = true;
+            } else if (x >= kLeft) {
+                x = kLeft;
+            } else {
+                wait = endWait;
+                atEnd = false;
+            }
+        }
     }
-    const float last = kLeft + (kWidth - width);
-    if (wait > 0.0f && !atEnd) {
-        wait -= dt;
-        return false;
-    }
-    if (!atEnd || stick != 0.0f) {
-        x -= stick != 0.0f ? stick * kStickScroll * kScroll * dt : kScroll * dt;
-        const bool there = x <= last;
-        x = std::clamp(x, last, kLeft);
-        if (there && !atEnd) wait = kEndTime;
-        atEnd = there;
-        alpha = 1.0f;
-        return false;
-    }
-    wait -= dt;
     alpha = wait <= kFade ? std::clamp(wait * 2.0f, 0.0f, 1.0f) : 1.0f;
     return wait <= 0.0f;
+}
+
+std::string InfoMarkup(const std::string& s) {
+    std::string out;
+    bool sub = false, sup = false;
+    auto put = [&](char32_t c) {  // UTF-8, all below U+3000
+        if (c < 0x80) {
+            out += static_cast<char>(c);
+        } else if (c < 0x800) {
+            out += static_cast<char>(0xc0 | (c >> 6));
+            out += static_cast<char>(0x80 | (c & 0x3f));
+        } else {
+            out += static_cast<char>(0xe0 | (c >> 12));
+            out += static_cast<char>(0x80 | ((c >> 6) & 0x3f));
+            out += static_cast<char>(0x80 | (c & 0x3f));
+        }
+    };
+    auto at = [&](size_t i) { return i < s.size() ? s[i] : '\0'; };
+    for (size_t i = 0; i < s.size(); ++i) {
+        bool swallow = false;  // the character a tag ends on
+        if (s[i] == '<') {
+            if (at(i + 1) == 's') {
+                if (at(i + 2) == 'c') {
+                    i += 3;
+                } else if (at(i + 2) == 'u') {
+                    if (at(i + 3) == 'b') sub = swallow = true;
+                    if (at(i + 3) == 'p') sup = swallow = true;
+                    i += 4;
+                }
+            } else if (at(i + 1) == 'm') {  // "<mac>a" is one letter, a with a macron
+                put(U'\u0101');
+                i += 5;
+                swallow = true;
+            } else if (at(i + 1) == 'G') {  // <Gphi>
+                put(U'\u03c6');
+                i += 5;
+                swallow = true;
+            } else if (at(i + 1) == '/') {
+                if (at(i + 2) == 's') {
+                    if (at(i + 3) == 'c') i += 4, swallow = true;
+                    if (at(i + 3) == 'u') {
+                        sub = sup = false;
+                        i += at(i + 5) == '>' ? 5 : 6;
+                        swallow = true;
+                    }
+                } else if (at(i + 2) == 'm') {
+                    i += 6;
+                    swallow = true;
+                }
+            }
+            if (i >= s.size()) break;
+        }
+        const char c = s[i];
+        if (c == '<' && at(i + 1) == 'I' && (at(i + 2) == 'D' || at(i + 2) == 'R')) {
+            put(at(i + 2) == 'D' ? U'\u2169' : U'\u216a');
+            i += 3;
+        } else if (swallow) {
+            continue;
+        } else if (sub && c >= '0' && c <= '9') {
+            put(static_cast<char32_t>(c + 0x2040));  // the original's code points
+        } else if (sup && c >= '0' && c <= '9') {
+            put(static_cast<char32_t>(c + 0x2050));
+        } else if (sup && (c == '+' || c == '-' || c == '=')) {
+            put(c == '+' ? U'\u207a' : c == '-' ? U'\u207b' : U'\u207c');
+        } else {
+            out += c;
+        }
+    }
+    return out;
 }
 
 void SInfoSlide::MoveTo(float target) {
@@ -155,7 +232,7 @@ void CInfoBar::Measure(XBJam::CBitmapText* t, SInfoLine& line, const std::string
         t->SetText(s);
         width = t->RetTextSize().x * t->RetScale().x;
     }
-    line.Start(s, width);
+    line.Start(s, width, &line == &mTitle ? kTitleEndTime : 2.0f);
 }
 
 void CInfoBar::SetTitle(const std::string& title) {
@@ -164,16 +241,26 @@ void CInfoBar::SetTitle(const std::string& title) {
     Measure(mpTitle, mTitle, title);
 }
 
-void CInfoBar::SetPages(const std::vector<std::string>& pages) {
+void CInfoBar::SetPages(const std::vector<std::string>& pages, int yours) {
     if (pages == mPages) return;
+    const bool added = !mPages.empty() && pages.size() >= mPages.size() && miPage < static_cast<int>(mPages.size());
+    const int had = static_cast<int>(mPages.size());
     mPages = pages;
-    miPage = 0;
-    Measure(mpPage, mPage, mPages.empty() ? std::string() : mPages.front());
+    if (added) {
+        if (yours >= had) miNext = yours;
+        return;
+    }
+    miPage = yours >= 0 && yours < static_cast<int>(mPages.size()) ? yours : 0;
+    miNext = -1;
+    Measure(mpPage, mPage, mPages.empty() ? std::string() : InfoMarkup(mPages[static_cast<size_t>(miPage)]));
 }
 
 void CInfoBar::SetMode(EMode mode) {
     meMode = mode;
-    mSlide.MoveTo(mode == kPages ? kPagesY : mode == kTitle ? kTitleY : kHiddenY);
+    mSlide.MoveTo(mode == kPages    ? kPagesY
+                  : mode == kTitle  ? kTitleY
+                  : mode == kRaised ? kRaisedY
+                                    : kHiddenY);
 }
 
 // 0x821ab730
@@ -182,6 +269,7 @@ void CInfoBar::Clear() {
     mTitleText.clear();
     mPages.clear();
     miPage = 0;
+    miNext = -1;
     mTitle = SInfoLine{};
     mPage = SInfoLine{};
 }
@@ -195,10 +283,10 @@ void CInfoBar::SetHints(const std::string& previous, const std::string& next) {
 }
 
 void CInfoBar::Page(int delta) {
-    if (meMode != kPages || mPages.size() < 2) return;
+    if (mPages.size() < 2 || mPage.wait <= kFade) return;
     const int n = static_cast<int>(mPages.size());
-    miPage = ((miPage + delta) % n + n) % n;
-    Measure(mpPage, mPage, mPages[static_cast<size_t>(miPage)]);
+    miNext = ((miPage + delta) % n + n) % n;
+    mPage.Leave();
 }
 
 void CInfoBar::Place(XBJam::CBitmapText* t, const SInfoLine& line, float y, bool show) {
@@ -213,10 +301,12 @@ void CInfoBar::Place(XBJam::CBitmapText* t, const SInfoLine& line, float y, bool
 void CInfoBar::Update(float dt, float stick) {
     mSlide.Update(dt);
     // The title starts again once it has shown its end; a page gives way to the next.
-    if (meMode != kHidden && mTitle.scrolls && mTitle.Update(dt)) mTitle.Start(mTitle.text, mTitle.width);
-    if (meMode == kPages && mPage.Update(dt, stick)) {
-        if (mPages.size() > 1) Page(1);
-        else mPage.Start(mPage.text, mPage.width);
+    if (meMode != kHidden && mTitle.scrolls && mTitle.Update(dt)) mTitle.Start(mTitle.text, mTitle.width, kTitleEndTime);
+    if (meMode == kPages && mPage.Update(dt, stick, mPages.size() > 1)) {
+        const int n = static_cast<int>(mPages.size());
+        miPage = miNext >= 0 && miNext < n ? miNext : (miPage + 1) % std::max(n, 1);
+        miNext = -1;
+        Measure(mpPage, mPage, mPages.empty() ? std::string() : InfoMarkup(mPages[static_cast<size_t>(miPage)]));
     }
     const float y = mSlide.y, lower = mSlide.RetLowerY();
     const bool visible = y < kHiddenY;
@@ -232,7 +322,7 @@ void CInfoBar::Update(float dt, float stick) {
             mapLower[i]->SetVisible(visible);
         }
     }
-    Place(mpTitle, mTitle, y + kTitleLine, visible);
+    Place(mpTitle, mTitle, y + kTitleLine, visible && meMode != kRaised);
     Place(mpPage, mPage, y + kPageLine, visible && meMode == kPages);
     const bool hints = visible && meMode == kPages && mPages.size() > 1;
     auto hint = [&](XBJam::CBitmapText* t, float x) {
