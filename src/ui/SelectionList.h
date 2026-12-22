@@ -86,6 +86,7 @@ public:
     void SetState(int state) { miState = state; }
     // 0x8215ed20 / 0x8215ea20: confirm / release the current entry.
     void Select();
+    void Wobble(); // 0x8215ecd8: the current entry shakes once
     void Unselect() { miState = State_Browsing; }  // 0x8215ea20
     void SetIndex(int index);
     // 0x8215edc0: turns the wheel to an entry instead of jumping to it.
@@ -104,6 +105,7 @@ private:
         float angle = 0, scale = 0, alpha = 0;
         float fromAngle = 0, fromScale = 0, fromAlpha = 0;
         float toAngle = 0, toScale = 0, toAlpha = 0;
+        float unlocking = 0; // seconds of the lock's fade left
         XBJam::CSprite* picture = nullptr;
         XBJam::CSprite* ring = nullptr;
         XBJam::CSprite* gloss = nullptr;
@@ -140,7 +142,7 @@ private:
     XBJam::CBitmapText* mpcLabel = nullptr;
     XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
     float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen
-    float mfOpen = 0.0f, mfMove = 1.0f;
+    float mfOpen = 0.0f, mfMove = 1.0f, mfMoveTime = 0.2f;
     float mfPulse = 0.0f, mfWobble = 0.0f, mfGlow = 1.3f;
 };
 

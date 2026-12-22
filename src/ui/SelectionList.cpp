@@ -25,6 +25,7 @@ constexpr float kLabelY = 120.0f;    // 0x821612a8
 constexpr float kScrollTime = 0.2f;  // 0x8215f050
 constexpr float kOpenDelay = 0.2f;   // 0x8215f758
 constexpr float kOpenTime = 0.4f;
+constexpr float kUnlockTime = 1.0f; // 0x82160490: the lock fades off a picture
 constexpr float kWobbleTime = 0.5f;  // 0x82160ba8
 constexpr float kWobble = 0.05f;
 constexpr float kPulse = 0.0333333f;  // 0x82161d98
@@ -156,7 +157,7 @@ float CSelectionList::RetOpenFactor() const {
 }
 
 bool CSelectionList::RetIsScrolling() const {
-    return mfMove < kScrollTime ||
+    return mfMove < mfMoveTime ||
            (RetIsLevelWheel() && miState != State_Selected && mfOpen < kOpenDelay + kOpenTime);
 }
 
@@ -177,7 +178,8 @@ void CSelectionList::Place(float time) {
         item.toAlpha = slot.depth;
         if (time <= 0.0f) item.angle = slot.angle, item.scale = slot.scale, item.alpha = slot.depth;
     }
-    mfMove = time > 0.0f ? 0.0f : kScrollTime;
+    mfMoveTime = time > 0.0f ? time : kScrollTime;
+    mfMove = time > 0.0f ? 0.0f : mfMoveTime;
 }
 
 int CSelectionList::HitTest(float x, float y) const {
@@ -215,7 +217,7 @@ void CSelectionList::Refresh() {
     for (int i = 0; i < RetCount(); ++i) {
         SItem& item = mItems[i];
         if (item.picture) item.picture->SetVisible(!mLocked[i]);
-        if (item.lock) item.lock->SetVisible(mLocked[i]);
+        if (item.lock) item.lock->SetVisible(mLocked[i] || item.unlocking > 0.0f);
         if (item.ring) item.ring->SetFrame(mMedals[i] >= 0 ? kMedalFrames[mMedals[i]] : kRingFrame);
     }
     if (mpcLabel) {
@@ -223,7 +225,9 @@ void CSelectionList::Refresh() {
         mpcLabel->SetText(mServices.RetGameText(e.textKey ? e.textKey : ""));
         const bool preview = RetIsLevelWheel() && e.stat >= 0;
         mpcLabel->SetPosition(XBJam::Vec2{0.0f, RetIsLevelWheel() ? (preview ? kPreviewNameY : 0.0f) : kLabelY});
-        mpcLabel->SetVisible(!mLocked[miIndex]);
+        // The maps have no name under them: 0x821612a8 hides it and only the
+        // other lists show it again (0x821602f0, 0x82161d98).
+        mpcLabel->SetVisible(!mLocked[miIndex] && miType != Type_Maps);
     }
     if (mpcPreview) {
         mpcPreview->SetVisible(e.stat >= 0 && !mLocked[miIndex]);
@@ -263,11 +267,13 @@ void CSelectionList::Draw() {
         };
         place(item.picture, 0x5f, scale);
         place(item.lock, 0x5d, scale);
+        if (item.lock && item.unlocking > 0.0f)
+            item.lock->SetColour(XBJam::Colour{rgb, rgb, rgb, item.alpha * alpha * item.unlocking / kUnlockTime});
         place(item.ring, 0x5b, scale);
         place(item.gloss, 0x5a, scale);
         if (item.glow) {
             item.glow->SetVisible(i == miIndex && !mLocked[i]);
-            place(item.glow, 99, item.scale * mfGlow);
+            place(item.glow, 99, item.scale * mfGlow + std::sin(mfPulse) * kPulse);
         }
     }
 }
@@ -286,13 +292,17 @@ void CSelectionList::TurnTo(int index) {
     const int n = RetCount();
     index = ((index % n) + n) % n;
     if (index == miIndex) return;
+    const int back = (miIndex - index + n) % n;
     miIndex = index;
     mfGlow = 1.3f;
-    Place(kScrollTime);
+    Place(kScrollTime * 0.5f * static_cast<float>(back)); // 0x8215edc0
     Refresh();
 }
 
 // 0x8215ecd8 -> 0x82160ba8
+void CSelectionList::Wobble() { mfWobble = kWobbleTime; }
+
+// 0x8215ed20
 void CSelectionList::Select() {
     miState = State_Selected;
     mfWobble = kWobbleTime;
@@ -313,11 +323,14 @@ bool CSelectionList::Scroll(int step) {
         for (int tries = 0; tries < n && passed(next); ++tries) next = (next + step + n) % n;
         if (next == miIndex || passed(next)) return false;
     }
+    const int steps = ((next - miIndex) * step + n) % n;
     miIndex = next;
     mfGlow = 1.3f;
-    Place(kScrollTime);
+    // 0x8215f050, 0x8215f3c8: passing over taken entries goes by 0x8215edc0.
+    Place(steps > 1 ? kScrollTime * 0.5f * static_cast<float>(steps) : kScrollTime);
     Refresh();
     mServices.PlaySound("Product_Option_Changed");
+    mServices.SetSoundPitch("Product_Option_Changed", step > 0 ? 1428.0f : 0.0f);
     if (!mPals[miIndex].empty()) mServices.PlayPal(mPals[miIndex]);
     return true;
 }
@@ -329,12 +342,20 @@ bool CSelectionList::ScrollRight() { return Scroll(1); }
 // 0x821602f0: the entry coming to the front
 // 0x8215f758, 0x82161060
 void CSelectionList::Update(float dt) {
+    const bool opening = mfOpen < kOpenDelay + kOpenTime;
     if (RetIsLevelWheel() && miState == State_Selected) mfOpen = std::max(mfOpen - dt, kOpenDelay);
     else mfOpen = std::min(mfOpen + dt, kOpenDelay + kOpenTime);
-    if (mfMove < kScrollTime) {
-        mfMove = std::min(mfMove + dt, kScrollTime);
-        const float t = mfMove >= kScrollTime - 0.001f ? 1.0f : mfMove / kScrollTime;
-        if (t >= 1.0f) mfMove = kScrollTime;
+    // 0x8215f758: the player cup's front entry wobbles once it has flown in.
+    if (miType == Type_PlayerCup && opening && mfOpen >= kOpenDelay + kOpenTime) mfWobble = kWobbleTime;
+    for (SItem& item : mItems) {
+        if (item.unlocking <= 0.0f) continue;
+        item.unlocking -= dt;
+        if (item.unlocking <= 0.0f && item.lock) item.lock->SetVisible(false);
+    }
+    if (mfMove < mfMoveTime) {
+        mfMove = std::min(mfMove + dt, mfMoveTime);
+        const float t = mfMove >= mfMoveTime - 0.001f ? 1.0f : mfMove / mfMoveTime;
+        if (t >= 1.0f) mfMove = mfMoveTime;
         for (SItem& item : mItems) {
             item.angle = item.fromAngle + (item.toAngle - item.fromAngle) * t;
             item.scale = item.fromScale + (item.toScale - item.fromScale) * t;
@@ -408,6 +429,8 @@ bool CSelectionList::RetIsLocked(int index) const {
 // 0x8215ec38, 0x82160b58, 0x8215eda8
 void CSelectionList::SetLocked(int index, bool locked) {
     if (index < 0 || index >= RetCount()) return;
+    if (mLocked[index] && !locked) mItems[index].unlocking = kUnlockTime;
+    else if (locked) mItems[index].unlocking = 0.0f;
     mLocked[index] = locked;
     Refresh();
 }

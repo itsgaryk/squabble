@@ -197,6 +197,7 @@ private:
     int miValue = -1;                         // +0xa8
     bool mbConfirmed = false;                 // +0xb1
     float mfAutoStart = 0.0f;                 // +0xd8
+    bool mbWobbleWhenSettled = false;         // +0xb6
 };
 
 // vtable 0x820030e8 "Title_Settings": vibration, and camera settings when
