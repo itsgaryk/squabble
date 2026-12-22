@@ -202,6 +202,17 @@ int CQuarrel::RetBestWordScore(const std::vector<std::string>& asWords, int iMax
     return iBest;
 }
 
+// 0x821dc8bc, 0x821dc8e8
+void CQuarrel::SetBestScores(SQuarrelResult& result, const CWordList& wordList,
+                             std::string_view sRack, int iAttackerStartTroops,
+                             int iDefenderStartTroops) {
+    const std::vector<std::string> asWords =
+        wordList.RetWordsFromLetters(wordList.RetMaxRating(), sRack, static_cast<int>(sRack.size()));
+    result.iAttackerBestScore = RetBestWordScore(asWords, iAttackerStartTroops);
+    result.iDefenderBestScore = RetBestWordScore(asWords, iDefenderStartTroops);
+    result.bHasBestScores = true;
+}
+
 // 0x821dda78 CQuarrel::EnterState(ShowWinner), multi-player branch.
 ESuddenDeathOutcome CQuarrel::RankSuddenDeath(std::vector<SSuddenDeathEntry>& entries,
                                               bool* pStaleMateTimeDiffBreak) {

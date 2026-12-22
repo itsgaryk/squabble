@@ -240,7 +240,13 @@ void Resolve() {
     d.iTroops = q.sides[1].troops;
     d.bFlag08 = q.sides[1].flag08;
     q.result = game::CQuarrel::Resolve(a, d);
-    q.result.iAnagramScore = game::CWordList::RetScoreForWord(q.rack);
+    {
+        // A backup troop called in this quarrel does not count towards the best score.
+        const game::CPlayerData& data = Game()->RetMap().RetPlayerData();
+        game::CQuarrel::SetBestScores(q.result, CGameGlobals::RetWordList(), q.rack,
+                                      a.iTroops - (data.RetPowerupUsed(q.sides[0].owner) ? 1 : 0),
+                                      d.iTroops - (data.RetPowerupUsed(q.sides[1].owner) ? 1 : 0));
+    }
     // The players watching: the local one typed a word, the computer players choose theirs.
     {
         game::CGame* g = Game();
