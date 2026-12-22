@@ -51,6 +51,10 @@ XBJam::CBitmapText* CHudCanvas::MakeText(const std::string& key, float x, float 
     return t;
 }
 
+std::string CHudCanvas::RetText(const std::string& key) const {
+    return mpRM ? mServices.RetGameText(key) : std::string();
+}
+
 XBJam::CSprite* CHudCanvas::MakeSprite(XBJam::CTexture* tex, int frame, int depth) {
     if (!mpRM) return nullptr;
     XBJam::CSprite* s = mpRM->CreateSprite(mpTree, tex, frame);

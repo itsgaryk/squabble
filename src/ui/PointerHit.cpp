@@ -78,16 +78,16 @@ EPrompt HitPrompt(const SHudModel& m, float x, float y) {
         return EPrompt::None;
     }
     if (m.promptTransfer) {
-        if (InPromptRow(x, y, 350.0f)) return EPrompt::TransferConfirm;
-        if (InPromptRow(x, y, 385.0f)) return EPrompt::TransferCancel;
+        if (InPromptRow(x, y, hud::kPromptDeselectY)) return EPrompt::TransferConfirm;
+        if (InPromptRow(x, y, hud::kPromptCancelY)) return EPrompt::TransferCancel;
         return EPrompt::None;
     }
     if (m.promptEndTurn && m.promptEndTurnCentre && std::fabs(x - 640.0f) <= kCentrePromptHalfWidth &&
         std::fabs(y - 360.0f) <= kCentrePromptHalfHeight)
         return EPrompt::EndTurn;
-    if (m.promptSelect && InPromptRow(x, y, 315.0f)) return EPrompt::Select;
-    if (m.promptDeselect && InPromptRow(x, y, 350.0f)) return EPrompt::Deselect;
-    if (m.promptEndTurn && !m.promptEndTurnCentre && InPromptRow(x, y, 385.0f)) return EPrompt::EndTurn;
+    if (m.promptSelect && InPromptRow(x, y, hud::kPromptSelectY)) return EPrompt::Select;
+    if (m.promptDeselect && InPromptRow(x, y, hud::kPromptDeselectY)) return EPrompt::Deselect;
+    if (m.promptEndTurn && !m.promptEndTurnCentre && InPromptRow(x, y, hud::kPromptEndTurnY)) return EPrompt::EndTurn;
     return EPrompt::None;
 }
 

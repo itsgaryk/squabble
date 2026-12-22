@@ -12,6 +12,7 @@ add_library(squabble_ui STATIC
   HudTimer.cpp
   LuaHosts.cpp
   MapHud.cpp
+  SlidingPrompt.cpp
   MatchHud.cpp
   MatchSetupScenes.cpp
   PointerHit.cpp

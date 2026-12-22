@@ -50,7 +50,7 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     p.pDarken->SetVisible(model.visible && model.darken > 0.0f);
     p.pDarken->SetColour(XBJam::Colour{0, 0, 0, model.darken});
     p.flags.Sync(model, mfTime);
-    p.map.Sync(model, mfTime, dt);
+    p.map.Sync(model, dt);
     p.quarrel.Sync(model);
     p.cards.Sync(model);
     p.timer.Sync(model);

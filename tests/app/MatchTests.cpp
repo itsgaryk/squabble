@@ -213,7 +213,7 @@ TEST(LocalTurnThroughTheHud) {
     CHECK_EQ(app::CMatchHost::RetHud().cursor, from);
     app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
     Frames(2);
-    CHECK_EQ(app::CMatchHost::RetHud().source, from);
+    CHECK_EQ(app::CMatchHost::RetHud().arrowsFrom, from);
     CHECK(app::CMatchHost::RetHud().promptDeselect);
     CHECK(moveTo(to));
     const int defender = map.RetTerritory(to).RetOwnership();

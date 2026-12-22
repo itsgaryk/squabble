@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "app/FrontEndHost.h"
+#include "app/GameCamera.h"
 #include "app/GameGlobals.h"
 #include "app/LevelView.h"
 #include "app/MatchAvatars.h"
@@ -130,6 +131,27 @@ bool IsSelecting(EGameState state) {
 
 // ---- HUD model -------------------------------------------------------------------
 
+// 0x82189050 and 0x821892b0: every player's choices show them, once the camera is there.
+void SetArrows(ui::SHudModel& m, ESelect select) {
+    SHost& h = H();
+    const game::CMap& map = Game()->RetMap();
+    const CGameCamera* camera = CGameGlobals::RetGameCamera();
+    if (select == ESelect::Source || h.source < 0 || (camera && !camera->RetFinished())) return;
+    if (select == ESelect::Transfer) {
+        if (h.target < 0) return;
+        m.transferArrows = true;
+        m.arrowsTo.push_back(h.target);
+        const int from = map.RetTerritory(h.source).RetNumTroops(), to = map.RetTerritory(h.target).RetNumTroops();
+        m.transferOut = from != 1 && to != game::kMaxTroops;
+        m.transferIn = to != 1 && from != game::kMaxTroops;
+    } else {
+        for (int i = 0; i < map.RetNumTerritories(); ++i)
+            if (i != h.source && map.RetSelectionType(h.source, i) != game::ESelectionType::None && TutorialAllows(i))
+                m.arrowsTo.push_back(i);
+    }
+    m.arrowsFrom = h.source;
+}
+
 void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     SHost& h = H();
     ui::SHudModel& m = h.model;
@@ -141,7 +163,6 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     }
     m.visible = true;
     m.territories = screen;
-    m.cursorRing = CGameGlobals::RetLevelView() == nullptr;  // else the 3D selector arrow marks it
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     BuildAvatarHud(m);
     const int current = g->RetCurrentPlayer();
@@ -164,10 +185,8 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     if (selecting && !waiting) {
         const ESelect select = RetSelect();
         m.cursor = h.cursor;
-        m.source = h.source;
-        m.target = select == ESelect::Transfer ? h.target : -1;
         m.promptTransfer = select == ESelect::Transfer && IsLocal(current);
-        m.transferCount = h.troopsMoved;
+        SetArrows(m, select);
         if (h.turnTimer.RetState() != audio::CTimerSounds::EState::Idle)
             m.timer = std::max(0.0f, h.turnTimer.RetTimeLeft());
         if (IsLocal(current)) {  // 0x8218daa8
@@ -177,6 +196,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
             m.promptSelect = (select == ESelect::Source && !m.promptEndTurnCentre) ||
                              (select == ESelect::Target && h.cursor >= 0 && h.cursor != h.source);
             m.promptDeselect = select == ESelect::Target;
+            m.promptsFast = nothingLeft;
         }
     }
     // Spotlight (Tutorial.lua): the selector ring marks the territory.

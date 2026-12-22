@@ -87,11 +87,6 @@ void Decide(game::EPlayerMove eType, int iFrom = -1, int iTo = -1) {
     H().pendingMove = game::SPlayerMove{eType, iFrom, iTo, 0};
 }
 
-// The tutorial decides which territories its player can choose (CTerritory +0x131).
-bool TutorialAllows(int territory) {
-    return !H().setup.tutorial || CGameGlobals::RetGameHost().RetTerritorySelectable(territory);
-}
-
 // CPlayerHuman::Update 0x821d0620, state SelectingTerritory.
 void SelectSource(const SInput& in) {
     SHost& h = H();
@@ -164,6 +159,11 @@ void TransferTroops(const SInput& in, float dt) {
 }
 
 }  // namespace
+
+// The tutorial decides which territories its player can choose (CTerritory +0x131).
+bool TutorialAllows(int territory) {
+    return !H().setup.tutorial || CGameGlobals::RetGameHost().RetTerritorySelectable(territory);
+}
 
 bool RetMayEndTurn() {
     return !Game()->RetIsChallengeMode() && (!H().setup.tutorial || CGameGlobals::RetGameHost().RetEndTurnActive());
