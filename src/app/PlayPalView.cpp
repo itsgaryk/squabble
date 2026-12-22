@@ -10,6 +10,7 @@
 #include "app/PlayerProfile.h"
 #include "engine/Storage.h"
 #include "audio/GameSounds.h"
+#include "audio/SoundBank.h"
 #include "game/Random.h"
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
@@ -30,6 +31,10 @@ constexpr float kBubbleY = kY - 510.0f;    // 0x827e45e0
 constexpr int kBubbleFrame = 0x5b;         // General
 constexpr float kTextScale = 0.4f;         // 0x82002534
 constexpr float kWrapWidth = 200.0f;       // 0x821d2c88
+constexpr float kPulseSpeed = 1.5f;        // 0x8200250c, twice while the bubble is up
+constexpr float kBubbleScale = 1.05f;      // 0x82006d30
+constexpr float kPulseSize = 0.022222222f;  // 0x82010a44
+constexpr float kPausedVolume = 50.0f;     // 0x820083d8
 constexpr float kBlinkOn = 0.3f;           // 0x82002530
 constexpr float kBlinkPeriod = 0.5f;       // 0x82002528
 constexpr char32_t kConfirm = 0x2160;      // the A button in the font, at the end of a tip
@@ -109,6 +114,7 @@ struct CPlayPalView::SImpl {
     XBJam::CBitmapText* confirm = nullptr;  // 0x8284cc3c
     std::vector<std::u32string> lines;
     std::string key;  // the line laid out
+    bool button = false;  // with the button that answers a tip
     int length = 0;
 
     ELittleSkin skin = ELittleSkin::Pirate;
@@ -119,6 +125,8 @@ struct CPlayPalView::SImpl {
     float blink = 0.0f;
     float pulse = 0.0f;
     bool speaking = false;
+    int stops = 0;  // SPlayPal::stops seen so far
+    float balloonScale = 1.0f;
 
     explicit SImpl(XBJam::CRenderManager& manager) : rm(manager) {}
 
@@ -134,29 +142,10 @@ struct CPlayPalView::SImpl {
         }
     }
 
-    // 0x821d32f0
+    // Part of 0x821d32f0
     // 0x821b5240: the animation moves on.
     // 0x821b4ce0: whether it has ended.
-    // 0x821b4f08: how far through it is.
-    // 0x821d2958: visible while not gone.
-    void Animate(float dt, const script::SPlayPal& pal) {
-        using script::EPlayPalBubble;
-        if (pal.visible && (action == EAction::Gone || action == EAction::Leave)) {
-            Start(EAction::Appear);
-            CGameGlobals::PlaySound("Play_Pal_Enter");  // 0x820109c0
-        } else if (!pal.visible && action != EAction::Gone && action != EAction::Leave) {
-            Start(EAction::Leave);
-            CGameGlobals::PlaySound("Play_Pal_Exit");  // 0x820109d0
-        }
-        const bool typing = pal.bubble == EPlayPalBubble::Typing;
-        if (typing && action == EAction::Idle) Start(EAction::Talk);
-        else if (!typing && action == EAction::Talk) Start(EAction::Idle);
-        if (typing != speaking) {
-            speaking = typing;
-            const auto character = static_cast<audio::ECharacter>(skin);
-            if (typing) audio::CGameSounds::PlayPlayPalSpeech(character);
-            else audio::CGameSounds::StopPlayPalSpeech(character);
-        }
+    void Animate(float dt) {
         if (action == EAction::Gone) return;
         const int i = static_cast<int>(action);
         const SLittleAnimation& a = animations[i];
@@ -166,6 +155,37 @@ struct CPlayPalView::SImpl {
         if (action == EAction::Idle && CGameGlobals::RetRandom().RetRandInt(3) == 0) Start(EAction::Fidget);
         else if (kLoops[i]) frame = std::fmod(frame, static_cast<float>(frames));
         else Start(action == EAction::Leave ? EAction::Gone : EAction::Idle);
+    }
+
+    // 0x821d2958: it still counts as there in the first half of its way out (0x821b4f08).
+    bool RetIsLeaving() const {
+        const int i = static_cast<int>(EAction::Leave);
+        return action == EAction::Leave && frame <= 0.5f * static_cast<float>(animations[i].RetNumFrames());
+    }
+
+    // What the character does about the bubble and the calls since the last frame.
+    void React(const script::SPlayPal& pal, bool paused) {
+        const bool typing = pal.bubble == script::EPlayPalBubble::Typing;
+        if (pal.stops != stops || typing != speaking) {
+            stops = pal.stops;
+            if (action != EAction::Gone && action != EAction::Leave) Start(typing ? EAction::Talk : EAction::Idle);
+        }
+        if (typing != speaking) {
+            speaking = typing;
+            const auto character = static_cast<audio::ECharacter>(skin);
+            if (!typing) {
+                audio::CGameSounds::StopPlayPalSpeech(character);
+            } else if (const int id = audio::CGameSounds::PlayPlayPalSpeech(character); paused && id >= 0) {
+                audio::CGameSounds::RetBank()->SetVolume(id, kPausedVolume);
+            }
+        }
+        if (pal.visible && (action == EAction::Gone || action == EAction::Leave)) {
+            Start(EAction::Appear);
+            CGameGlobals::PlaySound("Play_Pal_Enter");  // 0x820109c0
+        } else if (!pal.visible && action != EAction::Gone && action != EAction::Leave) {
+            Start(EAction::Leave);
+            CGameGlobals::PlaySound("Play_Pal_Exit");  // 0x820109d0
+        }
     }
 
     // 0x821b4d30: this frame's parts, blended with the next.
@@ -233,8 +253,9 @@ struct CPlayPalView::SImpl {
     // in the middle of the bubble, begins. A tip ends in the button that answers it, in place of
     // its last letter (the texts have a full stop too many there).
     void LayOut(const std::string& textKey, const std::string& word, bool tip) {
-        if (textKey == key) return;
+        if (textKey == key && tip == button) return;
         key = textKey;
+        button = tip;
         DestroyTexts();
         lines.clear();
         length = 0;
@@ -267,19 +288,20 @@ struct CPlayPalView::SImpl {
     void DrawBubble(float dt, const script::SPlayPal& pal) {
         using script::EPlayPalBubble;
         const bool up = pal.bubble != EPlayPalBubble::None;
+        // The balloon keeps the size it had when the bubble goes.
+        const bool pulses = pal.bubble == EPlayPalBubble::Typing || pal.bubble == EPlayPalBubble::Shown;
+        if (pal.bubble == EPlayPalBubble::PopIn) pulse = 0.0f;
+        pulse += dt * kPulseSpeed * (pulses ? 2.0f : 1.0f);
+        if (pulses) balloonScale = kBubbleScale + kPulseSize * std::fabs(std::cos(pulse) - 1.0f);
         bubble->SetVisible(up);
         if (!up) return;
-        const float scale = std::clamp(pal.scale, 0.0f, 1.0f);
-        bubble->SetScale(XBJam::Vec2{scale, scale});
-        if (balloon) {
-            pulse += dt * 1.5f;
-            const bool pulses = pal.bubble == EPlayPalBubble::Typing || pal.bubble == EPlayPalBubble::Shown;
-            const float size = pulses ? 1.05f + 0.0222f * std::fabs(std::cos(pulse) - 1.0f) : 1.0f;
-            balloon->SetScale(XBJam::Vec2{size, size});
-        }
-        // The button blinks once the tip has been typed.
-        blink = pal.bubble == EPlayPalBubble::Shown ? std::fmod(blink + dt, kBlinkPeriod) : 0.0f;
-        if (confirm) confirm->SetVisible(pal.bubble == EPlayPalBubble::Shown && blink < kBlinkOn);
+        bubble->SetScale(XBJam::Vec2{pal.scale, pal.scale});
+        if (balloon) balloon->SetScale(XBJam::Vec2{balloonScale, balloonScale});
+        // The button blinks once the tip has been typed, and leaves with the bubble as it was.
+        if (pal.bubble == EPlayPalBubble::Shown && !pal.closing) blink = std::fmod(blink + dt, kBlinkPeriod);
+        else if (pal.bubble != EPlayPalBubble::PopOut) blink = 0.0f;
+        const bool answers = pal.bubble == EPlayPalBubble::Shown || pal.bubble == EPlayPalBubble::PopOut;
+        if (confirm) confirm->SetVisible(answers && !pal.text.empty() && blink < kBlinkOn);
         int left = pal.bubble == EPlayPalBubble::PopIn ? 0 : pal.chars;
         for (size_t i = 0; i < texts.size() && i < lines.size(); ++i) {
             const int n = std::min<int>(left, static_cast<int>(lines[i].size()));
@@ -319,13 +341,12 @@ CPlayPalView::~CPlayPalView() {
     mp->rm.DestroyRenderTree(mp->tree);
 }
 
-void CPlayPalView::Update(float dt, script::CPlayPalTips& pal) {
-    const script::SPlayPal& state = pal.RetState();
-    mp->LayOut(!state.text.empty() ? state.text : state.tips.empty() ? std::string() : state.tips.front(), state.word,
-               state.waitForConfirm);
-    const bool ready = mp->action == EAction::Idle || mp->action == EAction::Fidget || mp->action == EAction::Talk;
-    pal.Update(dt, ready, mp->length);
-    mp->Animate(dt, pal.RetState());
+void CPlayPalView::Update(float dt, script::CPlayPalTips& pal, bool paused) {
+    mp->LayOut(pal.RetState().RetLine(), pal.RetState().word,
+               pal.RetState().tip && !pal.RetState().closing);
+    mp->Animate(dt);
+    pal.Update(dt, mp->action == EAction::Idle, mp->length, mp->RetIsLeaving());
+    mp->React(pal.RetState(), paused);
     mp->DrawBody();
     mp->DrawBubble(dt, pal.RetState());
 }
@@ -334,7 +355,7 @@ namespace {
 std::unique_ptr<CPlayPalView> gView;
 }
 
-void UpdatePlayPal(float dt) {
+void UpdatePlayPal(float dt, bool paused) {
     script::CPlayPalTips& pal = CGameGlobals::RetGameHost().RetPlayPalTips();
     XBJam::CRenderManager* rm = CGameGlobals::RetRenderManager();
     pal.SetProfile([](int value) { return CPlayerProfile::RetStorage().Get(value) != 0; },
@@ -345,13 +366,9 @@ void UpdatePlayPal(float dt) {
     pal.SetRandom([](int max) { return CGameGlobals::RetRandom().RetRandInt(max); });
     if (!gView && rm && pal.RetState().visible) gView = std::make_unique<CPlayPalView>(*rm);
     if (gView) {
-        gView->Update(dt, pal);
+        gView->Update(dt, pal, paused);
     } else {
-        const script::SPlayPal& state = pal.RetState();
-        const std::string& key = !state.text.empty() ? state.text
-                                 : state.tips.empty() ? state.text
-                                                      : state.tips.front();
-        pal.Update(dt, true, static_cast<int>(key.size()));
+        pal.Update(dt, true, static_cast<int>(pal.RetState().RetLine().size()));
     }
 }
 

@@ -5,7 +5,6 @@
 #include <memory>
 #include <string>
 
-#include "app/BadgeFlight.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
@@ -19,6 +18,7 @@
 #include "render/Sprite.h"
 #include "render/Texture.h"
 #include "ui/AvatarHud.h"
+#include "ui/BadgeFlight.h"
 #include "ui/FrontEnd.h"
 #include "ui/HudCanvas.h"
 #include "ui/MatchSetupScenes.h"
@@ -29,6 +29,7 @@ namespace {
 
 using game::EChallengeType;
 using game::EMedal;
+using ui::SBadgeFlight;
 
 // Part of 0x82189aa0 and 0x8218a750.
 constexpr float kX = 640.0f, kAwayY = -400.0f, kShownY = 175.0f, kScale = 1.4f, kFlyTime = 0.3f;

@@ -83,7 +83,7 @@ void TipForWord() {
 // Part of 0x821e39d0, at 0x821e6000.
 void UpdateWordTip(float dt) {
     SHost& h = H();
-    if (!h.setup.tutorial || Pal().RetState().visible) return;
+    if (!h.setup.tutorial || Pal().RetState().RetIsOnScreen()) return;
     if ((h.quarrel.wordTipTime += dt) <= kWordAgainTime) return;
     h.quarrel.wordTipTime = 0.0f;
     std::string word(Game()->RetTutorialWord(0));

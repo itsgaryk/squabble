@@ -1,8 +1,8 @@
 #pragma once
 // How a badge gets from one place to another (CAvatar 0x82174270, 0x82174798): in a straight line,
-// swinging a few times as it arrives. The players' badges and the level's fly this way.
+// swinging a few times as it arrives. The players' badges and the level's, in a match and on the cup screens, fly this way.
 
-namespace app::match {
+namespace ui {
 
 struct SBadgeFlight {
     enum EState { Hidden, Moving, Still, Circling };
@@ -20,4 +20,4 @@ void Move(SBadgeFlight& a, float x, float y, float scale, float duration);
 // Moving and still ones.
 void StepFlight(SBadgeFlight& a, float dt);
 
-}  // namespace app::match
+}  // namespace ui

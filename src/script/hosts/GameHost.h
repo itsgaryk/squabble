@@ -140,8 +140,8 @@ public:
     void PlayPalAppear() override { mPlayPal.Appear(); }  // 0x821883c0
     void PlayPalDisappear() override { mPlayPal.Disappear(); }  // 0x821883e8
     void PlayPalWaitTips(const std::vector<std::string>& textKeys) override { mPlayPal.WaitTips(textKeys); }  // 0x82188410
-    bool GetPlayPalTipActive() override { return !mPlayPal.RetState().tips.empty(); }   // 0x821884e8 (0x8284cc46)
-    bool GetPlayPalVisible() override { return mPlayPal.RetState().visible; }           // 0x82188518
+    bool GetPlayPalTipActive() override { return mPlayPal.RetState().tip; }   // 0x821884e8 (0x8284cc46)
+    bool GetPlayPalVisible() override { return mPlayPal.RetState().RetIsOnScreen(); }      // 0x82188518
 
     // Advances the spotlight and timed tips (the HUD calls it every frame).
     void Update(float dt);

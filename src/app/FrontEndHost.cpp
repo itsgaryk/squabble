@@ -75,7 +75,11 @@ public:
         return true;
     }
     void OnAction(ui::EFrontEndAction action) override;
-    void PlayPal(std::string_view textKey) override { CGameGlobals::RetGameHost().RetPlayPalTips().Talk(textKey); }
+    void PlayPal(std::string_view textKey, bool waiting) override {
+        script::CPlayPalTips& pal = CGameGlobals::RetGameHost().RetPlayPalTips();
+        if (!textKey.empty()) pal.Appear();
+        pal.Talk(textKey, waiting);
+    }
     bool RetWordOfTheDay(std::string* title, std::string* definition) override;
     void PlayPalLeave() override { CGameGlobals::RetGameHost().RetPlayPalTips().Disappear(); }
     int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
@@ -86,6 +90,11 @@ public:
     int RetChallengeThreshold(int type, int levelId, int tier) override {
         return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
                                                                        levelId, tier);
+    }
+    int RetChallengeOpponent(int type, int levelId, int opponent) override {
+        const int player = CGameGlobals::RetChallengeData().RetData().RetArtificialPlayer(
+            static_cast<game::EChallengeType>(type), levelId, opponent);
+        return player >= 0 && player < game::kChallengeEmptyPlayer ? player : -1;
     }
 };
 
@@ -381,7 +390,9 @@ void CFrontEndHost::Update(float dt) {
         h.startGamePending = false;
         StartLocalGame();
     }
-    UpdatePlayPal(dt);
+    const ui::CXuiScene* scene = h.frontEnd->RetCurrentScene();
+    CGameGlobals::RetGameHost().RetPlayPalTips().SetHold(scene && scene->HoldsPlayPal());
+    UpdatePlayPal(dt, h.frontEnd->State().gamePaused);
     CMatchHost::Update(dt);  // the running match (CGame::Update, HUD)
 }
 

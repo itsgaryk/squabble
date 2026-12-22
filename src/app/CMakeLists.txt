@@ -2,7 +2,6 @@
 # game modules the way CGlobals and the loading steps did, plus the executable.
 add_library(squabble_app STATIC
   BadgeExtras.cpp
-  BadgeFlight.cpp
   FrontEndHost.cpp
   GameAudio.cpp
   GameGlobals.cpp
