@@ -78,7 +78,6 @@ struct SQuarrelUi {
     std::vector<ui::SHudScoreRow> scoreRows;  // the multi-player quarrel counting up
     float scoreFrame = 0.0f, scoresTime = 0.0f;
     std::string anagram;       // the word the rack was jumbled from
-    bool resultShown = false;  // the multi-player result banner is up
     int attackerWins = 0;      // the attacking squad's wins in a row before this quarrel
     // The local human is watching someone else's quarrel and builds a word of their own (DECOMP-141).
     int onlookerOwner = -1;
@@ -93,7 +92,6 @@ struct SLastQuarrel {
     std::vector<std::string> words;  // attacker, defender
     bool surrendered = false;
     bool attackerWon = false;
-    int loserTroops = 0;
 };
 
 void BeginQuarrel(bool multi, bool suddenDeath);
@@ -126,6 +124,10 @@ std::string RetNameInQuarrel(int owner);
 void RunScripts(std::vector<std::string> names);
 bool RetScriptRunning();
 bool RetCameraFinished();
+// The camera state of Quarrel.PauseCamera; it has no move of its own, so the shot holds still.
+constexpr int kCameraPause = 17;  // at 0x821e8b3c
+// The two fighters' badges: the one on this machine at the bottom left.
+void FightersToCorners();
 // Runs the states from the first word on screen to the end of the fight.
 void EnterResultState(EQuarrelState state);
 void UpdateResultState(float dt);

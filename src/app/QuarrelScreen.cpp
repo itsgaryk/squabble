@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
 #include "app/GameCamera.h"
 #include "app/GameGlobals.h"
@@ -9,6 +10,7 @@
 #include "app/MatchCeremony.h"
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
+#include "app/MatchAvatars.h"
 #include "app/MatchState.h"
 #include "game/PlayerArtificial.h"
 #include "game/WordList.h"
@@ -65,8 +67,6 @@ constexpr int kShuffleAction = 0x1d;   // 0x821d5110
 constexpr float kShuffleStep = 0.05f;  // 0x82003b30: from one person to the next
 constexpr int kBadWordAction = 0x1f;
 
-// The camera state of Quarrel.PauseCamera; it has no move of its own, so the shot holds still.
-constexpr int kCameraPause = 17;  // at 0x821e8b3c
 
 void SetCamera(int shot) {
     SHost& h = H();
@@ -80,6 +80,30 @@ void StartZoom() {
     H().quarrel.zoomed = true;
     PutCardsDown();
     SetCamera(LocalInQuarrel() ? CGameCamera::kQuarrelSide : CGameCamera::kQuarrelSideFar);
+}
+
+// The camera closes in as the words come in, in a quarrel between two squads (0x82196e18).
+void PushCamera(CGameCamera::EPush push) {
+    CGameCamera* camera = CGameGlobals::RetGameCamera();
+    if (camera && !H().quarrel.multi) camera->PushIn(push);
+}
+
+// 0x821d4c40: Quarrel.SetAvatarFaceOff. Large on both sides of the names of the fighters, then to
+// the corners.
+void MoveFaceOffBadges() {
+    int& faceOff = CGameGlobals::RetQuarrelHost().RetState().avatarFaceOff;
+    const int step = std::exchange(faceOff, 0);
+    const SQuarrelUi& q = H().quarrel;
+    if (step < 1 || step > 2 || q.multi || q.sides.size() != 2) return;
+    for (const SQuarrelSideUi& side : q.sides) SetBadgeName(side.owner, step == 2);
+    if (step == 1) {
+        SetAllBadges(badge::kLeave);
+        SetBadge(q.sides[0].owner, badge::kFaceOffLeft);
+        SetBadge(q.sides[1].owner, badge::kFaceOffRight);
+        return;
+    }
+    FightersToCorners();
+    if (q.localSide < 0) SetBadge(H().setup.localOwner, badge::kOnlooker);
 }
 
 // What the Quarrel.* calls of the ceremony scripts do on this screen.
@@ -399,6 +423,7 @@ void SubmitFighter(const std::string& word) {
         const float clock = q.timed ? kTimeLimit - q.timer.RetTimeLeft() : q.elapsed;
         CGameGlobals::PlaySound("Word_Submit_Valid");
         SquadAction(q.localSide, kSubmitAction, static_cast<int>(q.entry.RetWord().size()));
+        PushCamera(CGameCamera::EPush::Submitted);
         if (clock < kQuickAnswer) ShowNotice(AnyOf(kQuick), 390.0f, 1.0f);
         else if (q.timed && clock > kLateAnswer) ShowNotice(AnyOf(kJust), 390.0f, 1.0f);
         for (SQuarrelSideUi& other : q.sides)
@@ -570,6 +595,8 @@ bool LocalTyping() {
 
 void UpdateSelecting(SInput& in, float dt) {
     SQuarrelUi& q = H().quarrel;
+    if (q.localSide >= 0 && !q.multi && q.sides[1 - q.localSide].answered) PushCamera(CGameCamera::EPush::OtherSubmitted);
+    if (q.localSide < 0 && NumAnswered() > 0) PushCamera(CGameCamera::EPush::Onlooker);
     if (LocalTyping()) {
         if ((q.timed && TimeIsUp()) || UpdateOnlooker(dt)) {
             SubmitWhatIsThere();
@@ -736,7 +763,8 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     if (h.fx) h.fx->Clear();
     BindCeremonyCalls();
     if (multi) {
-        for (int owner : g->RetPlayerOrder()) {
+        // In the players' order, not that of play, as the badges beside the words (0x821db988).
+        for (int owner = 0; owner < g->RetNumPlayers(); ++owner) {
             if (g->RetIsEliminated(owner) && suddenDeath) continue;
             SQuarrelSideUi s;
             s.owner = owner;
@@ -771,6 +799,14 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     EnterQuarrelState(EQuarrelState::WaitingToStart);
 }
 
+// 0x821d4f08
+void FightersToCorners() {
+    const SQuarrelUi& q = H().quarrel;
+    const int first = std::max(q.localSide, 0);
+    SetBadge(q.sides[first].owner, q.localSide >= 0 ? badge::kFighterLocal : badge::kFighterTopLeft);
+    SetBadge(q.sides[1 - first].owner, badge::kFighterOther);
+}
+
 // 0x821e39d0 CQuarrel::Update
 void UpdateQuarrel(SInput& in, float dt) {
     SHost& h = H();
@@ -780,6 +816,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         CGameGlobals::RetQuarrelHost().ResumeQuarrel();
         q.suspended = false;
     }
+    MoveFaceOffBadges();
     q.scriptTime += dt;  // the ceremony scripts keep real time
     dt /= std::max(h.pacing, 0.0001f);
     q.stateTime += dt;

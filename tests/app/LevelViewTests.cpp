@@ -183,3 +183,38 @@ TEST(GameCameraMovesWithSineEase) {
     for (int i = 0; i < 400 && !game.RetFinished(); ++i) game.Update(1.0f / 30.0f);
     CHECK(game.RetFinished() && NearF(game.RetEye().y, 100.0f) && NearF(game.RetEye().z, -100.0f));
 }
+
+TEST(QuarrelCameraPushesInOnce) {
+    XBJam::CCamera camera;
+    app::CGameCamera game(camera);
+    const script::CGameCameraData data = MakeTables();
+    game.Setup(data, 0);
+    const auto settle = [&game] {
+        for (int i = 0; i < 300; ++i) game.Update(1.0f / 30.0f);
+    };
+
+    // Behind the first squad, looking along x at the second; it aims once it has arrived.
+    game.SetState(app::CGameCamera::kQuarrelSide, {0, 0, 0}, {12, 0, 0});
+    settle();
+    CHECK(game.RetState() == app::CGameCamera::kQuarrelAim);
+    CHECK(NearF(game.RetEye().x, -12.0f) && NearF(game.RetEye().y, 8.0f));
+
+    // The other fighter is ready: a little nearer. Only the first push of a shot counts.
+    const XBJam::Vec3 view = game.RetView();
+    game.PushIn(app::CGameCamera::EPush::OtherSubmitted);
+    settle();
+    CHECK(NearF(game.RetEye().x, -12.0f + 2.0f * view.x) && NearF(game.RetEye().y, 5.0f + 2.0f * view.y));
+    const XBJam::Vec3 eye = game.RetEye();
+    game.PushIn(app::CGameCamera::EPush::Submitted);
+    settle();
+    CHECK(NearF(game.RetEye().x, eye.x) && NearF(game.RetEye().z, eye.z));
+
+    // An onlooker's camera circles 30 away, and closes to 20 once a word is in.
+    game.SetState(app::CGameCamera::kQuarrelSideFar, {0, 0, 0}, {12, 0, 0});
+    settle();
+    const auto away = [&game] { return std::hypot(game.RetEye().x - 6.0f, game.RetEye().z); };
+    CHECK(NearF(away(), 30.0f));
+    game.PushIn(app::CGameCamera::EPush::Onlooker);
+    settle();
+    CHECK(NearF(away(), 20.0f));
+}

@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "game/Game.h"
@@ -158,7 +159,8 @@ public:
     void ResetHud();
 
     // State read back by the game flow.
-    int RetFinalPlacing() const { return miFinalPlacing; }
+    // Who is shown next in the final placing, -1 for nobody new (0x82848137).
+    int TakeFinalPlacing() { return std::exchange(miFinalPlacing, -1); }
     // 0x827e4054: the name Game.SetCurrentPlayerName gives to a script.
     void SetTurnName(const std::string& name) { msTurnName = name; }
     int RetUnlockedPlayer() const { return miUnlockedPlayer; }
@@ -166,7 +168,7 @@ public:
     const SLightRays& RetLightRays() const { return mLightRays; }
     const SLevelPanel& RetLevelPanel() const { return mPanel; }
     // 0x82187688: the avatars line up for the sudden death.
-    bool RetSuddenDeathReady() const { return mbSuddenDeathReady; }
+    bool TakeSuddenDeathReady() { return std::exchange(mbSuddenDeathReady, false); }
     // +0x2d8: the spoils in the chest that flies to the winner; 0 when none is due.
     int RetSpoilsChest() const { return miSpoilsChest; }
     const std::string& RetNextAnagram() const { return msNextAnagram; }

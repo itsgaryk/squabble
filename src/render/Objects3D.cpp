@@ -94,18 +94,17 @@ void CBillboard3DGroup::BuildVertices(const CCamera& camera, const CTexture* tex
     }
 }
 
+// 0x8220dc78: the image once along the whole beam, its top at the far end.
 void CBeam3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
     const STextureImage* im = texture ? texture->RetImage(miFrame) : nullptr;
     float u0 = im ? im->u0 : 0, v0 = im ? im->v0 : 0, u1 = im ? im->u1 : 1, v1 = im ? im->v1 : 1;
     Vec3 axis = mvEnd - mvStart;
     Vec3 toEye = camera.RetPosition() - (mvStart + mvEnd) * 0.5f;
     Vec3 side = Normalize(Cross(axis, toEye)) * (mfWidth * 0.5f);
-    float len = Length(axis);
-    float vs = v0 + mfScroll, ve = v0 + mfScroll + (v1 - v0) * (mfWidth > 0 ? len / mfWidth : 1.0f);
     const uint32_t col = PackColour({1, 1, 1, 1});
     Vec3 p[4] = {mvStart - side, mvStart + side, mvEnd + side, mvEnd - side};
-    SBatchVertex q[4] = {{p[0].x, p[0].y, p[0].z, col, u0, vs}, {p[1].x, p[1].y, p[1].z, col, u1, vs},
-                         {p[2].x, p[2].y, p[2].z, col, u1, ve}, {p[3].x, p[3].y, p[3].z, col, u0, ve}};
+    SBatchVertex q[4] = {{p[0].x, p[0].y, p[0].z, col, u0, v1}, {p[1].x, p[1].y, p[1].z, col, u1, v1},
+                         {p[2].x, p[2].y, p[2].z, col, u1, v0}, {p[3].x, p[3].y, p[3].z, col, u0, v0}};
     const SBatchVertex tri[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
     mVerts.insert(mVerts.end(), tri, tri + 6);
 }
