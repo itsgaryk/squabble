@@ -79,6 +79,9 @@ constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
 
+// 0x821aee20: a card
+// 0x821adbf0: its letter and score
+// 0x821b0878: the cursor
 CCardRows::CCardRows(CHudCanvas& canvas)
     : mCanvas(canvas), mpCards(canvas.LoadTexture("Textures/Cards.xbjampack")) {
     mpCardCursor = mCanvas.MakeSprite(mpCards, cards::kGlowGrey, kCardDepth + 2);
@@ -93,6 +96,12 @@ CCardRows::CCardRows(CHudCanvas& canvas)
 }
 
 // 0x821f2cf8 (a puff appears), 0x821f32b0 and 0x821f31a0.
+// 0x821f2e90: the thought bubble
+// 0x821f31a0: its wobble
+// 0x821f32b0: its update
+// 0x821af3f8: a letter back
+// 0x821af410: a puff
+// 0x821b00c8: a bad word
 void CCardRows::SyncThought(const SHudModel& m, float dt) {
     const bool on = m.visible && m.quarrel && m.thought >= 0;
     // The little one by the squad comes first.
@@ -155,6 +164,7 @@ void CCardRows::SyncThought(const SHudModel& m, float dt) {
     mfPulse = std::max(mfPulse - kPulseDecay * dt, 0.0f);
 }
 
+// 0x821af448: where a row's cards go
 SHudCardRow CCardRows::RackRow(const CWordEntry& entry, int owner, float y, bool showCursor) {
     SHudCardRow row;
     row.letters = entry.RetRack();
@@ -173,6 +183,19 @@ SHudCardRow CCardRows::WordRow(const std::string& word, int owner, float y) {
     return row;
 }
 
+// 0x821adf30: a card changes size
+// 0x821adfc8: over 0.05 s
+// 0x821ae0e0: and moves
+// 0x821aed58: the wobble
+// 0x821af630: picked cards hide
+// 0x821af6a0: and show again
+// 0x821af790: a shuffle
+// 0x821afa10: the cursor's card
+// 0x821afc70: a letter comes back
+// 0x821afef8: the deal
+// 0x821b0020: the row's update
+// 0x821b01f8: cards in their new order
+// 0x821b0a58: the cursor
 void CCardRows::Sync(const SHudModel& m, float dt) {
     SyncThought(m, dt);
     const bool on = m.visible && m.quarrel;
