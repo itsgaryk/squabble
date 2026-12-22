@@ -2,10 +2,10 @@
 // (DECOMP-44). Each host is the engine side the original binding reached
 // through a CGlobals getter or a game global; Squabble passes the objects in.
 //
-// Hosts not listed here (Scene, Button, AmbientEffectManager) still use the
-// logging stubs; the front-end lane (DECOMP-26) supplies them through
-// EngineHosts. The Game and Quarrel tables have their own files, GameHost
-// and QuarrelHost.
+// Hosts not listed here (Scene, Button) still use the logging stubs; the
+// front-end lane (DECOMP-26) supplies them through EngineHosts. The Game and
+// Quarrel tables have their own files, GameHost and QuarrelHost, and
+// AmbientEffectManager is effects/Ambient.
 #pragma once
 
 #include <deque>

@@ -27,7 +27,7 @@ ticket numbers below are `DECOMP-n`.
 | Game logic | 🟢 Mostly done | Territories, battles, words, scoring, turns, state flow, challenges, transfers (25, 41, 42, 65, 98) | Spoils of war, backup troop (81) |
 | AI opponents | ✅ Done | Map strategy, word skill, transfers, powerups (40, 65) | — |
 | Draw engine | 🟡 In progress | Render tree, textures, particles, GLES3/GL3.3 backend, fonts (22, 45, 35) | Render-state fidelity (46, 47) |
-| Level view | 🟡 In progress | Little people, game camera, intro track (60) | Ambient effects, particles, quarrel cameras (85, 86) |
+| Level view | 🟡 In progress | Little people, game camera, intro track (60), ambient effects and effect entities (85) | Level particle emitters, quarrel cameras (86) |
 | Audio | 🟢 Mostly done | SDL3 mixer, banks, music, every game sound event (23, 51, 61, 99) | XACT extras (52), on-demand loading (108), volume options (83) |
 | Front end | 🟡 In progress | Main menu, match setup, challenges, settings, pause, play again (26, 66, 67) | Menu backdrop, play pal, wheel animation, help pages (68, 82, 90) |
 | In-game HUD and ceremonies | 🟡 In progress | Map screen, quarrel screen, word entry, timers, turn order (67, 97) | HUD polish, ceremony stubs, text sparkles (84, 87, 88) |

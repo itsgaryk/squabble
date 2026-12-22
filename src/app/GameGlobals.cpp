@@ -15,6 +15,7 @@
 #include "audio/GameSounds.h"
 #include "audio/MusicManager.h"
 #include "audio/SoundBank.h"
+#include "effects/Ambient.h"
 #include "engine/Debug.h"
 #include "engine/Entity.h"
 #include "engine/File.h"
@@ -122,6 +123,9 @@ struct SState {
     std::unique_ptr<ui::CEntityTextHost> entityManagerHost;  // EntityManager text (DECOMP-35)
     std::unique_ptr<script::CGameHost> gameHost;
     std::unique_ptr<script::CQuarrelHost> quarrelHost;
+    // Ambient effects and level particle emitters (CAmbientEffectManager).
+    effects::CAmbientEffects ambient;
+    effects::CAmbientEffectManagerHost ambientHost{ambient};
     script::EngineHosts hosts;
 
     std::vector<std::function<void()>> initSteps;
@@ -183,7 +187,8 @@ struct SState {
             gameTextHost->SetDynamicText(token, std::string(text));
         });
 
-        hosts = loggingHosts.Hosts();  // Scene, Button, AmbientEffectManager stay stubs
+        hosts = loggingHosts.Hosts();  // Scene and Button stay stubs
+        hosts.ambientEffectManager = &ambientHost;
         hosts.wordList = &wordListHost;
         hosts.aiData = aiDataHost.get();
         hosts.challengeLevelData = &challengeHost;
@@ -231,6 +236,25 @@ void RegisterLuaBindings() {
         script::RegisterEngineBindings(*lua, S().hosts);
 }
 
+void InstallEffects(SState& s) {
+    effects::SContext context;
+    context.renderer = s.renderManager;
+    context.tree3D = s.gameTree3D;
+    context.tree2D = s.gameTree2D;
+    context.entities = CGlobals::RetEntityManager();
+    context.playSound = [](std::string_view cue) { CGameGlobals::PlaySound(cue); };
+    context.camera = [&s] {
+        effects::SCamera camera;
+        if (s.gameCamera) {
+            camera.position = s.gameCamera->RetPosition();
+            camera.target = s.gameCamera->RetLookAt();
+            camera.right = s.gameCamera->RetRight();
+        }
+        return camera;
+    };
+    effects::Install(std::move(context));
+}
+
 // CGlobals::Init step 4.
 void CreateGameObjects() {
     SState& s = S();
@@ -247,6 +271,7 @@ void CreateGameObjects() {
         CGameGlobals::StartLoad();
         CGameGlobals::StartLoadExtra();
     }
+    if (s.renderManager) InstallEffects(s);
     // The title screen comes up once loading is done (the console's
     // LoadingScene navigated to MainMenuScene).
     if (s.options.frontEnd) CFrontEndHost::Start(s.options.firstScene);
@@ -258,6 +283,10 @@ void DestroyGameObjects() {
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
     CMatchHost::Shutdown();
     CFrontEndHost::Destroy();
+    // Entities and effects hold render objects in the trees destroyed below.
+    s.ambient.Reset();
+    if (CEntityManager* entities = CGlobals::RetEntityManager()) entities->RemoveAll();
+    effects::Uninstall();
     s.scriptAudio.SetBank(nullptr);
     s.littlePeople.reset();
     s.levelCamera.reset();
@@ -334,6 +363,7 @@ void UpdateAfterEntities(float dt) {
     // Territory colours follow the map's owners.
     if (s.levelView && s.game) s.levelView->SyncOwners(s.game->RetMap());
     UpdateLevelView(dt);
+    if (s.game) s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic);
     if (s.options.frontEnd) CFrontEndHost::Update(dt);  // AppClass::UpdateFrontEndInput 0x82133470
     for (auto& step : s.updateSteps) step(dt);
 }
@@ -555,6 +585,7 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble) {
 
     if (s.renderManager) {
         if (!s.levelView) s.levelView = std::make_unique<CLevelView>(*s.renderManager, *s.gameTree3D);
+        s.ambient.Reset();
         s.levelView->Build(*s.level);
         s.levelView->SyncOwners(s.game->RetMap());
         if (assemble) s.levelView->SetAllTerritoriesVisible(false);
