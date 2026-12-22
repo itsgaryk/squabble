@@ -231,6 +231,8 @@ int CSelectionList::HitTest(float x, float y) const {
     return Hit_None;
 }
 
+// 0x82174cb0: the panel's name
+// 0x82174cf0: shown unless the level is locked
 // 0x821609f0: taken entries
 // 0x82160bc8: the entry's text
 // 0x82160490: a lock in place of the picture
@@ -397,6 +399,7 @@ void CSelectionList::Update(float dt) {
     DrawStars(dt);
 }
 
+// 0x821755c0: the pieces of the puzzle
 void CSelectionList::SetPanel(int challengeType, int tier, const std::vector<bool>& passed, bool fade) {
     if (!RetIsLevelWheel()) return;
     challengeType = std::clamp(challengeType, 0, 2);
@@ -421,7 +424,6 @@ void CSelectionList::SetPanel(int challengeType, int tier, const std::vector<boo
         }
         Refresh();
     }
-    // 0x821755c0
     for (int i = 0; i < kPieces; ++i) {
         SPiece& piece = mPieces[i];
         const bool covers = i >= static_cast<int>(passed.size()) || !passed[i];
