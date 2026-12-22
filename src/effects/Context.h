@@ -29,6 +29,7 @@ struct SContext {
     XBJam::CRenderTree* tree2D = nullptr;
     CEntityManager* entities = nullptr;
     std::function<void(std::string_view)> playSound;
+    std::function<void(std::string_view, float)> setVolume;  // a cue's "Volume", 0..100
     std::function<SCamera()> camera;
 };
 

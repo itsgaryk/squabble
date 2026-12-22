@@ -150,9 +150,9 @@ bool CCardHop::Update(float dt) {
 // ---------------------------------------------------------------- CFireball
 
 // 0x82165ad8
-CFireball::CFireball(float scale, Vec3 position, Vec3 velocity, bool silent)
+CFireball::CFireball(float scale, Vec3 position, Vec3 velocity, bool loud)
     : CBillboardEffect(kFireball, position, textures::kEffects, 5), mvStart(position), mvVelocity(velocity),
-      mfScale(scale), mbSilent(silent) {
+      mfScale(scale), mbLoud(loud) {
     SetUniformSize(scale * 15.0f);
     mpTrail = mpRenderer->CreateBeam3D(Context().tree3D, Texture(textures::kEffects), 0);
     mpTrail->SetWidth(scale * 20.0f);
@@ -178,7 +178,8 @@ bool CFireball::Update(float dt) {
     if (mvPos.y < mvStart.y) {
         Spawn<CShockwave>(mfScale, mvPos + Vec3{0.0f, 20.0f, 0.0f});
         for (int i = 0; i < 10; ++i) Spawn<CDebris>(mfScale, mvPos);
-        if (!mbSilent) PlayCue("Fireball_Explosion");
+        PlayCue("Fireball_Explosion");  // 0x82165970
+        if (!mbLoud && Context().setVolume) Context().setVolume("Fireball_Explosion", 35.0f);
         return false;
     }
     mfSmokeTime += dt;

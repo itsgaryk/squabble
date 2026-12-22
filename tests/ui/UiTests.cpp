@@ -914,9 +914,18 @@ TEST(EntityTextLayoutAndStates) {
         CHECK_EQ(t.RetState(), int(CEntityText::State_Static));
         CHECK(l[0].text->RetVisible());
     }
-    // Style 3: one letter every 2.5 frames, popping from scale 4 to 1.
+    // Style 3 starts every letter together, style 2 a word at a time (0x8216f260).
     {
-        CEntityText t(&rm, font, XBJam::CVector2{0, 0}, "abc", 1.0f, 3, false, nullptr);
+        CEntityText all(&rm, font, XBJam::CVector2{0, 0}, "abc", 1.0f, 3, false, nullptr);
+        for (int i = 0; i < 3; ++i) all.Update(1.0f / 60.0f);
+        CHECK(all.RetLetters()[2].text->RetVisible());
+        CEntityText words(&rm, font, XBJam::CVector2{0, 0}, "ab c", 1.0f, 2, false, nullptr);
+        for (int i = 0; i < 11; ++i) words.Update(1.0f / 60.0f);
+        CHECK(words.RetLetters()[1].text->RetVisible() && !words.RetLetters()[3].text->RetVisible());
+    }
+    // Style 1: one letter every 2.5 frames, popping from scale 4 to 1.
+    {
+        CEntityText t(&rm, font, XBJam::CVector2{0, 0}, "abc", 1.0f, 1, false, nullptr);
         CHECK_EQ(t.RetState(), int(CEntityText::State_Appear));
         CHECK(!t.RetLetters()[0].text->RetVisible());
         CHECK(Near(t.RetLetters()[0].scale, 4.0f));

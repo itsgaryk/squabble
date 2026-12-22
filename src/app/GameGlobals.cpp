@@ -264,6 +264,9 @@ void InstallEffects(SState& s) {
     context.tree2D = s.gameTree2D;
     context.entities = CGlobals::RetEntityManager();
     context.playSound = [](std::string_view cue) { CGameGlobals::PlaySound(cue); };
+    context.setVolume = [](std::string_view cue, float volume) {
+        if (XBJam::CSoundBank* bank = audio::CGameSounds::RetBank()) bank->SetVolume(cue, volume);
+    };
     context.camera = [&s] {
         effects::SCamera camera;
         if (s.gameCamera) {

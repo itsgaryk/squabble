@@ -195,7 +195,7 @@ bool CRainbow::Update(float dt) {
     }
     if (mbTwinkles) {
         mfTwinkleTime += dt;
-        while (mfTwinkleTime > 1.0f / 30.0f) {
+        while (mfTwinkleTime > 1.0f / 30.0f) {  // 0x8216d410: one every 1/15 s
             RandomBand(angle, &at, &colour);
             mTwinkles.push_back(Spawn<CRainbowTwinkle>(1.0f, at, depth, colour));
             mfTwinkleTime -= 1.0f / 15.0f;
