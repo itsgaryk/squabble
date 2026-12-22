@@ -12,6 +12,7 @@
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/QuarrelScreen.h"
+#include "effects/Props.h"
 #include "game/WordList.h"
 
 namespace app::match {
@@ -50,9 +51,22 @@ constexpr float kScoreRowStep = 95.0f;       // at 0x821da430
 // 0x821e82c8: what makes the winner throw a grenade.
 constexpr int kGrenadeScore = 12;
 constexpr size_t kGrenadeLetters = 7;
+// How hard its letters hit (0x8284b6a8).
+constexpr float kHitScorePart = 0.083333336f;  // 0x820010e8
+constexpr float kHitScoreFactor = 3.0f;        // 0x820085c8
+constexpr float kHitTroops = 7.0f;             // 0x820096cc
+constexpr float kHitScale = 0.5f;              // 0x82002528
+
+// The shafts of light over the fallen.
+constexpr int kNumDeathRays = 3;
+constexpr float kDeathRayLength = 20.0f;       // 0x8200794c
+constexpr float kDeathRayWidth = 6.0f;         // 0x82008cac
+constexpr float kDeathRayZ = -3.0f;            // at minus 0x820085c8
 
 // Little people actions of the result (table 0x827e6300).
 constexpr int kListenAction = 0x4a;
+constexpr int kThrowCardAction = 0x28;
+constexpr int kSpeechlessAction = 0x29;
 constexpr int kDramaAction = 0x25;
 constexpr int kThrowRockAction = 0x2e;
 constexpr int kThrowGrenadeAction = 0x30;
@@ -71,21 +85,6 @@ void SetCamera(int shot) {
     CGameCamera* camera = CGameGlobals::RetGameCamera();
     if (camera && h.moveFrom >= 0 && h.moveTo >= 0)
         camera->SetState(shot, TerritoryWorld(h.moveFrom), TerritoryWorld(h.moveTo));
-}
-
-// side: 0 the attacker, 1 the defender.
-void SquadAction(int side, int action) {
-    SHost& h = H();
-    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
-    const int territory = side == 0 ? h.moveFrom : h.moveTo;
-    if (people && !h.quarrel.multi && territory >= 0) people->PlayTerritoryAction(territory, action);
-}
-
-void PutCardsDown(int side) {
-    SHost& h = H();
-    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
-    const int territory = side == 0 ? h.moveFrom : h.moveTo;
-    if (people && territory >= 0) people->SetTerritoryHoldingCards(territory, false);
 }
 
 void Resolve() {
@@ -240,7 +239,7 @@ void ShowReactions(bool draw) {
         } else if (side == winner) {
             SquadAction(side, difference == 0 && !q.result.bIdenticalWords ? kNarrowWinAction : kWonAction);
         } else {
-            PutCardsDown(side);
+            HoldCards(side, false);
             int action = kLostAction;
             if (q.sides[side].troops - q.sides[1 - side].troops >= 3) action = kLostToFewerAction;
             else if (difference == 0) action = kLostNarrowlyAction;
@@ -411,6 +410,7 @@ void ShowWinner() {
     h.last.attackerWon = AttackerWon();
     h.last.loserTroops = q.sides[AttackerWon() ? 1 : 0].troops;
     std::vector<std::string> scripts = {ResultCeremony()};
+    effects::CFlyingLetter::SetQuarrelThrows(std::max(r.iAttackerScore, r.iDefenderScore));
     if (r.eWinner != game::EQuarrelWinner::None && !r.bNoWords) {
         const bool draw = r.bDecidedOnTime || r.bIdenticalWords;
         if (draw) {
@@ -437,16 +437,69 @@ EQuarrelState AfterWinner() {
     return q.localSide >= 0 ? EQuarrelState::Attack : EQuarrelState::ZoomOutTransfer;
 }
 
+// 0x821d41e8 and the Attack state of 0x821dda78.
 void StartAttack() {
     const SQuarrelUi& q = H().quarrel;
     const int winner = AttackerWon() ? 0 : 1;
     const bool grenade = std::max(q.result.iAttackerScore, q.result.iDefenderScore) > kGrenadeScore ||
                          q.sides[winner].word.size() >= kGrenadeLetters;
+    effects::SetQuarrelEffectsRunning(true);
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) {
+        const int difference = std::abs(q.result.iAttackerScore - q.result.iDefenderScore);
+        const int spare = q.sides[1 - winner].troops - static_cast<int>(q.sides[winner].word.size());
+        people->SetHitForce((static_cast<float>(difference) * kHitScorePart * kHitScoreFactor + 1.0f) *
+                            (static_cast<float>(spare) + kHitTroops) * kHitScale);
+    }
     SetCamera(CGameCamera::kQuarrelNudge);
     audio::CGameSounds::PlayMusicNow(audio::ESound::FightAmbience);
     SquadAction(winner, grenade ? kThrowGrenadeAction : kThrowRockAction);
     SquadAction(1 - winner, little_action::kCower);
     RunScripts({grenade ? "Ceremony_AttackGrenade" : "Ceremony_Attack"});
+}
+
+// The Death state of 0x821dda78.
+void ShineOnTheFallen() {
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people || !effects::Installed()) return;
+    const XBJam::Vec3 at = people->RetHome(H().quarrel.sides[AttackerWon() ? 1 : 0].territory) +
+                           XBJam::Vec3{0.0f, 0.0f, kDeathRayZ};
+    for (int i = 0; i < kNumDeathRays; ++i)
+        effects::Spawn<effects::CLightRay>(kDeathRayLength, kDeathRayWidth, at, false);
+}
+
+// Part of 0x821dda78, as the next three: whoever made no letter card of the word still holds one, face down.
+void HoldSpareCards() {
+    const SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people) return;
+    for (const SQuarrelSideUi& s : q.sides)
+        for (int i = static_cast<int>(s.word.size()); !s.local && i < people->RetNumPeople(s.territory); ++i)
+            people->SetPersonHoldingCard(s.territory, i, true);
+}
+
+// The states DropAttackerCards and DropDefenderCards: people without a letter throw theirs away.
+void DropSpareCards(int side) {
+    const SQuarrelSideUi& s = H().quarrel.sides[side];
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people) return;
+    for (int i = static_cast<int>(s.word.size()); i < people->RetNumPeople(s.territory); ++i)
+        people->PlayPersonAction(s.territory, i, kThrowCardAction);
+}
+
+// The states ShowAttackerWord and ShowDefenderWord: the squad turns its cards and shouts.
+void ShoutWord(int side) {
+    const SQuarrelSideUi& s = H().quarrel.sides[side];
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople()) {
+        for (int i = 0; i < people->RetNumPeople(s.territory); ++i) {
+            const bool letter = i < static_cast<int>(s.word.size());
+            people->SetPersonLetter(s.territory, i, letter ? s.word[static_cast<size_t>(i)] : '\0');
+            if (letter) continue;
+            people->SetPersonHoldingCard(s.territory, i, false);
+            people->PlayPersonAction(s.territory, i, kListenAction);
+        }
+    }
+    const int action = RetGesture(s.word).action;
+    SquadAction(side, action, action == kSpeechlessAction ? game::kMaxTroops : static_cast<int>(s.word.size()));
 }
 
 }  // namespace
@@ -461,17 +514,25 @@ void EnterResultState(EQuarrelState state) {
         CGameGlobals::PlaySound(q.multi ? "Sudden_Death_Results_Drama" : "Results_Drama");
         if (q.multi) break;
         SetCamera(CGameCamera::kQuarrelKick);
+        HoldSpareCards();
         for (int side = 0; side < 2; ++side) {
             SquadAction(side, kListenAction);
-            SquadAction(side, kDramaAction);
+            SquadAction(side, kDramaAction, static_cast<int>(q.sides[side].word.size()));
         }
+        break;
+    case EQuarrelState::DropAttackerCards:
+        DropSpareCards(0);
+        break;
+    case EQuarrelState::DropDefenderCards:
+        SquadAction(0, kListenAction);  // 0x821dd200: leaving ShowAttackerWord
+        DropSpareCards(1);
         break;
     case EQuarrelState::ShowAttackerWord:
         if (q.multi) StartScores();
-        else SquadAction(0, RetGesture(q.sides[0].word).action);
+        else ShoutWord(0);
         break;
     case EQuarrelState::ShowDefenderWord:
-        SquadAction(1, RetGesture(q.sides[1].word).action);
+        ShoutWord(1);
         break;
     case EQuarrelState::ShowWinner:
         RecordStatistics();
@@ -481,7 +542,10 @@ void EnterResultState(EQuarrelState state) {
         StartAttack();
         break;
     case EQuarrelState::Death:
+        effects::SetQuarrelEffectsRunning(false);  // 0x821dd200: leaving Attack
+        HoldCards(AttackerWon() ? 0 : 1, false);
         RunScripts({"Ceremony_Death"});
+        ShineOnTheFallen();
         break;
     case EQuarrelState::ZoomOutTransfer:
         SetCamera(CGameCamera::kQuarrelOverview);
@@ -535,7 +599,8 @@ void UpdateResultState(float dt) {
     case EQuarrelState::Attack:
         if (cs.attackCeremonyState == 1) {  // the shot has landed
             cs.attackCeremonyState = 0;
-            PutCardsDown(AttackerWon() ? 0 : 1);
+            // 0x821d42d0
+            HoldCards(AttackerWon() ? 0 : 1, false);
             SquadAction(AttackerWon() ? 0 : 1, kVictoryAction);
         }
         if (!RetScriptRunning()) EnterQuarrelState(EQuarrelState::Death);
@@ -587,9 +652,11 @@ void ApplyQuarrelResult() {
         QueueCeremony("Ceremony_RampageEnd");
     }
     QueueCeremony("Ceremony_Celebrate");
-    // 0x821d4370
-    SquadAction(0, attackerWon ? kVictoryAction : kLostToFewerAction);
-    SquadAction(1, kVictoryAction);
+    // 0x821d4370. The people of the map by now, not those of the quarrel.
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people) return;
+    people->PlayTerritoryAction(q.sides[0].territory, attackerWon ? kVictoryAction : kLostToFewerAction);
+    people->PlayTerritoryAction(q.sides[1].territory, kVictoryAction);
 }
 
 }  // namespace app::match

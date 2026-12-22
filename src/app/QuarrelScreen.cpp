@@ -58,25 +58,14 @@ constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 
 
 // Little people actions a quarrel uses (table 0x827e6300).
 constexpr int kSubmitAction = 0x24;
-constexpr int kAnxiousAction = 0x45;   // 10 to 5 seconds left (0x821d4578)
-constexpr int kPanicAction = 0x46;     // the last 5
+constexpr float kAnxiousTime = 10.0f;  // 0x82002520: seconds left
+constexpr float kPanicTime = 5.0f;     // 0x82008a48
 constexpr int kShuffleAction = 0x1d;   // 0x821d5110
+constexpr float kShuffleStep = 0.05f;  // 0x82003b30: from one person to the next
+constexpr int kBadWordAction = 0x1f;
 
 // The camera state of Quarrel.PauseCamera; it has no move of its own, so the shot holds still.
 constexpr int kCameraPause = 17;  // at 0x821e8b3c
-
-// The people of both quarrel territories hold their cards while the quarrel runs
-// (action table 0x827e6300).
-void HoldCards(bool hold) {
-    SHost& h = H();
-    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
-    if (!people) return;
-    for (int t : {h.moveFrom, h.moveTo}) {
-        if (t < 0) continue;
-        people->SetTerritoryHoldingCards(t, hold);
-        people->PlayTerritoryAction(t, little_action::kTerritoryIdle);
-    }
-}
 
 void SetCamera(int shot) {
     SHost& h = H();
@@ -88,7 +77,7 @@ void SetCamera(int shot) {
 // 0x821d6590: to the side view of the two squads, nearer when a human takes part.
 void StartZoom() {
     H().quarrel.zoomed = true;
-    HoldCards(true);
+    PutCardsDown();
     SetCamera(LocalInQuarrel() ? CGameCamera::kQuarrelSide : CGameCamera::kQuarrelSideFar);
 }
 
@@ -270,17 +259,17 @@ void BeginWords() {
     }
 }
 
-void SideAction(int side, int action) {
-    const SQuarrelUi& q = H().quarrel;
-    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
-    if (people && !q.multi && side >= 0) people->PlayTerritoryAction(q.sides[side].territory, action);
-}
-
 // 0x821d9408: the first answer sets the clock running fast and lifts the music.
 void HurryEveryone() {
     SQuarrelUi& q = H().quarrel;
     if (q.timed && !TimeIsUp()) q.timer.SpeedUp();
     audio::CGameSounds::SetPitch(audio::RetQuarrelMusic(true, false, q.timed), 700.0f);
+}
+
+// 0x821d5110: the squad reacts one after the other.
+void ShuffleAction(int side) {
+    SquadAction(side, little_action::kTerritoryIdle);
+    SquadAction(side, kShuffleAction, game::kMaxTroops, kShuffleStep);
 }
 
 // What a computer player does while it thinks (messages 0x1f to 0x22) is seen and heard by
@@ -292,7 +281,7 @@ void ShowAnswerAction(int side, game::CArtificialAnswer::EAction action) {
     switch (action) {
     case EAction::Shuffle:
         CGameGlobals::PlaySound("Letter_Shuffle");
-        SideAction(side, kShuffleAction);
+        ShuffleAction(side);
         break;
     case EAction::Clear: CGameGlobals::PlaySound("Word_Clear"); break;
     case EAction::WrongWord: CGameGlobals::PlaySound("Word_Submit_Invalid_02"); break;
@@ -310,6 +299,7 @@ void UpdateAnswers(float dt) {
         if (!s.answer.RetAnswered()) continue;
         s.answered = true;
         s.time = q.elapsed;
+        HoldCards(static_cast<int>(i));
         if (q.multi) CGameGlobals::PlaySound("Word_Submit_Valid");
         HurryEveryone();
     }
@@ -320,15 +310,14 @@ int NumAnswered() {
     return static_cast<int>(std::count_if(q.sides.begin(), q.sides.end(), [](const auto& s) { return s.answered; }));
 }
 
-// 0x821d4578: the squads grow nervous as the time runs out.
-void UpdateNerves(float before) {
+// 0x821d4578: a squad without an answer grows nervous as the time runs out.
+void UpdateNerves() {
     const SQuarrelUi& q = H().quarrel;
-    if (!q.timed || q.multi) return;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
     const float left = q.timer.RetTimeLeft();
-    const auto passed = [&](float seconds) { return before > seconds && left <= seconds; };
-    const int action = passed(5.0f) ? kPanicAction : passed(10.0f) ? kAnxiousAction : -1;
-    for (int side = 0; action >= 0 && side < 2; ++side)
-        if (!q.sides[side].answered) SideAction(side, action);
+    if (!people || !q.timed || q.multi || left > kAnxiousTime || left < 0.0f) return;
+    for (const SQuarrelSideUi& s : q.sides)
+        if (!s.answered) people->SetWaitingAction(s.territory, left > kPanicTime ? little_action::kAnxious : little_action::kPanic);
 }
 
 void UpdateClock(float dt) {
@@ -339,7 +328,7 @@ void UpdateClock(float dt) {
         q.timer.Update(dt);
         constexpr float kLastSeconds = 6.0f;  // the clock shows 5: 0x821e9138
         if (before >= kLastSeconds && q.timer.RetTimeLeft() < kLastSeconds && q.submitted) RumbleFighter(3);
-        UpdateNerves(before);
+        UpdateNerves();
     }
     UpdateAnswers(dt);
 }
@@ -362,6 +351,36 @@ void SubmitOnlooker(const std::string& word) {
         CGameGlobals::StartScriptThread("Ceremony_NonQuarrelingPoints");
 }
 
+// Part of 0x821e39d0, a surrender: whoever holds a card loses it.
+void DropCards(int territory) {
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people) return;
+    for (int i = 0; i < people->RetNumPeople(territory); ++i) {
+        if (!people->RetPersonHoldingCard(territory, i)) continue;
+        people->PlayPersonAction(territory, i, little_action::kLoseCard);
+        people->SetPersonHoldingCard(territory, i, false);
+        people->SetPersonLetter(territory, i, '\0');
+    }
+}
+
+// Part of 0x821e39d0: the first people of the squad hold the letters of the word being made.
+void ShowLettersOnSquad() {
+    SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people || q.localSide < 0 || q.multi || q.submitted) return;
+    const int territory = q.sides[q.localSide].territory;
+    const std::string& word = q.entry.RetWord();
+    for (int i = 0; i < people->RetNumPeople(territory); ++i) {
+        const char letter = i < static_cast<int>(word.size()) ? word[static_cast<size_t>(i)] : '\0';
+        if (people->RetPersonLetter(territory, i) == letter) continue;
+        const bool held = people->RetPersonHoldingCard(territory, i);
+        people->SetPersonLetter(territory, i, letter);
+        if (held == (letter != '\0')) continue;
+        people->SetPersonHoldingCard(territory, i, !held);
+        people->PlayPersonAction(territory, i, held ? little_action::kReleaseCard : little_action::kGrabCard);
+    }
+}
+
 // The local fighter's word, or none. 0x821e6400
 void SubmitFighter(const std::string& word) {
     SQuarrelUi& q = H().quarrel;
@@ -369,6 +388,7 @@ void SubmitFighter(const std::string& word) {
     s.word = word;
     s.time = q.elapsed;
     s.answered = true;
+    if (!word.empty()) ShowLettersOnSquad();
     q.submitted = true;
     if (!word.empty()) {
         static constexpr const char* kQuick[] = {"Script_Quarrel_MakingWords_Quick_01", "Script_Quarrel_MakingWords_Quick_02",
@@ -377,7 +397,7 @@ void SubmitFighter(const std::string& word) {
                                                 "Script_Quarrel_MakingWords_Just_03", "Script_Quarrel_MakingWords_Just_04"};
         const float clock = q.timed ? kTimeLimit - q.timer.RetTimeLeft() : q.elapsed;
         CGameGlobals::PlaySound("Word_Submit_Valid");
-        SideAction(q.localSide, kSubmitAction);
+        SquadAction(q.localSide, kSubmitAction, static_cast<int>(q.entry.RetWord().size()));
         if (clock < kQuickAnswer) ShowNotice(AnyOf(kQuick), 390.0f, 1.0f);
         else if (q.timed && clock > kLateAnswer) ShowNotice(AnyOf(kJust), 390.0f, 1.0f);
         for (SQuarrelSideUi& other : q.sides)
@@ -398,6 +418,7 @@ void Surrender() {
         if (!winner.answered) winner.time = q.elapsed;
         winner.answered = true;
         audio::CGameSounds::StopMusic();
+        for (const SQuarrelSideUi& s : q.sides) DropCards(s.territory);
     }
     SubmitFighter(std::string());
 }
@@ -406,6 +427,7 @@ void Surrender() {
 void ShowBadWord() {
     SQuarrelUi& q = H().quarrel;
     if (q.localSide >= 0 && !q.multi) {
+        SquadAction(q.localSide, kBadWordAction, static_cast<int>(q.entry.RetWord().size()));
         ShowText(q.wrongText, q.strikes == 1 ? "Quarrel_MakingWords_InvalidWord_01" : "Quarrel_MakingWords_InvalidWord_02",
                  410.0f, 0.8f, q.badWordTime);
         ShowText(q.strikeText, q.strikes == 1 ? "Quarrel_MakingWords_InvalidWord_Strike1" : "Quarrel_MakingWords_InvalidWord_Strike2",
@@ -424,7 +446,6 @@ void BadWord(const std::string& word) {
     SQuarrelUi& q = H().quarrel;
     CGameGlobals::PlaySound(word == "DENKI" || word == "denki" ? "Denki" : "Word_Submit_Invalid_02");
     ++q.strikes;
-    q.entry.Clear();
     if (q.strikes >= kMaxStrikes && q.localSide >= 0 && !q.multi) Surrender();
     else EnterQuarrelState(EQuarrelState::BadWordEntered);
 }
@@ -492,7 +513,7 @@ void HandleWordEntry(SInput& in) {
     if (in.rb) {
         e.Jumble(CGameGlobals::RetRandom());
         WordChanged("Letter_Shuffle");
-        SideAction(q.localSide, kShuffleAction);
+        ShuffleAction(q.localSide);
         EnterQuarrelState(EQuarrelState::Jumble);
         return;
     }
@@ -554,6 +575,7 @@ void UpdateSelecting(SInput& in, float dt) {
             return;
         }
         HandleWordEntry(in);
+        ShowLettersOnSquad();
     }
     if (q.localSide < 0 && NumAnswered() == static_cast<int>(q.sides.size()) &&
         (q.onlookerOwner < 0 || q.onlookerDone))
@@ -577,6 +599,31 @@ bool IsAnswering(EQuarrelState state) {
 }
 
 }  // namespace
+
+// 0x821d4050
+// 0x821d4158, without a wait between the people
+void SquadAction(int side, int action, int count, float step) {
+    const SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (!people || q.multi || side < 0) return;
+    const int territory = q.sides[side].territory;
+    for (int i = 0; i < people->RetNumPeople(territory); ++i)
+        if (!q.sides[side].local || i < count)
+            people->PlayPersonAction(territory, i, action, step < 0.0f ? step : step * static_cast<float>(i));
+}
+
+// 0x821ba2c8
+void HoldCards(int side, bool hold) {
+    const SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    if (people && !q.multi && side >= 0) people->SetTerritoryHoldingCards(q.sides[side].territory, hold);
+}
+
+// 0x821d7000: both squads.
+void PutCardsDown() {
+    if (H().quarrel.multi) return;
+    for (int side = 0; side < 2; ++side) HoldCards(side, false);
+}
 
 std::string AIWord(int owner, const std::string& rack, int maxLetters) {
     SHost& h = H();
@@ -761,6 +808,8 @@ void UpdateQuarrel(SInput& in, float dt) {
     case EQuarrelState::BadWordEntered:
         if (q.stateTime <= q.badWordTime && !(q.timed && TimeIsUp())) break;
         if (q.onlookerOwner < 0 && q.badWordTime < kLongestBadWordTime) q.badWordTime *= 2.0f;
+        if (!q.multi && q.localSide >= 0)  // 0x821dd200
+            SquadAction(q.localSide, little_action::kTerritoryIdle, static_cast<int>(q.entry.RetWord().size()));
         EnterQuarrelState(EQuarrelState::Selecting);
         break;
     case EQuarrelState::WaitForAllPlayers:
@@ -770,7 +819,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         break;
     default:
         UpdateResultState(dt);
-        if (q.done) HoldCards(false);
+        if (q.done) PutCardsDown();
         break;
     }
 }

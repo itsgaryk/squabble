@@ -410,13 +410,13 @@ TEST(QuarrelThirdBadWordConcedes) {
     CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
     const std::string bad = NoWord();
     for (float locked : {1.0f, 2.0f}) {
-        Type(bad);
+        Type(locked == 1.0f ? bad : "");  // the letters stay for another try
         CHECK(Quarrel().state == EQuarrelState::BadWordEntered);
-        CHECK(Quarrel().entry.RetWord().empty());
+        CHECK_EQ(Quarrel().entry.RetWord(), bad);
         CHECK(std::fabs(RunQuarrelTo(EQuarrelState::Selecting) - locked) < 0.05f);
     }
     CHECK(!Quarrel().submitted);
-    Type(bad);
+    Type("");
     CHECK(Quarrel().surrendered);
     CHECK(RunQuarrelTo(EQuarrelState::ShowWinner) >= 0.0f);
     CHECK(Quarrel().result.eWinner == game::EQuarrelWinner::Defender);

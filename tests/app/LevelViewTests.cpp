@@ -3,9 +3,13 @@
 #include "support/Check.h"
 
 #include <cmath>
+#include <cstdlib>
+#include <string>
 
 #include "app/GameCamera.h"
 #include "app/LittlePeople.h"
+#include "effects/Context.h"
+#include "render/NullRenderDevice.h"
 #include "script/hosts/CameraData.h"
 
 namespace {
@@ -24,7 +28,109 @@ script::CGameCameraData MakeTables() {
     return data;
 }
 
+class NoAssets final : public XBJam::IAssetSource {
+public:
+    bool ReadFile(const std::string&, std::vector<uint8_t>*) override { return false; }
+};
+class NoDecoder final : public XBJam::IImageDecoder {
+public:
+    bool Decode(const std::vector<uint8_t>&, XBJam::DecodedImage*) override { return false; }
+};
+
+// Two squads of three on a level of two territories, without a screen.
+struct SPeople {
+    XBJam::NullRenderDevice device;
+    NoAssets assets;
+    NoDecoder decoder;
+    XBJam::CRenderManager renderer{device, assets, decoder};
+    XBJam::CRenderTree3D* tree = renderer.CreateRenderTree3D(renderer.CreateCamera());
+    CEntityManager entities;
+    app::CLittlePeopleView people{renderer, *tree};
+
+    SPeople() {
+        CEntity3D::SetDefaultRenderTree(tree);
+        effects::SContext context;
+        context.renderer = &renderer;
+        context.tree3D = tree;
+        context.entities = &entities;
+        effects::Install(context);
+        engine::data::Level level;
+        game::SLevelData data;
+        for (int i = 0; i < 2; ++i) {
+            engine::data::LevelObject object;
+            object.territory.emplace();
+            object.territory->home = engine::data::Vec3{100.0f * static_cast<float>(i), 0.0f, 0.0f};
+            level.objects.push_back(object);
+            game::STerritoryInfo info;
+            info.iPlayer = i;
+            info.iStartingPeople = 3;
+            data.aTerritories.push_back(info);
+        }
+        people.Build(level, 0);
+        game::CMap map;
+        map.Create(data);
+        map.ResetTroopsToStart();
+        people.Sync(map, false);
+        for (int i = 0; i < 120; ++i) people.Update(1.0f / 60);  // they walk to their places
+        for (int t = 0; t < 2; ++t) people.PlayTerritoryAction(t, app::little_action::kStand);
+    }
+    ~SPeople() {
+        entities.RemoveAll();
+        effects::Uninstall();
+        CEntity3D::SetDefaultRenderTree(nullptr);
+    }
+};
+
 }  // namespace
+
+// 0x821b27c8, 0x821b2ad0: a card changes only who holds it, and only people who wait grow nervous.
+TEST(LittlePeopleActOnTheirOwn) {
+    using namespace app::little_action;
+    SPeople s;
+    CHECK_EQ(s.people.RetNumPeople(1), 3);
+    s.people.SetPersonLetter(0, 1, 'q');
+    s.people.SetPersonHoldingCard(0, 1, true);
+    CHECK(s.people.RetPersonHoldingCard(0, 1) && !s.people.RetPersonHoldingCard(0, 0));
+    CHECK_EQ(s.people.RetPersonLetter(0, 1), 'q');
+    s.people.PlayPersonAction(0, 2, kTerritoryIdle, 0.0f);
+    s.people.SetWaitingAction(0, kAnxious);
+    CHECK_EQ(s.people.RetPersonAction(0, 2), kAnxious);
+    CHECK_EQ(s.people.RetPersonAction(0, 0), kStand);
+    s.people.PlayPersonAction(0, 0, kReleaseCard, 0.5f);
+    s.people.Update(0.4f);
+    s.people.SetTerritoryHoldingCards(0, false);
+    CHECK(!s.people.RetPersonHoldingCard(0, 1) && s.people.RetPersonLetter(0, 1) == 0);
+}
+
+// 0x821b3548, 0x82168198: only people with a card throw; every letter finds somebody who cowers,
+// who is knocked back by a shot and burned by a bomb.
+TEST(LittlePeopleThrowTheirLetters) {
+    using namespace app::little_action;
+    if (!std::getenv("SQUABBLE_ASSETS")) return;  // the throw is on a frame of the animation
+    for (int action : {kThrowShot, kThrowLob}) {
+        SPeople s;
+        effects::SetQuarrelEffectsRunning(true);
+        s.people.SetHitForce(4.0f);
+        s.people.PlayTerritoryAction(1, kCower);
+        s.people.PlayTerritoryAction(0, action);
+        const auto run = [&](float seconds) {
+            const int wanted = action == kThrowShot ? kRockHitReact : kCharred;
+            for (float t = 0; t < seconds; t += 1.0f / 60) {
+                s.people.Update(1.0f / 60);
+                s.entities.Update(1.0f / 60);
+                for (int i = 0; i < 3; ++i)
+                    if (s.people.RetPersonAction(1, i) == wanted) return true;
+            }
+            return false;
+        };
+        CHECK(!run(3.0f));  // nobody has a card yet
+        s.people.SetPersonLetter(0, 0, 'e');
+        s.people.SetPersonHoldingCard(0, 0, true);
+        CHECK(run(3.0f));
+        CHECK(s.people.RetPersonHoldingCard(0, 0));  // and throws again
+        effects::SetQuarrelEffectsRunning(false);
+    }
+}
 
 TEST(LittlePeopleLayoutRows) {
     // 0x821b5478: people per row for 1..8 people.
