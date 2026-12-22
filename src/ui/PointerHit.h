@@ -4,7 +4,7 @@
 // screen, so it is testable without a renderer or a window.
 #include <vector>
 
-#include "ui/MatchHud.h"
+#include "ui/HudModel.h"
 
 namespace ui::pointer {
 

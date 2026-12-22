@@ -1,0 +1,55 @@
+#pragma once
+// The rows of letter cards on the quarrel screen: the rack and the words
+// (Textures/Cards.xbjampack, 0x821b0980).
+#include <string>
+#include <vector>
+
+#include "ui/HudModel.h"
+#include "ui/WordEntry.h"
+
+namespace XBJam {
+class CSprite;
+class CTexture;
+}  // namespace XBJam
+
+namespace ui {
+
+class CHudCanvas;
+
+// Textures/Cards.xbjampack frames.
+namespace cards {
+constexpr int kLetterA = 8;    // 8..33: 'A'..'Z'
+constexpr int kScore1 = 34;    // 34..42: letter scores 1, 2, 3, 4, 5, 6, 10, 12, 15
+constexpr int kBackBlue = 1, kBackGreen = 2, kBackGrey = 3, kBackRed = 4, kBackYellow = 5;
+constexpr int kFaceBlue = 43, kFaceGreen = 44, kFaceGrey = 45, kFaceRed = 46, kFaceYellow = 47;
+constexpr int kGlowBlue = 53, kGlowGreen = 54, kGlowGrey = 55, kGlowRed = 56, kGlowYellow = 57;
+// Owner colour (0 red, 1 blue, 2 yellow, 3 green, else neutral) -> frame.
+int FaceForOwner(int owner);
+int BackForOwner(int owner);
+int GlowForOwner(int owner);
+// Letter score -> score frame, or -1.
+int ScoreFrame(int score);
+int LetterFrame(char c);
+}  // namespace cards
+
+class CCardRows {
+public:
+    explicit CCardRows(CHudCanvas& canvas);
+    void Sync(const SHudModel& m);
+    // The rack and word rows of a CWordEntry.
+    static SHudCardRow RackRow(const CWordEntry& entry, int owner, float y, bool showCursor);
+    static SHudCardRow WordRow(const std::string& word, int owner, float y);
+
+private:
+    struct SCard {
+        XBJam::CSprite* face = nullptr;
+        XBJam::CSprite* letter = nullptr;
+        XBJam::CSprite* score = nullptr;
+    };
+    CHudCanvas& mCanvas;
+    XBJam::CTexture* mpCards;
+    XBJam::CSprite* mpCardCursor = nullptr;
+    std::vector<std::vector<SCard>> mRows;
+};
+
+}  // namespace ui

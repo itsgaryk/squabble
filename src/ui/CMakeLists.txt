@@ -2,17 +2,24 @@
 # (UI/<Scene>.json from GameProject.xzp), the CXuiScene / CMenuButton
 # framework and the game's menu scenes, drawn with squabble_render.
 add_library(squabble_ui STATIC
+  AvatarHud.cpp
   Button.cpp
+  CardRows.cpp
   CeremonyHud.cpp
   EntityText.cpp
   FrontEnd.cpp
+  HudCanvas.cpp
+  HudTimer.cpp
   LuaHosts.cpp
+  MapHud.cpp
   MatchHud.cpp
   MatchSetupScenes.cpp
   PointerHit.cpp
+  QuarrelHud.cpp
   Scene.cpp
   Scenes.cpp
   SelectionList.cpp
+  TerritoryFlags.cpp
   WordEntry.cpp
   Xui.cpp)
 target_include_directories(squabble_ui PUBLIC ${PROJECT_SOURCE_DIR}/src)

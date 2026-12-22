@@ -1,0 +1,23 @@
+#include "ui/HudTimer.h"
+
+#include <string>
+
+#include "ui/HudCanvas.h"
+
+namespace ui {
+
+CHudTimer::CHudTimer(CHudCanvas& canvas) {
+    // CTimer: (656, 97) once it has slid in.
+    mpTimer = canvas.MakeText("", 656.0f, 97.0f, 0.6f, 5, kPromptDepth);
+}
+
+void CHudTimer::Sync(const SHudModel& m) {
+    const bool on = m.visible && m.quarrel;
+    if (on && m.timer >= 0.0f) {
+        CHudCanvas::SetText(mpTimer, std::to_string(static_cast<int>(m.timer)));
+    } else {
+        CHudCanvas::SetText(mpTimer, std::string());
+    }
+}
+
+}  // namespace ui
