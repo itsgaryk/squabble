@@ -600,7 +600,7 @@ bool IsAnswering(EQuarrelState state) {
 
 }  // namespace
 
-// 0x821d4050
+// 0x821d4050, and 0x821d4158 without the wait between them
 void SquadAction(int side, int action, int count, float step) {
     const SQuarrelUi& q = H().quarrel;
     CLittlePeopleView* people = CGameGlobals::RetLittlePeople();

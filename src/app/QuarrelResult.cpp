@@ -599,6 +599,7 @@ void UpdateResultState(float dt) {
     case EQuarrelState::Attack:
         if (cs.attackCeremonyState == 1) {  // the shot has landed
             cs.attackCeremonyState = 0;
+            // 0x821d42d0
             HoldCards(AttackerWon() ? 0 : 1, false);
             SquadAction(AttackerWon() ? 0 : 1, kVictoryAction);
         }
