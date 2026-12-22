@@ -277,6 +277,8 @@ TEST(TutorialPlaysFromTheMenus) {
     script::CGameHost& host = app::CGameGlobals::RetGameHost();
     const int before = app::CMatchHost::RetMatchesFinished();
     int marked = 0, transfers = 0;
+    int backups = 0;
+    bool refused = false;  // the wrong word
     game::EGameState last = game::EGameState::NoState;
     size_t mostPortraits = 0;  // the ceremonies bring in every player's
     const bool finished = RunUntil(
@@ -294,18 +296,18 @@ TEST(TutorialPlaysFromTheMenus) {
             if (pal.waitForConfirm && !pal.tips.empty()) {
                 app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
             } else if (hud.quarrel) {
-                if (hud.promptBackup) app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_X);
-                else if (hud.quarrelPrompts && hud.rows.size() > 1 && !hud.rows[1].letters.empty())
-                    app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
-                else if (hud.quarrelPrompts && !hud.rows.empty()) {
-                    const bool attacks = g->RetCurrentPlayer() == 0;
-                    const int squad = attacks ? g->RetMoveFrom() : g->RetMoveTo();
-                    const auto words = app::CGameGlobals::RetWordList().RetWordsFromLetters(
-                        3.0f, hud.rows[0].letters, g->RetMap().RetTerritory(squad).RetNumTroops());
-                    const auto best = std::max_element(words.begin(), words.end(), [](const auto& l, const auto& r) {
-                        return game::CWordList::RetScoreForWord(l) < game::CWordList::RetScoreForWord(r);
-                    });
-                    if (best != words.end()) app::CMatchHost::InjectText(*best);
+                if (hud.promptBackup) {
+                    app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_X);
+                    ++backups;
+                }
+                else if (hud.quarrelPrompts && hud.rows.size() > 1 && !hud.rows[1].letters.empty()) {
+                    // It takes no other word than its own.
+                    const bool press = hud.promptSubmit || !refused;
+                    app::CMatchHost::InjectButton(press ? XBJam::INPUT_BUTTON_Y : XBJam::INPUT_BUTTON_B);
+                    refused = refused || !hud.promptSubmit;
+                } else if (hud.quarrelPrompts && !hud.rows.empty()) {
+                    const std::string word(g->RetTutorialWord(0));
+                    app::CMatchHost::InjectText(refused ? word : word.substr(0, 1));
                 }
             } else if (!g->RetTutorialSuspended() && hud.promptTransfer) {
                 app::CMatchHost::InjectButton(app::CMatchHost::RetTransferSize() < 2 ? XBJam::INPUT_BUTTON_DPAD_UP
@@ -329,6 +331,8 @@ TEST(TutorialPlaysFromTheMenus) {
     CHECK(finished);
     CHECK_EQ(transfers, 2);
     CHECK(marked > 0);
+    CHECK(refused);
+    CHECK_EQ(backups, 1);  // quarrel 7 asks for one
     CHECK_EQ(g->RetGameWinner(), 0);
     Shutdown();
 }
@@ -402,6 +406,27 @@ std::string NoWord() {
 
 }  // namespace
 
+// A computer that is outnumbered and has a backup troop calls it before the letters are dealt.
+TEST(ComputerCallsItsBackupTroop) {
+    if (!HaveAssets("ComputerCallsItsBackupTroop")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int attacker, int defender) {
+        if (attacker != 0) return false;
+        app::CMatchHost::RetGame()->RetMap().RetPlayerData().AddSpoilsOfWar(defender, 50);
+        return true;
+    }));
+    const game::CMap& map = app::CMatchHost::RetGame()->RetMap();
+    const int defender = map.RetTerritory(app::match::H().moveTo).RetOwnership();
+    const int before = map.RetTerritory(app::match::H().moveTo).RetNumTroops();
+    const int left = map.RetPlayerData().RetPowerups(defender);
+    CHECK(before < game::kMaxTroops);
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    CHECK_EQ(map.RetTerritory(app::match::H().moveTo).RetNumTroops(), before + 1);
+    CHECK(map.RetPlayerData().RetPowerupUsed(defender));
+    CHECK_EQ(map.RetPlayerData().RetPowerups(defender), left - 1);
+    Shutdown();
+}
+
 // Three bad words: the letters lock for 1 and then 2 seconds, and the third one concedes.
 TEST(QuarrelThirdBadWordConcedes) {
     if (!HaveAssets("QuarrelThirdBadWordConcedes")) return;
@@ -422,6 +447,29 @@ TEST(QuarrelThirdBadWordConcedes) {
     CHECK(Quarrel().result.eWinner == game::EQuarrelWinner::Defender);
     // Nobody fights over a surrender: straight back to the map.
     CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f);
+    Shutdown();
+}
+
+// Holding B takes out a letter, half a second later the next, and then twenty a second.
+TEST(HoldingBClearsTheWord) {
+    if (!HaveAssets("HoldingBClearsTheWord")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    SInput in;
+    in.typed = Quarrel().rack.substr(0, 3);
+    app::match::UpdateQuarrel(in, 1.0f / 60);
+    const size_t typed = Quarrel().entry.RetWord().size();
+    CHECK(typed >= 2);
+    in = {};
+    in.b = in.deleteHeld = true;
+    app::match::UpdateQuarrel(in, 1.0f / 60);
+    in.b = false;
+    CHECK_EQ(Quarrel().entry.RetWord().size(), typed - 1);
+    for (int i = 0; i < 27; ++i) app::match::UpdateQuarrel(in, 1.0f / 60);
+    CHECK_EQ(Quarrel().entry.RetWord().size(), typed - 1);
+    for (int i = 0; i < 5; ++i) app::match::UpdateQuarrel(in, 1.0f / 60);
+    CHECK_EQ(Quarrel().entry.RetWord().size(), typed - 2);
     Shutdown();
 }
 

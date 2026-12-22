@@ -394,6 +394,11 @@ void UpdateLevelView(float dt) {
         if (state != s.lastGameState) {
             int camera = RetCameraStateFor(s.lastGameState, state);
             s.lastGameState = state;
+            if (state == game::EGameState::StartTurn || state == game::EGameState::EndTurn) {
+                const game::SGameOptions& options = s.game->RetOptions();
+                s.levelCamera->SetLocalTurn(options.bLocalMultiplayer ||
+                                            s.game->RetMap().RetPlayerData().RetCurrentOwner() == options.iLocalOwner);
+            }
             // CGame::EnterState 0x8218e87c: the level's fly-through, if any.
             if (camera == CGameCamera::kOrbit && s.levelCamera->HasTrack()) camera = CGameCamera::kTrack;
             if (camera >= 0) s.levelCamera->SetState(camera);

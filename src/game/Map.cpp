@@ -635,13 +635,12 @@ void CMap::AttackerWins(int iFrom, int iTo) {
     ClearExhausted();  // 0x821bf0b0
 }
 
-// 0x821bfd08 (busy territories, +0x64, are skipped; the rules model has
-// none).
+// 0x821bfd08: squads that were part of a transfer this turn (+0x64) are skipped.
 std::vector<std::pair<int, int>> CMap::RetAttackLinks(int iOwner) const {
     std::vector<std::pair<int, int>> aLinks;
     for (int i = 0; i < RetNumTerritories(); ++i) {
         const CTerritory& src = m_aTerritories[i];
-        if (src.m_iOwner != iOwner) continue;
+        if (src.m_iOwner != iOwner || src.m_bUsed) continue;
         for (int j = 0; j < RetNumTerritories(); ++j) {
             const CTerritory& dst = m_aTerritories[j];
             if (src.CanAttack(dst.m_sName, m_bChallengeMode, dst.m_iOwner) && dst.m_iOwner != src.m_iOwner)

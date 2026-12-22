@@ -32,6 +32,7 @@ constexpr float kTextScale = 0.4f;         // 0x82002534
 constexpr float kWrapWidth = 200.0f;       // 0x821d2c88
 constexpr float kBlinkOn = 0.3f;           // 0x82002530
 constexpr float kBlinkPeriod = 0.5f;       // 0x82002528
+constexpr char32_t kConfirm = 0x2160;      // the A button in the font, at the end of a tip
 constexpr int kTreeDepth = -100;           // over the scenes' own render objects
 
 // 0x827e5860: the play pal's actions and their animations.
@@ -45,39 +46,35 @@ std::string Filled(std::string text, const std::string& word) {
     return text;
 }
 
-std::vector<std::u32string> Wrap(XBJam::CBitmapText& measure, const std::string& text) {
-    const auto width = [&](const std::u32string& line) {
-        std::string utf8;
-        for (char32_t c : line) {
-            if (c < 0x80) utf8 += static_cast<char>(c);
-            else if (c < 0x800) utf8 += {static_cast<char>(0xC0 | (c >> 6)), static_cast<char>(0x80 | (c & 0x3F))};
-            else utf8 += {static_cast<char>(0xE0 | (c >> 12)), static_cast<char>(0x80 | ((c >> 6) & 0x3F)),
-                          static_cast<char>(0x80 | (c & 0x3F))};
-        }
-        measure.SetText(utf8);
-        return measure.RetTextSize().x * kTextScale;
+// 0x821d2c88: a row ends before the word that makes it too wide, counting the letters without the
+// space between them, or where the text says so. A word before such a break is never too wide.
+std::vector<std::u32string> Wrap(const XBJam::CBitmapFont& font, const std::string& text) {
+    const auto width = [&font](char32_t c) {
+        const XBJam::STextureImage* image = font.RetTexture()->RetImage(font.RetImageForChar(c));
+        return image ? static_cast<float>(image->width) * kTextScale : 0.0f;
     };
     std::vector<std::u32string> lines;
-    std::u32string line, word;
-    const std::u32string all = XBJam::DecodeUtf8(text) + U'\n';
-    for (char32_t c : all) {
-        if (c != U' ' && c != U'\n') {
-            word += c;
-            continue;
-        }
-        const std::u32string joined = line.empty() ? word : line + U' ' + word;
-        if (!line.empty() && width(joined) > kWrapWidth) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = joined;
-        }
-        word.clear();
-        if (c == U'\n' && !line.empty()) {
+    std::u32string line;
+    float x = 0.0f;
+    const std::u32string all = XBJam::DecodeUtf8(text);
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (all[i] == U'\n') {
             lines.push_back(line);
             line.clear();
+            x = 0.0f;
+            continue;
         }
+        line += all[i];
+        x += width(all[i]);
+        const bool wordEnds = i + 1 == all.size() || all[i + 1] == U' ';
+        const size_t space = line.rfind(U' ');
+        if (x <= kWrapWidth || !wordEnds || space == std::u32string::npos) continue;
+        i -= line.size() - 1 - space;  // back to the space
+        lines.push_back(line.substr(0, space));
+        line.clear();
+        x = 0.0f;
     }
+    lines.push_back(line);
     return lines;
 }
 
@@ -109,6 +106,7 @@ struct CPlayPalView::SImpl {
     XBJam::CTexture* general = nullptr;
     std::vector<XBJam::CSprite*> parts;
     std::vector<XBJam::CBitmapText*> texts;
+    XBJam::CBitmapText* confirm = nullptr;  // 0x8284cc3c
     std::vector<std::u32string> lines;
     std::string key;  // the line laid out
     int length = 0;
@@ -217,28 +215,49 @@ struct CPlayPalView::SImpl {
         return bold ? bold : CGameGlobals::RetBlackFont();
     }
 
-    // 0x821d2c88: wraps the line and makes one text per row.
-    void LayOut(const std::string& textKey, const std::string& word) {
-        if (textKey == key) return;
-        key = textKey;
+    void DestroyTexts() {
         for (XBJam::CBitmapText* t : texts) rm.DestroyBitmapText(t);
         texts.clear();
+        if (confirm) rm.DestroyBitmapText(confirm);
+        confirm = nullptr;
+    }
+
+    XBJam::CBitmapText* MakeRow(XBJam::CBitmapFont* font, const std::u32string& text) {
+        XBJam::CBitmapText* t = rm.CreateBitmapText(bubble, font, Encode(text));
+        t->SetScale(XBJam::Vec2{kTextScale, kTextScale});
+        t->SetDepth(-1);
+        return t;
+    }
+
+    // 0x821d2c88: wraps the line and makes one text per row, each typed from where the whole row,
+    // in the middle of the bubble, begins. A tip ends in the button that answers it, in place of
+    // its last letter (the texts have a full stop too many there).
+    void LayOut(const std::string& textKey, const std::string& word, bool tip) {
+        if (textKey == key) return;
+        key = textKey;
+        DestroyTexts();
         lines.clear();
         length = 0;
         XBJam::CBitmapFont* font = RetFont();
         if (key.empty() || !font) return;
-        XBJam::CBitmapText* measure = rm.CreateBitmapText(bubble, font, "");
-        lines = Wrap(*measure, Filled(CGameGlobals::RetGameText().get(key), word));
-        rm.DestroyBitmapText(measure);
+        lines = Wrap(*font, Filled(CGameGlobals::RetGameText().get(key), word));
         const float height = static_cast<float>(font->RetSize()) * 0.8f;
         const float first = (static_cast<float>(lines.size()) * height - 26.0f - 20.0f) * kTextScale * -0.5f - 10.0f;
         for (size_t i = 0; i < lines.size(); ++i) {
-            XBJam::CBitmapText* t = rm.CreateBitmapText(bubble, font, "");
-            t->SetPosition({0.0f, first + static_cast<float>(i) * height * kTextScale});
-            t->SetScale(XBJam::Vec2{kTextScale, kTextScale});
-            t->SetAnchor({0.5f, 0.5f});
-            t->SetDepth(-1);
+            const bool last = tip && i + 1 == lines.size();
+            XBJam::CBitmapText* t = MakeRow(font, last ? lines[i] + kConfirm : lines[i]);
+            const float half = t->RetTextSize().x * kTextScale * 0.5f;
+            const float y = first + static_cast<float>(i) * height * kTextScale;
+            t->SetPosition({-half, y});
+            t->SetAnchor({0.0f, 0.5f});
             texts.push_back(t);
+            if (last) {
+                confirm = MakeRow(font, std::u32string(1, kConfirm));
+                confirm->SetPosition({half, y});
+                confirm->SetAnchor({1.0f, 0.5f});
+                confirm->SetVisible(false);
+                if (!lines[i].empty()) lines[i].pop_back();
+            }
             length += static_cast<int>(lines[i].size());
         }
     }
@@ -258,16 +277,14 @@ struct CPlayPalView::SImpl {
             const float size = pulses ? 1.05f + 0.0222f * std::fabs(std::cos(pulse) - 1.0f) : 1.0f;
             balloon->SetScale(XBJam::Vec2{size, size});
         }
-        // A tip that waits for A ends in a blinking arrow.
-        blink = std::fmod(blink + dt, kBlinkPeriod);
-        const bool arrow = pal.waitForConfirm && pal.bubble == EPlayPalBubble::Shown && blink < kBlinkOn;
+        // The button blinks once the tip has been typed.
+        blink = pal.bubble == EPlayPalBubble::Shown ? std::fmod(blink + dt, kBlinkPeriod) : 0.0f;
+        if (confirm) confirm->SetVisible(pal.bubble == EPlayPalBubble::Shown && blink < kBlinkOn);
         int left = pal.bubble == EPlayPalBubble::PopIn ? 0 : pal.chars;
         for (size_t i = 0; i < texts.size() && i < lines.size(); ++i) {
             const int n = std::min<int>(left, static_cast<int>(lines[i].size()));
             left -= n;
-            std::u32string shown = lines[i].substr(0, static_cast<size_t>(std::max(n, 0)));
-            if (arrow && i + 1 == texts.size()) shown += U" >";
-            const std::string utf8 = Encode(shown);
+            const std::string utf8 = Encode(lines[i].substr(0, static_cast<size_t>(std::max(n, 0))));
             if (XBJam::DecodeUtf8(utf8) != texts[i]->RetText()) texts[i]->SetText(utf8);
         }
     }
@@ -294,7 +311,7 @@ CPlayPalView::CPlayPalView(XBJam::CRenderManager& manager) : mp(std::make_unique
 }
 
 CPlayPalView::~CPlayPalView() {
-    for (XBJam::CBitmapText* t : mp->texts) mp->rm.DestroyBitmapText(t);
+    mp->DestroyTexts();
     for (XBJam::CSprite* s : mp->parts) mp->rm.DestroySprite(s);
     if (mp->balloon) mp->rm.DestroySprite(mp->balloon);
     mp->rm.DestroyRenderTree(mp->bubble);
@@ -304,7 +321,8 @@ CPlayPalView::~CPlayPalView() {
 
 void CPlayPalView::Update(float dt, script::CPlayPalTips& pal) {
     const script::SPlayPal& state = pal.RetState();
-    mp->LayOut(!state.text.empty() ? state.text : state.tips.empty() ? std::string() : state.tips.front(), state.word);
+    mp->LayOut(!state.text.empty() ? state.text : state.tips.empty() ? std::string() : state.tips.front(), state.word,
+               state.waitForConfirm);
     const bool ready = mp->action == EAction::Idle || mp->action == EAction::Fidget || mp->action == EAction::Talk;
     pal.Update(dt, ready, mp->length);
     mp->Animate(dt, pal.RetState());

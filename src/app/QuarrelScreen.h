@@ -58,6 +58,8 @@ struct SQuarrelUi {
     SQuarrelText wrongText, strikeText, noticeText;
     EQuarrelState state = EQuarrelState::NoState;
     float stateTime = 0.0f;
+    float cursorRepeat = 0.0f, deleteRepeat = 0.0f;  // +0x3a8, +0x50: until a held button acts again
+    float stripX = 0.0f;  // +0xfc: the strips behind the words of a quarrel of all the players
     std::shared_ptr<CSpeechBubble> bubbles[2];  // +0x550, +0x554
     float bubbleTime = 0.0f;   // +0x6c, since the shouting squad stopped or started again
     bool bubbleStopped = false;  // the defender's shout is over
@@ -67,6 +69,7 @@ struct SQuarrelUi {
     std::vector<std::string> scripts;  // the ceremonies after it (+0x78)
     bool zoomed = false;       // the face-off moved the camera to the two squads
     float backupWindow = 0.0f;  // seconds left to call a backup troop (+0x3dc)
+    bool backupOpened = false;  // +0x560
     float promptX = 0.0f;       // where the prompts are
     bool suspended = false;
     bool surrendered = false;  // LT+RT, or a third bad word
@@ -117,6 +120,8 @@ void SquadAction(int side, int action, int count = game::kMaxTroops, float step 
 // CGameCamera::SetFocused, for the camera of the match.
 void FocusCamera(bool focused);
 void HoldCards(int side, bool hold = true);
+// Whoever of a territory holds a card loses it.
+void DropCards(int territory);
 void PutCardsDown();
 // A computer player's word from the rack.
 std::string AIWord(int owner, const std::string& rack, int maxLetters);

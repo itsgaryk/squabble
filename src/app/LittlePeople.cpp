@@ -16,7 +16,13 @@ namespace {
 
 constexpr float kDegreesToRadians = 0.0174533f;  // 0x82008d30
 constexpr int kNoSound = 20;                       // action table: no voice
-constexpr int kIdle01 = 6, kIdle02 = 7, kIdle03 = 8, kIdleBlink = 52;  // animation ids
+// Animation ids.
+constexpr int kIdle01 = 6, kIdle02 = 7, kIdle03 = 8, kIdleBlink = 52;
+constexpr int kHoldIdle = 33, kHoldIdleBlink = 53;
+constexpr std::array<int, 4> kVictoryAnimations = {0, 1, 3, 28};    // 0x821b1ac0, in 0x3e
+constexpr std::array<int, 4> kRestlessAnimations = {0, 1, 21, 48};  // at 0x821b2e98
+constexpr float kSlowest = 0.75f, kSpeedRange = 0.5f;  // 0x820086e4, 0x82002528: times the speed
+constexpr int kFidgetAction = 0x11;
 constexpr int kQuickReady = 73;                    // action 0x49 after walking
 constexpr float kFrameRate = 60.0f;
 constexpr int kThrowFrame = 9;                     // at 0x821b3828
@@ -53,7 +59,7 @@ constexpr std::array<float, 12> kLevelPersonScale = {0.17f, 0.17f, 0.17f, 0.14f,
                                                      0.17f, 0.17f, 0.17f, 0.18f, 0.17f, 0.17f};
 constexpr std::array<float, 12> kLevelSpacing = {9, 9, 9, 8, 9, 6, 9, 9, 9, 10, 9, 9};
 
-// 0x827e5860: {animation, loop, random delay, sound, wait frames, random idle, +0x15, next}
+// 0x827e5860: {animation, loop, random delay, sound, wait frames, random frame, random speed, next}
 constexpr std::array<SLittleAction, kNumLittleActions> kActions = {{
     {42, false, 0.0f, 3, 0, false, false, 16},  // 0
     {43, false, 0.5f, 20, 60, false, false, 16},  // 1
@@ -397,6 +403,8 @@ struct CLittlePeopleView::SGuy {
     float delay = 0;               // +0x24 start delay of the pending action
     int animation = -1;            // +0x48
     bool loop = false;             // +0x50
+    int next = little_action::kNone;  // +0x1c the action after an animation that does not loop
+    bool charredShown = false;     // the skin that `data` is for
     float frame = 0;               // +0x4c
     int shownFrame = -1;           // +0x5c
     bool finished = false;
@@ -614,7 +622,7 @@ void CLittlePeopleView::SetHolding(SGuy& guy, bool holding) {
     const SLittleAction& a = RetLittleAction(guy.action, holding);
     guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
     if (!IsThrow(guy.action) && RetShoutFrame(guy.action) < 0) PlayVoice(guy);
-    if (a.animation != guy.animation) StartAnimation(guy, a.animation, a.loop);
+    StartAnimation(guy, a.animation, a.loop, a.randomFrame, a.randomSpeed);
 }
 
 // 0x821b27e8 (CLittleGuy::SetAction): the action starts after its random delay.
@@ -628,6 +636,16 @@ void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     }
     guy.pendingAction = little_action::kNone;
     guy.action = action;
+    if (action == kFidgetAction) {  // 0x821b2018: they only say something
+        PlayVoice(guy);
+        return;
+    }
+    guy.next = a.next;
+    if (action == little_action::kRestless) {  // 0x821b22b0
+        guy.charred = false;
+        StartAnimation(guy, kRestlessAnimations[0], false, false, true);
+        return;
+    }
     guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
     guy.charred = action == little_action::kCharred;
     guy.blinked = false;
@@ -639,7 +657,8 @@ void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     // shout sounds on the frame that it stops at.
     if (RetShoutFrame(action) >= 0) guy.freezes = true;
     else if (!IsThrow(action)) PlayVoice(guy);
-    StartAnimation(guy, a.animation, a.loop);
+    StartAnimation(guy, a.animation, a.loop, a.randomFrame, a.randomSpeed);
+    if (action == little_action::kVictory) PickAnimation(guy);
 }
 
 void CLittlePeopleView::PlayVoice(const SGuy& guy) {
@@ -648,18 +667,53 @@ void CLittlePeopleView::PlayVoice(const SGuy& guy) {
         mPlaySound(kVoices[static_cast<size_t>(guy.skin)][static_cast<size_t>(sound)]);
 }
 
-// 0x821b12d8: set the animation
-void CLittlePeopleView::StartAnimation(SGuy& guy, int animation, bool loop) {
+// 0x821b12d8: set the animation. One that plays already carries on.
+void CLittlePeopleView::StartAnimation(SGuy& guy, int animation, bool loop, bool randomFrame, bool randomSpeed) {
+    if (guy.animation == animation && guy.data && guy.charred == guy.charredShown) return;
     guy.animation = animation;
+    guy.charredShown = guy.charred;
     guy.loop = loop;
     guy.frame = 0;
-    guy.speed = 1.0f;
+    guy.speed = randomSpeed ? kSlowest + RandFloat(kSpeedRange) : 1.0f;
     guy.shownFrame = -1;
-    guy.finished = false;
     // 0x821b27e8: the charred have a skin of their own.
     const ELittleSkin skin = !guy.charred ? guy.skin
                              : guy.skin == ELittleSkin::Alien ? ELittleSkin::CharredAlien : ELittleSkin::Charred;
     guy.data = RetAnimation(skin, animation);
+    if (randomFrame && guy.data && guy.data->RetNumFrames() > 1)
+        guy.frame = RandFloat(static_cast<float>(guy.data->RetNumFrames() - 1));
+}
+
+// Part of 0x821b3548 and 0x821b1ac0: some actions choose their animation again after each loop.
+void CLittlePeopleView::PickAnimation(SGuy& guy) {
+    const auto start = [&](int animation) {
+        if (animation == guy.animation) return;
+        StartAnimation(guy, animation, true, false, false);
+        guy.next = little_action::kNone;
+    };
+    switch (guy.action) {
+    case little_action::kIdle: case 0xc: case 0xd: case little_action::kStand: {
+        const int roll = RandInt(100);
+        start(roll < 50 ? kIdle01 : roll < 80 ? kIdle02 : kIdle03);
+        break;
+    }
+    case little_action::kVictory:
+        start(kVictoryAnimations[static_cast<size_t>(RandInt(100) / 25)]);
+        break;
+    case little_action::kTerritoryIdle:
+        // Now and then a blink.
+        start(guy.holding ? kHoldIdle : kIdle01);
+        if (RandInt(100) < 25) start(guy.holding ? kHoldIdleBlink : kIdleBlink);
+        break;
+    case little_action::kRestless: {
+        int animation = guy.animation;
+        while (animation == guy.animation)
+            animation = kRestlessAnimations[static_cast<size_t>(RandInt(static_cast<int>(kRestlessAnimations.size())))];
+        StartAnimation(guy, animation, false, false, true);
+        break;
+    }
+    default: break;
+    }
 }
 
 // 0x821b0fd0: SetBillboardData
@@ -904,27 +958,15 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
         return;
     }
     if (guy.frame >= static_cast<float>(numFrames)) {
-        const SLittleAction& a = RetLittleAction(guy.action, guy.holding);
-        if (guy.loop) {
+        if (guy.loop || guy.action == little_action::kRestless) {
             guy.frame = std::fmod(guy.frame, static_cast<float>(numFrames));
             if (IsThrow(guy.action)) guy.thrown = false;
             guy.blinked = false;
-            if (a.randomIdle && guy.action == little_action::kTerritoryIdle) {
-                // 0x4a: Idle01, now and then a blink.
-                StartAnimation(guy, RandInt(100) < 25 ? kIdleBlink : kIdle01, true);
-            } else if (a.randomIdle) {
-                const int roll = RandInt(100);
-                const int next = roll < 50 ? kIdle01 : (roll < 80 ? kIdle02 : kIdle03);
-                if (next != guy.animation) StartAnimation(guy, next, true);
-            }
+            PickAnimation(guy);
         } else {
             guy.frame = static_cast<float>(numFrames - 1);
-            guy.finished = true;
-            // Next action; 0x53/0x54 (card hand-over) and the drop-in's chain
-            // end on the territory idle.
-            int next = a.next;
-            if (next >= kNumLittleActions - 2 && next != little_action::kNone) next = little_action::kTerritoryIdle;
-            if (next != little_action::kNone) StartAction(guy, next, false);
+            if (!guy.finished && guy.next != little_action::kNone) StartAction(guy, guy.next, true);
+            else guy.finished = true;
         }
     }
     const int shown = std::clamp(static_cast<int>(guy.frame), 0, numFrames - 1);
@@ -1003,8 +1045,8 @@ void CLittlePeopleView::Jump(SGuy& guy, int territory) {
     guy.action = little_action::kMovement;
     guy.pendingAction = little_action::kNone;
     guy.frozen = guy.freezes = false;
-    StartAnimation(guy, kJumpAnimation, false);
-    guy.speed = 0.75f + RandFloat(0.5f);
+    guy.next = little_action::kNone;
+    StartAnimation(guy, kJumpAnimation, false, false, true);
 }
 
 // 0x821b2cf0
@@ -1232,14 +1274,18 @@ void CLittlePeopleView::PlayAllAction(int action) {
 
 // 0x821bcbe8
 void CLittlePeopleView::Fidget(int owner) {
-    std::vector<SGuy*> team;
+    std::vector<STerritory*> team;
+    int count = 0;
     for (auto& t : mTerritories) {
-        if (t.owner != owner) continue;
-        for (auto& guy : t.guys) team.push_back(guy.get());
+        if (t.owner != owner || t.guys.empty()) continue;
+        team.push_back(&t);
+        count += static_cast<int>(t.guys.size());
     }
     if (team.empty()) return;
-    const int count = static_cast<int>(team.size());
-    for (int n = std::max(1, count * 10 / 100); n > 0; --n) StartAction(*team[RandInt(count)], 0x11, true);
+    for (int n = std::max(1, count * 10 / 100); n > 0; --n) {
+        STerritory& t = *team[static_cast<size_t>(RandInt(static_cast<int>(team.size())))];
+        StartAction(*t.guys[static_cast<size_t>(RandInt(static_cast<int>(t.guys.size())))], kFidgetAction, true);
+    }
 }
 
 }  // namespace app

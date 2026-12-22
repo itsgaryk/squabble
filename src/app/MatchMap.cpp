@@ -99,12 +99,8 @@ EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
         return i == h.moveTo ? EVisual::Defender : EVisual::Unselectable;
     }
     if (!turn) return EVisual::Normal;
-    const int current = g.RetCurrentPlayer();
-    const game::CTerritory& t = map.RetTerritory(i);
-    if (source < 0) {  // 0x821bb068
-        const bool can = t.RetOwnership() == current && t.RetNumTroops() > 1 && !t.RetIsExhausted();
-        return can ? EVisual::Selectable : EVisual::Unselectable;
-    }
+    if (source < 0)  // 0x821bb068
+        return map.IsSelectable(i, g.RetCurrentPlayer()) ? EVisual::Selectable : EVisual::Unselectable;
     if (i == source) return EVisual::Selected;  // 0x821bb1b0
     const game::ESelectionType type = map.RetSelectionType(source, i);
     const bool can = (type == game::ESelectionType::Attack && g.CanAttack(source, i)) ||
@@ -306,8 +302,6 @@ void RefuseTerritory(int territory) { gRefused = territory; }
 
 // The territories, their flags and the selector arrow, from where the match stands.
 void UpdateMapPresentation(float dt) {
-    static float flash = 0.0f;
-    flash = std::fmod(flash + dt, 0.5f);
     SHost& h = H();
     CLevelView* view = CGameGlobals::RetLevelView();
     game::CGame* g = Game();
@@ -341,9 +335,7 @@ void UpdateMapPresentation(float dt) {
         if (people && now != before && now == EVisual::Selected) people->PlayTerritoryAction(i, 0x14);
         if (people && now != before && before == EVisual::Refused) people->PlayTerritoryAction(i, 0x15);
         if (people) people->SetTerritoryRaise(i, view->RetTerritoryRaise(i));
-        // Game.SetTerritoryFlashing. The blink is squabble's own: the original's is CGame's (0x82187d80).
-        const bool blinkOff = CGameGlobals::RetGameHost().RetTerritoryFlashing(i) && flash >= 0.25f;
-        view->SetTerritoryTroops(i, blinkOff ? 0 : map.RetTerritory(i).RetNumTroops());
+        view->SetTerritoryTroops(i, map.RetTerritory(i).RetNumTroops());
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);

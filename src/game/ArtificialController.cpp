@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "game/Random.h"
 #include "game/WordList.h"
@@ -212,37 +213,45 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
 // opens when either side holds a powerup and has room for one more troop;
 // each frame both players decide (CPlayer vtable +0x28, attacker first) and
 // a played backup troop joins its territory (message 0x1c -> 0x821bbe68).
-void CArtificialController::PlayPowerups(CGame& game, int iFrom, int iTo) {
-    CMap& map = game.RetMap();
-    const CPlayerData& playerData = map.RetPlayerData();
-    const int aiTerritory[2] = {iFrom, iTo};
-    int aiOwner[2];
-    CPlayerArtificial* apPlayer[2];
-    bool bOpen = false;
-    for (int i = 0; i < 2; ++i) {
-        aiOwner[i] = map.RetTerritory(aiTerritory[i]).RetOwnership();
-        apPlayer[i] = RetPlayer(aiOwner[i]);
-        if (playerData.RetHasPowerup(aiOwner[i]) &&
-            map.RetTerritory(aiTerritory[i]).RetNumTroops() < kMaxTroops)
-            bOpen = true;
-    }
+bool CArtificialController::OpenPowerupWindow(CGame& game, int iFrom, int iTo, const ABackupRequired& abRequired) {
     // In the tutorial the window opens only when a backup is required.
-    if (!bOpen || game.RetOptions().bTutorial) return;
+    if (game.RetOptions().bTutorial && std::none_of(abRequired.begin(), abRequired.end(), [](bool b) { return b; }))
+        return false;
+    const CMap& map = game.RetMap();
+    const auto canCall = [&map](int iTerritory) {
+        const CTerritory& t = map.RetTerritory(iTerritory);
+        return map.RetPlayerData().RetHasPowerup(t.RetOwnership()) && t.RetNumTroops() < kMaxTroops;
+    };
+    if (!canCall(iFrom) && !canCall(iTo)) return false;
     // Skill strengths are those of the attacker's last decision (as in the
     // original, nothing recalculates them for the quarrel).
-    for (int i = 0; i < 2; ++i)
-        if (apPlayer[i]) apPlayer[i]->StartQuarrel(aiTerritory[i], aiTerritory[1 - i]);
-    for (float fTime = 0.0f; fTime < kPowerupWindow; fTime += kFrameTime) {
-        for (int i = 0; i < 2; ++i) {
-            if (!apPlayer[i]) continue;
-            CPlayerArtificial::SPowerupContext ctx;
-            ctx.iOpponent = aiOwner[1 - i];
-            const CPlayerArtificial* pOpponent = apPlayer[1 - i];
-            ctx.iOpponentPersona = pOpponent ? pOpponent->RetPersona() : kPersonaHuman;
-            if (apPlayer[i]->UpdatePowerup(map, m_rng, ctx, kFrameTime))
-                map.AddBackupTroop(aiTerritory[i]);
-        }
+    if (CPlayerArtificial* p = RetPlayer(map.RetTerritory(iFrom).RetOwnership())) p->StartQuarrel(iFrom, iTo);
+    if (CPlayerArtificial* p = RetPlayer(map.RetTerritory(iTo).RetOwnership())) p->StartQuarrel(iTo, iFrom);
+    return true;
+}
+
+int CArtificialController::UpdatePowerups(CGame& game, int iFrom, int iTo, float fDeltaTime,
+                                          const ABackupRequired& abRequired) {
+    CMap& map = game.RetMap();
+    int iCalled = 0;
+    for (const auto [iOwn, iOther] : {std::pair{iFrom, iTo}, std::pair{iTo, iFrom}}) {
+        CPlayerArtificial* p = RetPlayer(map.RetTerritory(iOwn).RetOwnership());
+        if (!p) continue;
+        CPlayerArtificial::SPowerupContext ctx;
+        ctx.iOpponent = map.RetTerritory(iOther).RetOwnership();
+        const CPlayerArtificial* pOpponent = RetPlayer(ctx.iOpponent);
+        ctx.iOpponentPersona = pOpponent ? pOpponent->RetPersona() : kPersonaHuman;
+        ctx.bTutorial = game.RetOptions().bTutorial;
+        ctx.bBackupRequired = abRequired[map.RetTerritory(iOwn).RetOwnership()];
+        if (p->UpdatePowerup(map, m_rng, ctx, fDeltaTime) && map.AddBackupTroop(iOwn)) ++iCalled;
     }
+    return iCalled;
+}
+
+void CArtificialController::PlayPowerups(CGame& game, int iFrom, int iTo) {
+    if (!OpenPowerupWindow(game, iFrom, iTo)) return;
+    for (float fTime = 0.0f; fTime < kPowerupWindow; fTime += kFrameTime)
+        UpdatePowerups(game, iFrom, iTo, kFrameTime);
 }
 
 SAnagramOptions CArtificialController::RetAnagramOptions(const CGame& game) const {

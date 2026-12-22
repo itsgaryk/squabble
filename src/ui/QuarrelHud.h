@@ -50,7 +50,13 @@ constexpr float kBackupY = 90.0f;       // 0x82008d1c
 
 inline float RetY(const SPrompt& prompt, const SHudModel& m) { return prompt.y + (m.promptsLow ? kMultiDown : 0.0f); }
 inline bool RetShown(const SPrompt& prompt, const SHudModel& m) {
-    return m.promptX != 0.0f && (prompt.action != pointer::EPrompt::Concede || m.promptConcede);
+    if (m.promptX == 0.0f) return false;
+    switch (prompt.action) {
+    case pointer::EPrompt::Concede: return m.promptConcede;
+    case pointer::EPrompt::Jumble: return m.promptJumble;      // 0x821d7ca0
+    case pointer::EPrompt::SubmitWord: return m.promptSubmit;  // 0x821d7cd4
+    default: return true;
+    }
 }
 }  // namespace quarrel_prompts
 
@@ -69,6 +75,8 @@ private:
 
     std::vector<XBJam::CBitmapText*> mQuarrelPrompts;
     std::array<SScore, 4> mScores{};
+    std::array<XBJam::CSprite*, 5> mStrips{};
+    std::array<XBJam::CSprite*, 4> mCorners{};
     XBJam::CBitmapText* mpBackup = nullptr;
 };
 

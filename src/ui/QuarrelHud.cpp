@@ -23,6 +23,18 @@ constexpr float kScoreSettledScale = 0.3f;     // 0x82002530
 constexpr float kTroopSettledScale = 0.6f;     // 0x82006d3c
 constexpr int kTroopFrame = 7;                 // Textures/HUD: one troop for each unit type, 0x821e1f04
 
+// The strips behind the words (EnterState, state 5): one pixel of Textures/HUD each.
+constexpr int kStripFrames[] = {0x31, 0x2e, 0x32, 0x2f};  // red, blue, yellow, green: at 0x821de688
+constexpr int kNoOwnerStripFrame = 0x30;
+constexpr int kStripDepth = 0x72;
+constexpr float kStripWidth = 1280.0f, kStripHeight = 60.0f;  // 0x82003ae0, 0x82008cb0
+constexpr float kStripAlpha = 0.25f;                          // 0x82006d38
+
+// The corners after a bad word (state 7): Textures/General, a quarter of the screen each.
+constexpr int kCornerFrame = 0x2a;
+constexpr int kCornerDepth = 0x23;
+constexpr float kCornerScale = 2.0f;
+
 }  // namespace
 
 CQuarrelHud::CQuarrelHud(CHudCanvas& canvas) {
@@ -34,6 +46,21 @@ CQuarrelHud::CQuarrelHud(CHudCanvas& canvas) {
             if (i != kScoreTroop)
                 score.texts[i] = canvas.MakeText("", kScoreX[i], 0.0f, kScoreSettledScale, 5, kScoreDepth);
         score.troop = canvas.MakeSprite(hudTexture, kTroopFrame, kScoreDepth);
+    }
+    for (XBJam::CSprite*& strip : mStrips) {
+        strip = canvas.MakeSprite(hudTexture, kNoOwnerStripFrame, kStripDepth);
+        if (!strip) continue;
+        strip->SetScale(XBJam::Vec2{kStripWidth, kStripHeight});
+        strip->SetColour(XBJam::Colour{1, 1, 1, kStripAlpha});
+    }
+    XBJam::CTexture* general = canvas.LoadTexture("Textures/General.xbjampack");
+    for (size_t i = 0; i < mCorners.size(); ++i) {
+        mCorners[i] = canvas.MakeSprite(general, kCornerFrame, kCornerDepth);
+        if (!mCorners[i]) continue;
+        const bool right = i % 2 == 1, bottom = i >= 2;
+        CHudCanvas::SetAnchor(mCorners[i], 0);
+        mCorners[i]->SetPosition(XBJam::Vec2{right ? 1280.0f : 0.0f, bottom ? 720.0f : 0.0f});
+        mCorners[i]->SetScale(XBJam::Vec2{right ? -kCornerScale : kCornerScale, bottom ? -kCornerScale : kCornerScale});
     }
     mpBackup = canvas.MakeText("GameOption_PlayPowerups", quarrel_prompts::kBackupX, quarrel_prompts::kBackupY,
                                kBackupScale, 5, kBackupDepth);
@@ -75,6 +102,18 @@ void CQuarrelHud::Sync(const SHudModel& m) {
         const float scale = kBackupScale + kBackupGrowth * m.backupLeft;
         mpBackup->SetScale(XBJam::Vec2{scale, scale});
         mpBackup->SetOpacity(std::clamp(kBackupFade * m.backupLeft, 0.0f, 1.0f));
+    }
+    for (size_t i = 0; i < mStrips.size(); ++i) {
+        const bool shown = on && i < m.strips.size();
+        CHudCanvas::Show(mStrips[i], shown);
+        if (!shown || !mStrips[i]) continue;
+        const int owner = m.strips[i].owner;
+        mStrips[i]->SetFrame(owner >= 0 && owner < 4 ? kStripFrames[owner] : kNoOwnerStripFrame);
+        mStrips[i]->SetPosition(XBJam::Vec2{m.stripX, m.strips[i].y});
+    }
+    for (XBJam::CSprite* corner : mCorners) {
+        CHudCanvas::Show(corner, on && m.corners > 0.0f);
+        if (corner) corner->SetColour(XBJam::Colour{1, 1, 1, m.corners});
     }
     for (size_t i = 0; i < mScores.size(); ++i)
         SyncScore(mScores[i], on && i < m.scoreRows.size() ? &m.scoreRows[i] : nullptr);

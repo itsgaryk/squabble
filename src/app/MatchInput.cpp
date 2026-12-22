@@ -56,6 +56,10 @@ SInput ReadInput() {
     in.map.fStickX = stick.x;
     in.map.fStickY = stick.y;
     in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE) || pressed(XBJam::INPUT_KEY_DELETE);
+    const auto down = [&](XBJam::EInputButton b) { return gate.IsButtonDown(b); };
+    in.deleteHeld = down(XBJam::INPUT_BUTTON_B) || down(XBJam::INPUT_KEY_BACKSPACE) || down(XBJam::INPUT_KEY_DELETE);
+    in.heldX = (in.map.bRight || down(XBJam::INPUT_BUTTON_LEFT_STICK_RIGHT) ? 1 : 0) -
+               (in.map.bLeft || down(XBJam::INPUT_BUTTON_LEFT_STICK_LEFT) ? 1 : 0);
     in.enter = pressed(XBJam::INPUT_KEY_ENTER);
     in.hover = h.pointerMoved;
     in.click = h.pointerClicked;

@@ -20,6 +20,7 @@
 //
 // The computer's answer time and what it does to its letters while it thinks
 // are CArtificialAnswer.
+#include <array>
 #include <deque>
 #include <optional>
 #include <vector>
@@ -88,7 +89,14 @@ public:
     static constexpr float kFrameTime = 1.0f / 30.0f;
     static constexpr float kPowerupWindow = 3.5f;  // 0x82007988
 
-    // Lets computer opponents call their backup troop before the quarrel.
+    // The players that the tutorial's script lets, and makes, call one (0x8284cdcc).
+    using ABackupRequired = std::array<bool, kMaxOwners>;
+    // The window opens when either side can call a backup troop (0x821da7f0). False if neither can.
+    bool OpenPowerupWindow(CGame& game, int iFrom, int iTo, const ABackupRequired& abRequired = {});
+    // One frame of the open window: the computer opponents decide, the attacker first, and may
+    // answer a troop that the other side has called. Returns how many called one.
+    int UpdatePowerups(CGame& game, int iFrom, int iTo, float fDeltaTime, const ABackupRequired& abRequired = {});
+    // The whole window at once, for a quarrel that is not shown.
     void PlayPowerups(CGame& game, int iFrom, int iTo);
 
 private:
