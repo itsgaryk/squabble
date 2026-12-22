@@ -13,6 +13,7 @@
 #include "app/MatchState.h"
 #include "app/QuarrelScreen.h"
 #include "effects/Props.h"
+#include "render/Camera.h"
 #include "game/WordList.h"
 
 namespace app::match {
@@ -23,7 +24,10 @@ namespace {
 constexpr float kBeforeWordsTime = 0.5f;     // 0x82002528
 constexpr float kDropCardsTime = 0.6f;       // 0x82006d3c
 constexpr float kAfterGestureTime = 0.4f;    // 0x82002534
-constexpr float kWordTime = 0.4f;            // 0x82002534
+constexpr float kShoutTime = 0.4f;           // 0x82002534, stopped, and then moving again
+constexpr float kBubblePopTime = 1.2f;       // at 0x821e39d0, after the defender's shout
+constexpr float kEvenPopTime = 1.1f;         // 0x3f8ccccd: equal scores wait again from here
+constexpr float kShoutSlack = 1.0f;          // if nobody is drawn to stop, the bubble still comes
 constexpr float kScoresTime = 1.0f;          // 0x82001584
 constexpr float kSuddenDeathScoresTime = 4.0f;  // 0x820084e4
 constexpr float kGestureFrameRate = 30.0f;
@@ -168,9 +172,93 @@ SGesture RetGesture(const std::string& word) {
     return {0x2a, 6};
 }
 
-float WordStateTime(int side) {
-    const SGesture gesture = RetGesture(H().quarrel.sides[side].word);
-    return static_cast<float>(gesture.frames) / kGestureFrameRate + kAfterGestureTime + kWordTime;
+// The points under the word (GameText Script_NotQuarreling_Points).
+std::string ScoreText(int score) {
+    std::string text = CGameGlobals::RetGameText().get(score == 1 ? "Script_NotQuarreling_Points_01"
+                                                                  : "Script_NotQuarreling_Points_02");
+    if (const size_t at = text.find("%s"); at != std::string::npos) text.replace(at, 2, std::to_string(score));
+    return text;
+}
+
+// 0x821d75d8 and 0x821d7780: the bubble over the squad that shouts. The local player's squad
+// speaks from the right of the screen, the other from the left.
+std::shared_ptr<CSpeechBubble> MakeBubble(int side) {
+    const SQuarrelUi& q = H().quarrel;
+    const SQuarrelSideUi& s = q.sides[side];
+    const int score = game::CWordList::RetScoreForWord(s.word);
+    const int other = game::CWordList::RetScoreForWord(q.sides[1 - side].word);
+    SSpeechBubble b;
+    b.word = s.word;
+    b.score = score;
+    b.points = ScoreText(score);
+    b.style = s.word.size() == static_cast<size_t>(game::kMaxTroops) ? 4 : RetGesture(s.word).action - kSpeechlessAction;
+    b.left = side == 0 ? q.localSide == 1 : q.localSide != 1;
+    b.front = score > other;
+    b.shoutFont = CGameGlobals::RetShoutFont();
+    b.boldFont = CGameGlobals::RetBlackFontBold();
+    if (!b.boldFont) b.boldFont = CGameGlobals::RetBlackFont();
+    const XBJam::CCamera* camera = CGameGlobals::RetGameRenderCamera();
+    if (CLittlePeopleView* people = CGameGlobals::RetLittlePeople(); people && camera) {
+        // One tail for each card holder, or for everybody when there is nothing to say.
+        int speakers = 0;
+        for (int i = 0; i < people->RetNumPeople(s.territory); ++i)
+            speakers += score == 0 || people->RetPersonHoldingCard(s.territory, i);
+        if (speakers == 0) speakers = people->RetNumPeople(s.territory);
+        for (int i = 0; i < speakers; ++i) {
+            XBJam::Vec3 at;
+            XBJam::Vec2 head, screen;
+            if (!people->RetHead(s.territory, i, &at, &head)) continue;
+            at = at + camera->RetRight() * head.x + camera->RetUpVector() * head.y;
+            if (camera->WorldToScreen(at, &screen)) b.speakers.push_back(screen);
+        }
+    }
+    return std::make_shared<CSpeechBubble>(std::move(b));
+}
+
+// The part of 0x821e39d0 that times a shout: the bubble comes once the squad has stopped on its
+// widest frame, and the squad moves again 0.4 s later. True once the shout is over.
+bool UpdateShout(int side, float dt) {
+    SQuarrelUi& q = H().quarrel;
+    CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+    const int territory = q.sides[side].territory;
+    const bool stopped = people && people->RetAnyFrozen(territory);
+    if (!q.bubbles[side]) {
+        const float late = static_cast<float>(RetGesture(q.sides[side].word).frames) / kGestureFrameRate + kShoutSlack;
+        if (!stopped && q.stateTime < late) return false;
+        q.bubbles[side] = MakeBubble(side);
+        q.bubbleTime = 0.0f;
+    }
+    q.bubbleTime += dt;
+    if (stopped) {
+        if (q.bubbleTime > kShoutTime) {
+            people->Unfreeze(territory);
+            q.bubbles[side]->StartBreathing();
+            q.bubbleTime = 0.0f;
+        }
+        return false;
+    }
+    if (q.bubbleTime <= kShoutTime) return false;
+    q.bubbles[side]->StopJitter();
+    return true;
+}
+
+// After the defender's shout the bubbles burst. True once they have.
+bool UpdateBubblePop(float dt) {
+    SQuarrelUi& q = H().quarrel;
+    q.bubbleTime += dt;
+    if (q.bubbleTime <= kBubblePopTime) return false;
+    if (!q.bubblesPopped) {
+        q.bubblesPopped = true;
+        const bool silent = q.sides[0].word.empty() && q.sides[1].word.empty();
+        if (!silent && game::CWordList::RetScoreForWord(q.sides[0].word) ==
+                           game::CWordList::RetScoreForWord(q.sides[1].word)) {
+            q.bubbleTime = kEvenPopTime;
+            return false;
+        }
+    }
+    for (const auto& bubble : q.bubbles)
+        if (bubble) bubble->Pop();
+    return true;
 }
 
 // ---- the scores of a multi-player quarrel ----
@@ -532,6 +620,7 @@ void EnterResultState(EQuarrelState state) {
         else ShoutWord(0);
         break;
     case EQuarrelState::ShowDefenderWord:
+        q.bubbleStopped = false;
         ShoutWord(1);
         break;
     case EQuarrelState::ShowWinner:
@@ -562,6 +651,8 @@ void EnterResultState(EQuarrelState state) {
 void UpdateResultState(float dt) {
     SQuarrelUi& q = H().quarrel;
     script::SQuarrelCeremonyState& cs = CGameGlobals::RetQuarrelHost().RetState();
+    for (const auto& bubble : q.bubbles)
+        if (bubble) bubble->Update(dt);
     switch (q.state) {
     case EQuarrelState::TransitionAfterBothWords:
         if (q.stateTime < kBeforeWordsTime) break;
@@ -573,7 +664,7 @@ void UpdateResultState(float dt) {
     case EQuarrelState::ShowAttackerWord:
         if (q.multi) {
             if (UpdateScores(dt)) EnterQuarrelState(EQuarrelState::ShowWinner);
-        } else if (q.stateTime >= WordStateTime(0)) {
+        } else if (UpdateShout(0, dt)) {
             EnterQuarrelState(EQuarrelState::DropDefenderCards);
         }
         break;
@@ -581,7 +672,9 @@ void UpdateResultState(float dt) {
         if (q.stateTime >= kDropCardsTime) EnterQuarrelState(EQuarrelState::ShowDefenderWord);
         break;
     case EQuarrelState::ShowDefenderWord:
-        if (q.stateTime >= WordStateTime(1)) EnterQuarrelState(EQuarrelState::ShowWinner);
+        // Once the shout is over the timer runs on to the burst.
+        if (q.bubbleStopped ? UpdateBubblePop(dt) : (q.bubbleStopped = UpdateShout(1, dt), false))
+            EnterQuarrelState(EQuarrelState::ShowWinner);
         break;
     case EQuarrelState::ShowWinner:
         if (cs.avatarWinCeremony) {  // the draw is decided

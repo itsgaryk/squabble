@@ -265,6 +265,14 @@ constexpr std::array<const char*, kNumLittleAnimations> kGenericAnimations = {
 // 0x26: as kLoseCard.
 constexpr int kDropCardQuiet = 38;
 
+// Part of 0x821b3548: the frame at which each shout (actions 0x29 to 0x2d) stops.
+int RetShoutFrame(int action) {
+    constexpr int kFrames[] = {7, 6, 10, 9, 19};
+    return action >= little_action::kSpeechless && action < little_action::kSpeechless + 5
+               ? kFrames[action - little_action::kSpeechless]
+               : -1;
+}
+
 bool IsThrow(int action) { return action >= little_action::kThrowShot && action <= little_action::kThrowLob; }
 
 // Part of 0x821b3548: the action that follows when the time of this one is over, or kNone.
@@ -356,6 +364,7 @@ struct CLittlePeopleView::SAnimation {
     };
     float fps = 30;
     std::vector<std::vector<SPart>> frames;
+    std::vector<XBJam::Vec2> heads;  // per frame, the part called "Head"
     int RetNumFrames() const { return static_cast<int>(frames.size()); }
 };
 
@@ -369,6 +378,8 @@ struct CLittlePeopleView::SGuy {
     bool holding = false;          // +0x10 holds a card: table 0x827e6300
     char letter = 0;               // +0x12 on its face
     bool thrown = false;           // +0x98 the action's one throw is done
+    bool frozen = false;           // +0x241 held on a shout's widest frame
+    bool freezes = false;          // +0x242 the shout has not got there yet
     bool aimedAt = false;          // +0x243
     bool charred = false;          // +0xa4
     bool blinked = false;          // +0x284
@@ -530,6 +541,13 @@ CLittlePeopleView::SAnimation* CLittlePeopleView::RetAnimation(ELittleSkin skin,
 
     const int numFrames = static_cast<int>(source.frameCount());
     anim->frames.resize(static_cast<size_t>(numFrames));
+    for (const engine::data::LittlePersonPart& part : source.parts) {
+        if (part.name != "Head" || part.frames.empty()) continue;
+        for (int f = 0; f < numFrames; ++f) {
+            const engine::data::LittlePersonFrame& k = part.frames[std::min<size_t>(f, part.frames.size() - 1)];
+            anim->heads.push_back({k.x, k.y});
+        }
+    }
     std::vector<std::pair<float, SAnimation::SPart>> sorted;
     for (int f = 0; f < numFrames; ++f) {
         sorted.clear();
@@ -584,7 +602,7 @@ void CLittlePeopleView::SetHolding(SGuy& guy, bool holding) {
     if (guy.action == little_action::kNone) return;
     const SLittleAction& a = RetLittleAction(guy.action, holding);
     guy.wait = static_cast<float>(a.waitFrames) / kFrameRate;
-    if (!IsThrow(guy.action)) PlayVoice(guy);
+    if (!IsThrow(guy.action) && RetShoutFrame(guy.action) < 0) PlayVoice(guy);
     if (a.animation != guy.animation) StartAnimation(guy, a.animation, a.loop);
 }
 
@@ -606,8 +624,10 @@ void CLittlePeopleView::StartAction(SGuy& guy, int action, bool withDelay) {
     if (action == kDropCardQuiet || action == little_action::kLoseCard) DropCard(guy);
     if (IsThrow(action) || action == little_action::kJumpBack) guy.thrown = false;
     if (action == little_action::kStand || action == little_action::kCower) guy.aimedAt = false;
-    // 0x821b1ac0: the voice, then the animation. Throwers shout when they throw.
-    if (!IsThrow(action)) PlayVoice(guy);
+    // 0x821b1ac0: the voice, then the animation. Throwers shout when they throw, and a squad's
+    // shout sounds on the frame that it stops at.
+    if (RetShoutFrame(action) >= 0) guy.freezes = true;
+    else if (!IsThrow(action)) PlayVoice(guy);
     StartAnimation(guy, a.animation, a.loop);
 }
 
@@ -789,7 +809,18 @@ void CLittlePeopleView::UpdateGuy(SGuy& guy, float dt) {
     }
     if (!guy.data || guy.data->frames.empty()) return;
     const int numFrames = guy.data->RetNumFrames();
+    if (guy.frozen) return;
     if (!guy.finished) guy.frame += guy.data->fps * dt;
+    if (const int stop = RetShoutFrame(guy.action);
+        guy.freezes && stop >= 0 && static_cast<int>(guy.frame) >= stop) {
+        PlayVoice(guy);
+        guy.frozen = true;
+        guy.freezes = false;
+        guy.frame = static_cast<float>(std::min(stop, numFrames - 1));
+        guy.shownFrame = std::min(stop, numFrames - 1);
+        BuildBillboards(guy);
+        return;
+    }
     if (guy.frame >= static_cast<float>(numFrames)) {
         const SLittleAction& a = RetLittleAction(guy.action, guy.holding);
         if (guy.loop) {
@@ -929,6 +960,31 @@ int CLittlePeopleView::RetPersonAction(int territory, int person) const {
     const SGuy* guy = RetPerson(territory, person);
     if (!guy) return little_action::kNone;
     return guy->pendingAction != little_action::kNone ? guy->pendingAction : guy->action;
+}
+
+// 0x821b8050
+bool CLittlePeopleView::RetAnyFrozen(int territory) const {
+    for (int i = 0; i < RetNumPeople(territory); ++i)
+        if (RetPerson(territory, i)->frozen) return true;
+    return false;
+}
+
+// 0x821b8120
+void CLittlePeopleView::Unfreeze(int territory) {
+    for (int i = 0; i < RetNumPeople(territory); ++i) RetPerson(territory, i)->frozen = false;
+}
+
+// 0x821b14a0
+bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
+    const SGuy* guy = RetPerson(territory, person);
+    if (!guy) return false;
+    *origin = guy->position + XBJam::Vec3{0.0f, mTerritories[territory].raise, 0.0f};
+    *offset = {};
+    if (guy->data && !guy->data->heads.empty()) {
+        const int frame = std::clamp(static_cast<int>(guy->frame), 0, static_cast<int>(guy->data->heads.size()) - 1);
+        *offset = guy->data->heads[static_cast<size_t>(frame)] * mfScale;
+    }
+    return true;
 }
 
 // 0x821ba340, 0x821b2ad0
