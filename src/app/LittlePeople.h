@@ -141,6 +141,13 @@ public:
     // With a `winner`, everyone else's people are taken away (0x821bd5b0).
     void Sync(const game::CMap& map, bool dropIn, int winner = -1);
     void Update(float dt);
+    // For a quarrel of two, a squad walks to its side of the join with the other one and stands
+    // in a row along it (0x821b7510); `alongZ` when the squads face each other along x.
+    void LineUp(int territory, XBJam::Vec3 join, bool alongZ);
+    // Lined up squads walk back to their places.
+    void StandDown();
+    // Territories bounce as people leave them and land on them (0x821efe80).
+    void SetBouncer(std::function<void(int, bool)> bounce) { mBounce = std::move(bounce); }
 
     // ---- API for the HUD and the game flow (DECOMP-67) ----
     // Plays an action on every person of a territory (e.g. kHighlightBounce
@@ -215,6 +222,9 @@ private:
         std::vector<std::unique_ptr<SGuy>> guys;
         int owner = -2;
         float raise = 0.0f;  // the territory is lifted out of the board on its owner's turn
+        bool linedUp = false;
+        XBJam::Vec3 join;
+        bool alongZ = false;
     };
 
     SAnimation* RetAnimation(ELittleSkin skin, int animation);
@@ -232,6 +242,8 @@ private:
     void HitPerson(int id, int kind, XBJam::Vec3 direction);
     void PlayVoice(const SGuy& guy);
     void LayOut(STerritory& territory);
+    void Jump(SGuy& guy, int territory);
+    void UpdateJump(SGuy& guy, float dt);
     std::unique_ptr<SGuy> CreateGuy(int territory, int owner, XBJam::Vec3 position);
     void DestroyGuy(SGuy& guy);
     float RandFloat(float max);
@@ -251,6 +263,7 @@ private:
     int miNextId = 1;
     std::minstd_rand mRandom{0x5157};
     std::function<void(std::string_view)> mPlaySound;
+    std::function<void(int, bool)> mBounce;
 };
 
 }  // namespace app
