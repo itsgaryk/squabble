@@ -9,6 +9,7 @@
 
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
+#include "app/MatchHost.h"
 #include "audio/SoundBank.h"
 #include "engine/Globals.h"
 #include "game/ChallengeData.h"
@@ -167,6 +168,9 @@ TEST(FrontEndStartsALocalGame) {
     CHECK_EQ(current(), std::string("CGamePlayScene"));
     CHECK(app::CGameGlobals::RetGame() != nullptr);
     CHECK(app::CGameGlobals::RetLevel() != nullptr);
+    // docs/DIFFERENCES.md, automatic-order: no word quarrel before the first turn.
+    CHECK(app::CMatchHost::RetSetup().shuffleOrder);
+    CHECK(app::CMatchHost::RetSetup().skipWhoGoesFirst);
     CGlobals::Shutdown();
     app::CGameGlobals::Uninstall();
 }

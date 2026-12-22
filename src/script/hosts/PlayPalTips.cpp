@@ -32,8 +32,8 @@ void CPlayPalTips::Confirm() {
     mState.tipTime = 0.0f;
 }
 
-// Tips without a confirmation stay up for kPlayPalTipSeconds each (the
-// play pal's reading time is not recovered).
+// Tips without a confirmation stay up for kPlayPalTipSeconds each (ESTIMATE:
+// CPlayPal 0x821d13f0 to 0x821d32f0 has the reading time).
 void CPlayPalTips::Update(float dt) {
     constexpr float kPlayPalTipSeconds = 3.0f;
     if (mState.tips.empty()) return;

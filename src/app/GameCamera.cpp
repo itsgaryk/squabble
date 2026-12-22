@@ -168,8 +168,8 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
         case kQuarrelSide:
         case kQuarrelSideFar: {
             // Case 12 / 14 (0x82197220): a low shot from one territory
-            // across to the other; 14 looks from the nearer side. The exact
-            // orbit arguments were not recovered (radius 12, +8 height).
+            // across to the other; 14 looks from the nearer side. ESTIMATE:
+            // the orbit arguments (radius 12, +8 height).
             const bool swap = state == kQuarrelSideFar && std::fabs(focus.x - focus2.x) < std::fabs(focus.z - focus2.z);
             const XBJam::Vec3 from = swap ? focus2 : focus, to = swap ? focus : focus2;
             const float len = std::max(0.001f, std::hypot(to.x - from.x, to.z - from.z));

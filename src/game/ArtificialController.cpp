@@ -48,6 +48,7 @@ SPlayerMove CArtificialController::ChooseMove(CGame& game, int iOwner) {
     return move;
 }
 
+// ESTIMATE: 0x821cd7c8 picks a base of 3, 6, 10 or 14 s, adds a random part and scales by word length.
 float CArtificialController::AnswerTime(const CPlayerArtificial* pPlayer) {
     int iThinking = pPlayer ? pPlayer->RetData().iThinking : 2;
     return 4.0f + 3.0f * static_cast<float>(iThinking) + m_rng.RetRandFloat(4.0f);

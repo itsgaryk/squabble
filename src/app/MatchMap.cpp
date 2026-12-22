@@ -15,10 +15,10 @@ using game::EGameState;
 
 namespace {
 
-// The territory flag (troop count) stands on the tile; world units, estimated from the
+// The territory flag (troop count) stands on the tile; world units. ESTIMATE from the
 // original's screenshots (Models/*Territory* are 50 x 40 wide).
 constexpr float kFlagPoleHeight = 22.0f;
-// Territory raise on the owner's turn (estimated; the original lifts the tiles by about a
+// Territory raise on the owner's turn (ESTIMATE, CTerritory::Update 0x821f0c58; the original lifts the tiles by about a
 // fifth of their width over a quarter of a second).
 constexpr float kRaiseHeight = 14.0f;
 constexpr float kRaiseSpeed = 40.0f;

@@ -36,6 +36,7 @@ int LetterFrame(char c) {
 namespace {
 
 using hud::kCardSpacing;  // card face 98 px + gap
+// ESTIMATE: the scales here, and the offsets of the letter and the score in Sync (0x821b0980).
 constexpr float kCardScale = 1.0f;
 constexpr float kLetterScale = 0.8f;
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)

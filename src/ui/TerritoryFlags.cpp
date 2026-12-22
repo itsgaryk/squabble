@@ -24,6 +24,7 @@ void CTerritoryFlags::Sync(const SHudModel& m, float time) {
         if (mk.count) mk.count->SetColour(XBJam::Colour{0.05f, 0.05f, 0.05f, 1});
         mMarkers.push_back(mk);
     }
+    // ESTIMATE: the blink, and the size and place of the pole, the flag and the count (CTerritory::Update 0x821f0c58).
     const bool blink = std::fmod(time, 0.5f) < 0.25f;
     for (size_t i = 0; i < mMarkers.size(); ++i) {
         SMarker& mk = mMarkers[i];

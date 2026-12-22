@@ -7,6 +7,7 @@
 
 namespace ui {
 
+// ESTIMATE: the scales and the places of the message and status lines (CQuarrel 0x821dda78).
 CQuarrelHud::CQuarrelHud(CHudCanvas& canvas) {
     static const char* const kQuarrelKeys[] = {
         "GameOption_Quarrel_SelectLetter", "GameOption_Quarrel_Backspace", "GameOption_Quarrel_ClearWord",

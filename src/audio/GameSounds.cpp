@@ -276,7 +276,7 @@ SLevelAmbience RetLevelAmbience(int world) {
 ESound RetQuarrelMusic(bool quarrelling, bool localMultiplayer, bool alternate) {
     if (!quarrelling) return ESound::NotQuarrelling;
     if (localMultiplayer || alternate) return ESound::QuarrelAmbience02;
-    // Deviation: retail asks for Quarrel_Ambience_01, which is in no bank, so
+    // KEEP(quarrel-music): retail asks for Quarrel_Ambience_01, which is in no bank, so
     // single-player quarrels are silent. Squabble plays Quarrel_Ambience (the
     // same Game wave 34) instead, as the owner chose.
     return ESound::QuarrelAmbience;

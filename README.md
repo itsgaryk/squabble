@@ -75,3 +75,4 @@ The game looks for assets in `$SQUABBLE_ASSETS`, or in the per-user data folder
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributors and agents follow
 [docs/WORKFLOW.md](docs/WORKFLOW.md).
+Where Squabble differs from the original on purpose is in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).

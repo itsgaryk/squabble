@@ -147,7 +147,6 @@ int CPlayerData::RetGrudgeTarget(int iOwner) const {
     return iResult;
 }
 
-// 0x821cdd08
 // SetGameReviewStat 0x821cdea0, case 9.
 void CPlayerData::AddPrisoners(int iOwner, int iPrisoners) {
     if (iOwner < 0 || iOwner >= kMaxOwners) return;
@@ -177,6 +176,7 @@ int CPlayerData::RetWordIQ(int iOwner) const {
     return iIQ < 0 ? 0 : iIQ;
 }
 
+// 0x821d6af0
 int CPlayerData::AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit) {
     if (iOwner < 0 || iOwner >= kMaxOwners || iWordScore <= 0) return 0;
     const int iSpoils = bOnSubmit ? static_cast<int>(static_cast<float>(iWordScore) * 0.2f) : iWordScore;
@@ -184,6 +184,7 @@ int CPlayerData::AwardWordSpoils(int iOwner, int iWordScore, bool bOnSubmit) {
     return iSpoils;
 }
 
+// 0x821cdd08
 void CPlayerData::AddSpoilsOfWar(int iOwner, int iSpoils) {
     SOwnerTurnData& o = m_aOwners[iOwner];
     int iTotal = o.iSpoilsOfWar + iSpoils;

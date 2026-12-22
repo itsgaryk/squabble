@@ -9,7 +9,9 @@ namespace ui {
 
 // Layout shared with the pointer hit tests.
 namespace hud {
-constexpr float kPromptX = 50.0f;             // after the slide-in (not recovered)
+// ESTIMATE: every position below. The prompts are placed by CGame 0x8218bbe8 and 0x8218daa8,
+// the cards by 0x821b0980.
+constexpr float kPromptX = 50.0f;             // after the slide-in
 // Prompt layout shared with the pointer hit tests (DECOMP-142).
 constexpr float kQuarrelPromptY = 280.0f;     // first quarrel prompt
 constexpr float kQuarrelPromptStep = 30.0f;

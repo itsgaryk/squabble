@@ -1,6 +1,7 @@
 #pragma once
 // The players' avatar rings: the player's unit portrait in place of the Xbox avatar
 // (DECOMP-110), the spoils meter round the ring (DECOMP-142) and the name.
+#include <string>
 #include <vector>
 
 #include "ui/HudModel.h"
@@ -13,6 +14,12 @@ class CSprite;
 namespace ui {
 
 class CHudCanvas;
+
+// The images that make up a unit type's portrait (ELittleSkin index, Alien .. Valkyrie).
+struct SPortrait {
+    std::string texture, head, face;
+};
+SPortrait RetPortrait(int skin);
 
 class CAvatarHud {
 public:

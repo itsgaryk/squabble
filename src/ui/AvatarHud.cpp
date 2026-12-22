@@ -14,6 +14,8 @@ namespace ui {
 
 namespace {
 
+// ESTIMATE: the meter as 32 dots, their size and radius, and the name below the ring. The original
+// animates a float meter (CAvatar +0x28, 0x82173878).
 constexpr float kMeterDots = 32.0f;
 
 // The unit types' texture packs (CPlayer skin type, 0x821c8940) and the
@@ -25,6 +27,12 @@ std::string Upper(const std::string& s) {
     return r;
 }
 }  // namespace
+
+SPortrait RetPortrait(int skin) {
+    const std::string name = kPortraitSkins[std::clamp(skin, 0, 7)];
+    const std::string up = Upper(name);
+    return {"Textures/" + name + ".xbjampack", up + "_" + up + "HEADBLANK", up + "_" + up + "FACE01NORMAL"};
+}
 
 CAvatarHud::CAvatarHud(CHudCanvas& canvas) : mCanvas(canvas) {
     XBJam::CTexture* hudTexture = canvas.LoadTexture("Textures/HUD.xbjampack");
@@ -56,15 +64,14 @@ void CAvatarHud::Sync(const SHudModel& m) {
             mAvatarRings[i]->SetPosition(XBJam::Vec2{a.x, a.y});
             mAvatarRings[i]->SetScale(XBJam::Vec2{a.scale, a.scale});
         }
-        // Portrait: the Idle animation draws the head 65 units wide with the
+        // KEEP(unit-portraits): the Idle animation draws the head 65 units wide with the
         // face 43.6 wide centred on it (LittlePeople/<Skin>Idle frame 0).
         const int skin = std::clamp(a.skin, 0, 7);
         if (mAvatarPortraitSkin[i] != skin && mAvatarHeads[i] && mAvatarFaces[i]) {
-            const std::string name = kPortraitSkins[skin];
-            XBJam::CTexture* tex = mCanvas.LoadTexture("Textures/" + name + ".xbjampack");
-            const std::string up = Upper(name);
-            const int head = tex ? tex->FindImage(up + "_" + up + "HEADBLANK") : -1;
-            const int face = tex ? tex->FindImage(up + "_" + up + "FACE01NORMAL") : -1;
+            const SPortrait portrait = RetPortrait(skin);
+            XBJam::CTexture* tex = mCanvas.LoadTexture(portrait.texture);
+            const int head = tex ? tex->FindImage(portrait.head) : -1;
+            const int face = tex ? tex->FindImage(portrait.face) : -1;
             mAvatarHeads[i]->SetTexture(tex);
             mAvatarHeads[i]->SetFrame(std::max(head, 0));
             mAvatarFaces[i]->SetTexture(tex);

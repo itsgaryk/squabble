@@ -85,6 +85,7 @@ std::string PointsText(int points) {
                       std::to_string(points));
 }
 
+// ESTIMATE: bubble and popup positions (CQuarrel 0x821dda78, bubbles 0x821d5a08).
 constexpr float kBubbleX = 1110.0f;
 constexpr float kRowY[2] = {220.0f, 390.0f};  // the attacker / defender word rows (BuildHud)
 

@@ -227,7 +227,11 @@ TEST(LocalTurnThroughTheHud) {
         }
         return app::CMatchHost::RetHud().cursor == territory;
     };
-    CHECK(moveTo(from));
+    // docs/DIFFERENCES.md, mouse: pointing at a territory moves the selector there.
+    const ui::SHudTerritory spot = app::CMatchHost::RetHud().territories[from];
+    app::CMatchHost::PushPointer(spot.x, spot.y, true, false);
+    Frames(2);
+    CHECK_EQ(app::CMatchHost::RetHud().cursor, from);
     app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
     Frames(2);
     CHECK_EQ(app::CMatchHost::RetHud().source, from);

@@ -44,6 +44,7 @@ CLevelView::CLevelView(XBJam::CRenderManager& manager, XBJam::CRenderTree3D& tre
     : mManager(manager), mpTree(&tree) {}
 
 namespace {
+// ESTIMATE: the arrow's size, height and bob (CSelector 0x821e9ff8).
 constexpr float kArrowScale = 8.0f;   // Models/SelectorArrow is about 3 units wide
 constexpr float kArrowHover = 2.0f;   // tip height above the territory's top
 }  // namespace
@@ -146,6 +147,7 @@ void CLevelView::Update(float dt) {
     };
     for (SEmitter& e : mEmitters) {
         e.particles->Update(dt);
+        // ESTIMATE: every number below (CAmbientEffectManager 0x82172f38 and the Particles/ data).
         // Particles per second, life, size and rise speed per type.
         static const float kRate[] = {2.0f, 6.0f, 3.0f};
         e.carry += kRate[e.type] * dt;

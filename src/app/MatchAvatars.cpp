@@ -13,7 +13,7 @@ namespace app::match {
 
 namespace {
 
-// The original moves the players' Xbox avatars; squabble draws a portrait ring with
+// KEEP(unit-portraits): the original moves the players' Xbox avatars; squabble draws a portrait ring with
 // the player's name. Actions (ceremonies.lua): 0 woosh on screen, 1 activate slot,
 // 2 circle, 3 fly to the corner of the player's turn-order slot.
 struct SAvatarUi {
@@ -26,6 +26,7 @@ size_t gAvatarConsumed = 0;
 
 }  // namespace
 
+// ESTIMATE: where the rings go and how long a move takes (Game.StartAvatarAction 0x821875d8).
 void UpdateAvatars(float dt) {
     game::CGame* g = Game();
     const auto& acts = CGameGlobals::RetGameHost().RetAvatarActions();

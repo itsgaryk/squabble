@@ -14,13 +14,15 @@ namespace {
 
 using hud::kPromptX;
 constexpr float kPromptStartX = -350.0f;  // CGame::CGame 0x8218bbe8
-constexpr float kPromptSlideTime = 0.3f;  // pacing (not recovered)
+constexpr float kPromptSlideTime = 0.3f;  // ESTIMATE: CGame 0x8218daa8
 constexpr float kCursorHopTime = 1.0f / 3.0f;  // 0x821ea2e0 (0x820092b8)
-constexpr float kCursorHopHeight = 28.0f;      // screen px, stands in for the 3D arc
+constexpr float kCursorHopHeight = 28.0f;      // ESTIMATE: screen px for the 3D arc of CSelector 0x821ea2e0
 constexpr float kPromptScale = 0.35f;     // 0x82003f9c
 
 }  // namespace
 
+// ESTIMATE: the positions and scales of the prompts, the banner, the rings and the transfer count
+// (CGame 0x8218bbe8).
 CMapHud::CMapHud(CHudCanvas& canvas) : mCanvas(canvas) {
     XBJam::CTexture* hudTexture = canvas.LoadTexture("Textures/HUD.xbjampack");
     mpSelect = mCanvas.MakeText("GameOption_Map_Select", kPromptX, 315.0f, kPromptScale, 4, kPromptDepth);

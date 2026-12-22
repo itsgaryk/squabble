@@ -37,7 +37,7 @@ void Log(const char* fmt, const std::string& a = {}, int b = 0) {
     XBJam::Debug_Printf(fmt, a.c_str(), b);
 }
 
-constexpr float kAIThinkDelay = 0.8f;
+constexpr float kAIThinkDelay = 0.8f;  // ESTIMATE: CPlayerArtificial::Update 0x821cc950
 
 // The CPlayer objects of CGame +0x10: computer opponents through
 // CArtificialController, the local player through the HUD.
@@ -218,6 +218,8 @@ void OnStateEntered(EGameState prev, EGameState next) {
     case EGameState::SelectingTerritory:
         if (!IsLocal(current)) h.delay = kAIThinkDelay;
         break;
+    // ESTIMATE: the waits below; the original stays in these states until its ceremony or animation
+    // ends (CGame::Update 0x82193608).
     case EGameState::Transfer:
         ResetSelection();
         h.delay = 0.4f;

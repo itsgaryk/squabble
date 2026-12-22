@@ -18,7 +18,7 @@
 //   +0x240 post technique override, +0x254 main thread id
 // Defaults set by the constructor (globals 0x8284f8c0..0x8284f938):
 //   light direction (0,-1,0); shadow camera height 100, ortho 40x40, far plane 2000;
-//   0x8284f8f8 = 20.0 and 0x8284f904 = 0.3 (shadow bias / ambient, unconfirmed).
+//   0x8284f8f8 = 20.0 and 0x8284f904 = 0.3 (ESTIMATE: read as shadow bias / ambient).
 //
 // Integration with the engine core (DECOMP-21): CRenderManager is the real
 // IRenderManager (engine/Managers.h). Install it before ISystem::CreateSystem:

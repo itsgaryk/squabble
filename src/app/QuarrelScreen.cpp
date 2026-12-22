@@ -23,14 +23,13 @@ namespace app::match {
 
 namespace {
 
-// Original timings that are recovered; the rest are pacing constants.
-constexpr float kTypeLetterTime = 0.12f;  // pacing: seconds per letter of an opponent's word (not recovered)
+constexpr float kTypeLetterTime = 0.12f;  // ESTIMATE: seconds per letter of an opponent's word (0x821cd7c8, 0x821cd638)
 constexpr float kQuarrelTimeLimit = 30.99f;  // CTimer::Reset 0x821c4538 (0x41f7eb85)
 constexpr float kQuarrelWarningTime = 10.0f; // CTimer +0x10
-constexpr float kRevealWordTime = 1.5f;
-constexpr float kShowWinnerTime = 2.0f;
-constexpr float kOnlookerWindow = 15.0f;  // seconds a player not in the quarrel gets without a timer
-constexpr int kMaxStrikes = 3;               // Quarrel_MakingWords_InvalidWord_Strike1..3
+constexpr float kRevealWordTime = 1.5f;      // ESTIMATE: CQuarrel 0x821e39d0
+constexpr float kShowWinnerTime = 2.0f;      // ESTIMATE: CQuarrel 0x821e39d0
+constexpr float kOnlookerWindow = 15.0f;     // ESTIMATE: CQuarrel 0x821e5064; seconds a player not in the quarrel gets without a timer
+constexpr int kMaxStrikes = 3;               // ESTIMATE: CQuarrel 0x821e39d0; the script has Quarrel_MakingWords_InvalidWord_Strike1..3
 
 // The shots CQuarrel::EnterState (0x821dda78) asks the game for with the two
 // quarrel territories (CGame::SetCameraState 0x821bd7e8): 12/14 at the start

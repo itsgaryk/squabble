@@ -15,6 +15,8 @@ namespace {
 // Render objects sort so that the higher depth is drawn first (CRenderTree::SortRenderObjects):
 // 20 and below is in front of the quarrel's cards (52), the avatar badges (47) and the darkening sheet (34).
 constexpr int kDepth = 20;
+// ESTIMATE: every position, size, colour and time in this file. The info bar is
+// CInfoBar::Update 0x821acd18, the bubbles 0x821d5a08, the rest CQuarrel 0x821dda78 and CGame 0x8218e4a8.
 constexpr float kBubbleGrow = 0.25f;   // seconds to pop in
 constexpr float kBannerGrow = 0.35f;
 
