@@ -210,21 +210,33 @@ const char* kFsVideo = FS_HEADER YUV_FN
     "  o_colour = yuvToRgb(texture(u_tex0, v_uv0).r, texture(u_tex2, v_uv0).r, texture(u_tex3, v_uv0).r);\n"
     "}\n";
 
-// Variance shadow map lookup with manual bilinear filtering (moments are packed). Outside the
-// map the original's sampler reads its white border, which is "not in shadow". The original also
-// made smaller copies of the map for distant ground; packed moments can't be averaged that way.
+// Variance shadow map lookup: the original's trilinear sampling, by hand because the moments are
+// packed. Outside the map its sampler reads the white border, which is "not in shadow". The smaller
+// copies lie side by side in u_tex2 (CPostProcess::BlurShadowMap): the first at the left, the others
+// in a column beside it.
 #define VSM_FN                                                                          \
     MOMENTS_FN                                                                          \
-    "vec2 momentsAt(ivec2 p, ivec2 size) {\n"                                           \
-    "  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return vec2(1.0);\n"  \
-    "  return decMoments(texelFetch(u_tex1, p, 0));\n"                                 \
-    "}\n"                                                                              \
-    "float shadowAttenuation(vec3 sc) {\n"                                              \
-    "  ivec2 size = textureSize(u_tex1, 0);\n"                                          \
-    "  vec2 t = sc.xy * vec2(size) - 0.5;\n"                                            \
+    "vec2 momentsAt(ivec2 p, int level, int full) {\n"                                  \
+    "  int size = full >> level;\n"                                                     \
+    "  if (p.x < 0 || p.y < 0 || p.x >= size || p.y >= size) return vec2(1.0);\n"       \
+    "  if (level == 0) return decMoments(texelFetch(u_tex1, p, 0));\n"                  \
+    "  ivec2 at = level == 1 ? ivec2(0) : ivec2(full / 2, full / 2 - (full >> (level - 1)));\n" \
+    "  return decMoments(texelFetch(u_tex2, at + p, 0));\n"                             \
+    "}\n"                                                                               \
+    "vec2 momentsIn(vec2 uv, int level, int full) {\n"                                  \
+    "  vec2 t = uv * float(full >> level) - 0.5;\n"                                     \
     "  ivec2 i = ivec2(floor(t)); vec2 f = fract(t);\n"                                 \
-    "  vec2 m = mix(mix(momentsAt(i, size), momentsAt(i + ivec2(1, 0), size), f.x),\n"   \
-    "               mix(momentsAt(i + ivec2(0, 1), size), momentsAt(i + ivec2(1, 1), size), f.x), f.y);\n" \
+    "  return mix(mix(momentsAt(i, level, full), momentsAt(i + ivec2(1, 0), level, full), f.x),\n" \
+    "             mix(momentsAt(i + ivec2(0, 1), level, full), momentsAt(i + ivec2(1, 1), level, full), f.x), f.y);\n" \
+    "}\n"                                                                               \
+    "float shadowAttenuation(vec3 sc) {\n"                                              \
+    "  int full = textureSize(u_tex1, 0).x;\n"                                          \
+    "  vec2 dx = dFdx(sc.xy) * float(full), dy = dFdy(sc.xy) * float(full);\n"          \
+    "  float smallest = textureSize(u_tex2, 0).y == full / 2 ? log2(float(full) / 32.0) : 0.0;\n" \
+    "  float lod = clamp(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)), 0.0, smallest);\n" \
+    "  int level = int(lod); float further = fract(lod);\n"                             \
+    "  vec2 m = momentsIn(sc.xy, level, full);\n"                                       \
+    "  if (further > 0.0) m = mix(m, momentsIn(sc.xy, level + 1, full), further);\n"    \
     "  if (sc.z <= m.x || m.x > 0.999) return 1.0;\n"                                  \
     "  float variance = clamp(m.y - m.x * m.x + 0.001, 0.0, 1.0);\n"                    \
     "  float d = sc.z - m.x;\n"                                                         \
@@ -274,12 +286,12 @@ const char* kFsShadowMapAlphaTest = FS_HEADER MOMENTS_FN
     "}\n";
 
 // Separable 5-tap Gaussian [1 4 6 4 1] / 16 over the packed moments.
-#define VARIANCE_BLUR(DIR)                                                              \
+#define VARIANCE_BLUR(DIR, OTHER_WAYS)                                                  \
     FS_HEADER MOMENTS_FN                                                                \
     "in vec2 v_uv0;\n"                                                                  \
     "void main() {\n"                                                                   \
     "  ivec2 size = textureSize(u_tex0, 0);\n"                                          \
-    "  ivec2 p = ivec2(v_uv0 * vec2(size));\n"                                          \
+    "  ivec2 p = ivec2(v_uv0 * vec2(size));\n" OTHER_WAYS                               \
     "  const float w[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);\n"                         \
     "  vec2 m = vec2(0.0);\n"                                                           \
     "  for (int i = 0; i < 5; ++i) {\n"                                                 \
@@ -289,8 +301,23 @@ const char* kFsShadowMapAlphaTest = FS_HEADER MOMENTS_FN
     "  o_colour = encMoments(m);\n"                                                     \
     "}\n"
 
-const char* kFsHorizontalVariance = VARIANCE_BLUR("ivec2(1, 0)");
-const char* kFsVerticalVariance = VARIANCE_BLUR("ivec2(0, 1)");
+// The original makes each smaller copy of the map with the vertical pass too. Its four filtered
+// reads then fall between two columns and on four rows. u_userVec3.z: 1 for that, 2 to only copy.
+#define SMALLER_COPY                                                                    \
+    "  if (u_userVec3.z > 1.5) { o_colour = texelFetch(u_tex0, p, 0); return; }\n"      \
+    "  if (u_userVec3.z > 0.5) {\n"                                                     \
+    "    ivec2 c = ivec2(v_uv0 * vec2(size / 2)) * 2;\n"                                \
+    "    const float r[4] = float[4](2.0, 6.0, 6.0, 2.0);\n"                            \
+    "    vec2 s = vec2(0.0);\n"                                                         \
+    "    for (int y = 0; y < 4; ++y)\n"                                                 \
+    "      for (int x = 0; x < 2; ++x)\n"                                               \
+    "        s += decMoments(texelFetch(u_tex0, clamp(c + ivec2(x, y - 1), ivec2(0), size - 1), 0)) * (r[y] / 32.0);\n" \
+    "    o_colour = encMoments(s);\n"                                                   \
+    "    return;\n"                                                                     \
+    "  }\n"
+
+const char* kFsHorizontalVariance = VARIANCE_BLUR("ivec2(1, 0)", "");
+const char* kFsVerticalVariance = VARIANCE_BLUR("ivec2(0, 1)", SMALLER_COPY);
 
 const char* kFsParticle = FS_HEADER
     "in vec4 v_colour; in vec2 v_uv0; in vec2 v_uv1;\n"

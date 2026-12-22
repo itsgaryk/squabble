@@ -26,7 +26,11 @@
 // Then the 2D render trees are drawn on top and the frame is presented.
 //
 // GL port: shadow moments are packed into RGBA8 (two 16-bit fixed-point values)
-// because float colour targets are optional on GLES 3.0 / WebGL 2.
+// because float colour targets are optional on GLES 3.0 / WebGL 2. The smaller copies of the
+// shadow map (its mip levels) are targets of their own, as packed values cannot be averaged by
+// the GPU, and OpenGL 3.3 cannot draw into one level of a texture while it reads another.
+#include <vector>
+
 #include "render/RenderDevice.h"
 
 namespace XBJam {
@@ -46,7 +50,10 @@ public:
     TextureHandle RetShadowTexture() const;
     int RetShadowMapSize() const { return miShadowSize; }
 
-    // Separable 5-tap Gaussian blur of the shadow moments (VSM).
+    // The smaller copies of the shadow map, down to 32 pixels, side by side in one texture: the
+    // first at the left, the others in a column beside it. For ground that is far away.
+    TextureHandle RetShadowCopies() const;
+    // Separable 5-tap Gaussian blur of the shadow moments (VSM), and the smaller copies.
     void BlurShadowMap();
     // 0x821f9fb0(1): the glow colours at a quarter of the size, softened.
     void ScaleGlow();
@@ -68,6 +75,8 @@ private:
     BufferHandle mQuad = 0;
     RenderTargetHandle mScene = 0, mBlur = 0, mGlow = 0, mResolve = 0, mScaled = 0, mFinal = 0;
     RenderTargetHandle mShadow = 0, mShadowTemp = 0;
+    std::vector<RenderTargetHandle> mShadowSmaller;  // each half the size of the one before
+    RenderTargetHandle mShadowCopies = 0;
     int miShadowSize = 0;
 };
 

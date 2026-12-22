@@ -20,10 +20,13 @@ CPostProcess::~CPostProcess() {
 }
 
 void CPostProcess::Release() {
-    for (RenderTargetHandle* rt : {&mScene, &mBlur, &mGlow, &mResolve, &mScaled, &mFinal, &mShadow, &mShadowTemp}) {
+    for (RenderTargetHandle* rt : {&mScene, &mBlur, &mGlow, &mResolve, &mScaled, &mFinal, &mShadow, &mShadowTemp,
+                                   &mShadowCopies}) {
         if (*rt) mDevice.DestroyRenderTarget(*rt);
         *rt = 0;
     }
+    for (RenderTargetHandle rt : mShadowSmaller) mDevice.DestroyRenderTarget(rt);
+    mShadowSmaller.clear();
 }
 
 void CPostProcess::Init(int shadowMapSize) {
@@ -38,11 +41,21 @@ void CPostProcess::Init(int shadowMapSize) {
     if (shadowMapSize > 0) {
         mShadow = mDevice.CreateRenderTarget(shadowMapSize, shadowMapSize, ETextureFormat::RGBA8, true);
         mShadowTemp = mDevice.CreateRenderTarget(shadowMapSize, shadowMapSize, ETextureFormat::RGBA8, false);
+        constexpr int kSmallest = 32;  // 0x82016398: 1 / 32
+        for (int size = shadowMapSize / 2; size >= kSmallest; size /= 2)
+            mShadowSmaller.push_back(mDevice.CreateRenderTarget(size, size, ETextureFormat::RGBA8, false));
+        if (!mShadowSmaller.empty())
+            mShadowCopies =
+                mDevice.CreateRenderTarget(shadowMapSize * 3 / 4, shadowMapSize / 2, ETextureFormat::RGBA8, false);
     }
 }
 
 TextureHandle CPostProcess::RetShadowTexture() const {
     return mShadow ? mDevice.RenderTargetTexture(mShadow) : 0;
+}
+
+TextureHandle CPostProcess::RetShadowCopies() const {
+    return mShadowCopies ? mDevice.RenderTargetTexture(mShadowCopies) : 0;
 }
 
 void CPostProcess::DrawFullScreen(ETechnique technique, TextureHandle t0, TextureHandle t1, const ShaderConstants* c,
@@ -71,6 +84,28 @@ void CPostProcess::BlurShadowMap() {
     DrawFullScreen(ETechnique::HorizontalDepthVariance, mDevice.RenderTargetTexture(mShadow), 0, &c);
     mDevice.SetRenderTarget(mShadow);
     DrawFullScreen(ETechnique::VerticalDepthVariance, mDevice.RenderTargetTexture(mShadowTemp), 0, &c);
+
+    c.userVec3.z = 1.0f;  // to half the size
+    RenderTargetHandle larger = mShadow;
+    for (RenderTargetHandle smaller : mShadowSmaller) {
+        mDevice.SetRenderTarget(smaller);
+        DrawFullScreen(ETechnique::VerticalDepthVariance, mDevice.RenderTargetTexture(larger), 0, &c);
+        larger = smaller;
+    }
+    if (!mShadowCopies) return;
+    c.userVec3.z = 2.0f;  // as it is
+    mDevice.SetRenderTarget(mShadowCopies);
+    const float width = float(miShadowSize) * 0.75f, height = float(miShadowSize) * 0.5f;
+    float size = height, x = 0.0f, y = 0.0f;
+    for (RenderTargetHandle smaller : mShadowSmaller) {
+        // The quad covers -1 to 1.
+        c.worldViewProj = Mat4::Translation({(x * 2.0f + size) / width - 1.0f, (y * 2.0f + size) / height - 1.0f, 0.0f}) *
+                          Mat4::Scale({size / width, size / height, 1.0f});
+        DrawFullScreen(ETechnique::VerticalDepthVariance, mDevice.RenderTargetTexture(smaller), 0, &c);
+        if (x > 0.0f) y += size;
+        x = height;
+        size *= 0.5f;
+    }
 }
 
 void CPostProcess::ScaleGlow() {

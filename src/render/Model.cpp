@@ -360,6 +360,7 @@ void CModel3D::Render(CRenderContext3D& ctx) {
             else if (scene.shadowsEnabled) dc.technique = ETechnique::DefaultShadowTexturedLit;
             else dc.technique = ETechnique::DefaultTexturedLit;
             dc.textures[1] = scene.shadowMap;
+            dc.textures[2] = scene.shadowCopies;
             dc.textures[3] = second ? ctx.Textures().BindTexture(second, 0) : 0;
             c.secondTexture = mSecondMatrix;
             // The shadow shader uses Z_BIAS as "shadows on"; the unlit one as a depth bias.

@@ -273,6 +273,7 @@ void CRenderManager::Render3D() {
         mScene.shadowViewProj = shadowCam.RetViewProjectionMatrix();
         mScene.shadowsEnabled = mConfig.shadows && mPost.RetShadowTarget() != 0;
         mScene.shadowMap = mPost.RetShadowTexture();
+        mScene.shadowCopies = mConfig.varianceShadows ? mPost.RetShadowCopies() : 0;
 
         if (mScene.shadowsEnabled) {
             SScene3D shadowScene = mScene;

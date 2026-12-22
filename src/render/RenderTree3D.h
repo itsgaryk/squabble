@@ -37,6 +37,7 @@ struct SScene3D {
     Mat4 shadowViewProj;           // light camera, for MATRIX_WORLDVIEWPROJSHADOW
     bool shadowsEnabled = false;
     TextureHandle shadowMap = 0;   // variance shadow map (z, z^2)
+    TextureHandle shadowCopies = 0;  // and its smaller copies
     Colour lightColour{1, 1, 1, 1};
     Vec3 lightDirection{0, -1, 0};
     Colour ambientColour{0.5f, 0.5f, 0.5f, 0.0f}; // 0x821fc4d0

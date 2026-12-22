@@ -564,6 +564,16 @@ void TestRenderManagerFrame() {
     CHECK(f.device.draws[size_t(billboard)].call.alphaRef < 0.0f);
     CHECK(seq.back() == ETechnique::DefaultPostCopy);
     CHECK(f.device.draws[size_t(main)].call.textures[1] != 0); // shadow map bound to s1
+    // 256 pixels: copies of 128, 64 and 32, each made from the one before and laid side by side.
+    const TextureHandle copies = f.device.draws[size_t(main)].call.textures[2];
+    CHECK(copies != 0 && f.device.textures[copies].width == 192 && f.device.textures[copies].height == 128);
+    int smaller = 0, laid = 0;
+    for (const auto& d : f.device.draws) {
+        if (d.call.technique != ETechnique::VerticalDepthVariance) continue;
+        if (d.constants.userVec3.z == 1.0f) ++smaller;
+        if (d.constants.userVec3.z == 2.0f) ++laid;
+    }
+    CHECK(smaller == 3 && laid == 3);
     CHECK(f.device.draws[size_t(main)].constants.zBias == 1.0f);
 
     // Destroy calls find their objects once, and report unknown ones.
