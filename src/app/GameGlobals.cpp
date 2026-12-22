@@ -391,9 +391,16 @@ void UpdateLevelView(float dt) {
             // CGame::EnterState 0x8218e87c: the level's fly-through, if any.
             if (camera == CGameCamera::kOrbit && s.levelCamera->HasTrack()) camera = CGameCamera::kTrack;
             if (camera >= 0) s.levelCamera->SetState(camera);
+            // 0x8218e4a8: what is behind these states is blurred, until the game is over.
+            using E = game::EGameState;
+            if (state == E::SuddenDeath || state == E::GameReview) s.levelCamera->SetFocused(false);
+            else if (state == E::GameOver) s.levelCamera->SetFocused(true);
         }
     }
-    if (s.levelCamera) s.levelCamera->Update(dt);
+    if (s.levelCamera) {
+        s.levelCamera->Update(dt);
+        if (s.renderManager) s.levelCamera->ApplyScene(*s.renderManager);
+    }
     if (s.levelView) s.levelView->Update(dt);
     if (s.littlePeople && s.game) {
         // During the level assemble ceremony people arrive by AddLittlePerson

@@ -32,6 +32,7 @@ void CDynamicObject3D::AddBillboardQuad(const CCamera& camera, Vec3 centre, Vec2
     mVerts.insert(mVerts.end(), tri, tri + 6);
 }
 
+// 0x8220c880 (billboard), 0x8220d300 (group), 0x8220db78 (beam), 0x8220e680 (particles)
 void CDynamicObject3D::Render(CRenderContext3D& ctx) {
     mVerts.clear();
     mRuns.clear();
@@ -56,8 +57,10 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
         dc.technique = ETechnique::DefaultGlowAndBlurAlphaTest;
         dc.blend = EBlendMode::Opaque;
         dc.depth = EDepthMode::Test;
+        c.diffuseColour = {0, 0, 0, 0};
     } else {
-        dc.technique = ETechnique::DefaultTextured;
+        dc.technique = meTechnique;
+        c.zBias = RetZBias(ctx.Scene());
         dc.blend = meBlend;
         dc.depth = EDepthMode::Test;
     }
@@ -71,11 +74,13 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
     }
 }
 
+// 0x8220c980 and, turned to the camera, 0x8220cab8
 void CBillboard3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
     AddBillboardQuad(camera, {mWorld.At(0, 3), mWorld.At(1, 3), mWorld.At(2, 3)}, mvSize, mfRotation, {1, 1, 1, 1},
                      texture, miFrame);
 }
 
+// 0x8220ce70 and, turned to the camera, 0x8220d6c8
 void CBillboard3DGroup::BuildVertices(const CCamera& camera, const CTexture* texture) {
     if (!mbCameraPlane) {
         for (const SBillboard& b : mBillboards)
@@ -94,7 +99,7 @@ void CBillboard3DGroup::BuildVertices(const CCamera& camera, const CTexture* tex
     }
 }
 
-// 0x8220dc78: the image once along the whole beam, its top at the far end.
+// 0x8220dc78 and 0x8220dd80: the image once along the whole beam, its top at the far end.
 void CBeam3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
     const STextureImage* im = texture ? texture->RetImage(miFrame) : nullptr;
     float u0 = im ? im->u0 : 0, v0 = im ? im->v0 : 0, u1 = im ? im->u1 : 1, v1 = im ? im->v1 : 1;
@@ -109,6 +114,7 @@ void CBeam3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
     mVerts.insert(mVerts.end(), tri, tri + 6);
 }
 
+// 0x8220e398
 void CParticles3D::BuildVertices(const CCamera& camera, const CTexture* texture) {
     for (const SParticle& p : mParticles) {
         float s = CParticleSystem::CurrentSize(p);

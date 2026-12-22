@@ -193,6 +193,9 @@ public:
     void SetTerritoryRaise(int territory, float height) {
         if (territory >= 0 && territory < RetNumTerritories()) mTerritories[territory].raise = height;
     }
+    // 0x821ba470 and 0x821b7f48: the colour a territory's people are drawn in, which makes up for the
+    // dimmed light of a quarrel.
+    void SetTerritoryColour(int territory, XBJam::Colour colour);
     // World position of a territory's gathering point.
     XBJam::Vec3 RetHome(int territory) const;
     // Current action of a territory's first person, or kNone.

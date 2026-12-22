@@ -113,6 +113,8 @@ void RumbleFighter(int pattern);
 // A squad's people do an action: all of a computer player's, but only the first `count` of the
 // local player's. `step` seconds after one another, or below zero for the action's own delay.
 void SquadAction(int side, int action, int count = game::kMaxTroops, float step = -1.0f);
+// CGameCamera::SetFocused, for the camera of the match.
+void FocusCamera(bool focused);
 void HoldCards(int side, bool hold = true);
 void PutCardsDown();
 // A computer player's word from the rack.

@@ -22,6 +22,7 @@ public:
     explicit CSprite(EType type = Type_Normal) : miType(type) {}
 
     // Script.SetData(handle, texture, frame)
+    // 0x82208270
     void SetTexture(CTexture* texture, int frame = 0) { mpcTexture = texture; miFrame = frame; }
     void SetFrame(int frame) { miFrame = frame; }
     CTexture* RetTexture() const { return mpcTexture; }

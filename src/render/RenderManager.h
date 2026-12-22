@@ -18,7 +18,9 @@
 //   +0x240 post technique override, +0x254 main thread id
 // Defaults set by the constructor (globals 0x8284f8c0..0x8284f938):
 //   light direction (0,-1,0); shadow camera height 100, ortho 40x40, far plane 2000;
-//   0x8284f8f8 = 20.0 and 0x8284f904 = 0.3 (ESTIMATE: read as shadow bias / ambient).
+//   0x8284f8f8 = 20.0 and 0x8284f904 = 0.3 are written and never read.
+// Frame function 0x821fcae8: see render/PostProcess.h for the passes and
+// CRenderManager::Render3D for their render states.
 //
 // Integration with the engine core (DECOMP-21): CRenderManager is the real
 // IRenderManager (engine/Managers.h). Install it before ISystem::CreateSystem:
@@ -57,7 +59,7 @@ struct SRenderManagerConfig {
     bool varianceShadows = true; // +0x1a5
     int shadowMapSize = 1024;   // +0x1a8
     bool depthOfField = true;
-    Colour clearColour{0, 0, 0, 1};
+    Colour clearColour{0, 0, 0, 1}; // of the picture when there is no 3D scene
 };
 
 class CRenderManager : public IRenderManager {
@@ -113,7 +115,20 @@ public:
 
     // Lighting, fog, depth-of-field planes and shadow camera used by 3D passes.
     SScene3D& Scene() { return mScene; }
-    void SetShadowLight(Vec3 lightPosition, Vec3 lightTarget) { mvShadowEye = lightPosition; mvShadowAt = lightTarget; }
+    void SetLightColour(Colour c) { mScene.lightColour = c; }           // 0x821f9188
+    void SetLightDirection(Vec3 d) { mScene.lightDirection = d; }       // 0x82200160
+    void SetShadowEye(Vec3 eye) { mvShadowEye = eye; }                  // 0x82200168
+    // 0x82200170: size and depth of the box the shadow map covers, in front of the shadow eye.
+    void SetShadowBox(float width, float height, float depth) {
+        mfShadowWidth = width;
+        mfShadowHeight = height;
+        mfShadowDepth = depth;
+    }
+    // 0x8220eb78. Without fog the original moves its start out of reach.
+    void SetFog(bool enabled, float start, float range, Colour colour);
+    // 0x82202ad8: sharp from nearStart to farStart, fully blurred nearRange before the one and
+    // farRange beyond the other.
+    void SetDepthOfField(float nearStart, float nearRange, float farStart, float farRange);
     const SRenderManagerConfig& RetConfig() const { return mConfig; }
     void SetPostTechnique(ETechnique t) { mePostTechnique = t; } // +0x240
 
@@ -150,7 +165,9 @@ private:
     CSpriteBatch mBatch;
     CPostProcess mPost;
     SScene3D mScene;
-    Vec3 mvShadowEye{0, 100, 0}, mvShadowAt{0, 0, 0};
+    Vec3 mvShadowEye{0, 100, 0};                                 // 0x8284f8d0
+    float mfShadowWidth = 40.0f, mfShadowHeight = 40.0f;         // 0x8284f930, 0x8284f934
+    float mfShadowDepth = 2000.0f;                               // 0x8284f938
     ETechnique mePostTechnique = ETechnique::DefaultPostEffect;
     float mfTime = 0.0f;
     int miLast2DDrawCalls = 0;

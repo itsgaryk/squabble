@@ -5,14 +5,19 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "app/GameCamera.h"
 #include "app/LittlePeople.h"
+#include "app/TerritoryVisual.h"
 #include "effects/Context.h"
+#include "render/AssetSource.h"
 #include "render/NullRenderDevice.h"
+#include "render/RenderManager.h"
 #include "script/hosts/CameraData.h"
 
 namespace {
+
 
 bool NearF(float a, float b) { return std::fabs(a - b) < 1e-3f; }
 
@@ -217,4 +222,56 @@ TEST(QuarrelCameraPushesInOnce) {
     game.PushIn(app::CGameCamera::EPush::Onlooker);
     settle();
     CHECK(NearF(away(), 20.0f));
+}
+
+// 0x821994b0
+TEST(SceneFollowsTheGameCamera) {
+    XBJam::NullRenderDevice device;
+    NoAssets assets;
+    NoDecoder decoder;
+    XBJam::SRenderManagerConfig config;
+    config.shadowMapSize = 64;
+    XBJam::CRenderManager renderer(device, assets, decoder, config);
+    XBJam::CCamera camera;
+    app::CGameCamera game(camera);
+    const script::CGameCameraData data = MakeTables();
+    game.Setup(data, 0);
+    game.ApplyScene(renderer);
+    const XBJam::SScene3D& scene = renderer.Scene();
+    const XBJam::Vec3 to{game.RetLookAt().x - game.RetEye().x, game.RetLookAt().y - game.RetEye().y,
+                         game.RetLookAt().z - game.RetEye().z};
+    const float distance = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+    // What the camera looks at is in the middle of the sharp zone.
+    CHECK(std::fabs(scene.nearBlurPlaneStart + scene.nearBlurPlaneRange - distance) < 0.01f);
+    CHECK(std::fabs(scene.farBlurPlaneStart - scene.farBlurPlaneRange - distance) < 0.01f);
+    CHECK(scene.nearBlurPlaneRange > 0.35f * distance && scene.nearBlurPlaneRange <= 0.501f * distance);
+    CHECK(scene.lightDirection.y < -0.7f);
+    // Out of focus: blurred at any distance.
+    game.SetFocused(false);
+    game.ApplyScene(renderer);
+    CHECK(scene.farBlurPlaneStart + scene.farBlurPlaneRange < 0.01f);
+}
+
+// 0x821f0c58
+TEST(TerritoryOverlayGrowsFromTheMiddle) {
+    using E = app::CTerritoryVisual::EState;
+    app::CTerritoryVisual t;
+    t.SetState(E::Normal);
+    CHECK(NearF(t.RetOverlay(), 0.0f));
+    t.SetIndicated(true);
+    t.Update(0.05f);
+    CHECK(NearF(t.RetOverlay(), 0.3f));
+    t.Update(0.5f);
+    CHECK(NearF(t.RetOverlay(), 0.7f));
+    // It stays while the territory is picked, and goes once the attack starts.
+    t.SetState(E::Selected);
+    t.SetIndicated(false);
+    t.Update(0.5f);
+    CHECK(NearF(t.RetOverlay(), 0.7f));
+    t.SetState(E::Attacker);
+    CHECK(NearF(t.RetOverlay(), 0.0f));
+    // A taken territory's new colour covers it before the state's second is over.
+    t.SetState(E::Captured);
+    t.Update(0.4f);
+    CHECK(NearF(t.RetOverlay(), 0.6f));
 }

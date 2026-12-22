@@ -36,6 +36,7 @@
 
 #include "engine/data/LevelData.h"
 #include "render/Camera.h"
+#include "render/RenderManager.h"
 #include "script/hosts/CameraData.h"
 
 namespace app {
@@ -102,6 +103,14 @@ public:
     };
     void PushIn(EPush push);
 
+    // 0x82196428 and 0x82196430: focused, what the camera looks at is sharp and things blur with their distance
+    // from it. Not focused, the whole scene is blurred: behind the words of
+    // a sudden death, of someone else's quarrel, and behind the game review.
+    void SetFocused(bool focused) { mbFocused = focused; }
+    bool RetFocused() const { return mbFocused; }
+    // Part of 0x821994b0: the depth of field, the light and the shadow map follow the camera.
+    void ApplyScene(XBJam::CRenderManager& renderer) const;
+
     // How far out the camera is, for the troop flags' size (0x82196118): 1 at the strategic
     // view, 0 level with `focusHeight`, where the territory it looks at stands.
     float RetZoom(float focusHeight) const;
@@ -134,6 +143,7 @@ private:
     float mfFarAngle = 0, mfFarRadius = 0;  // +0x1ac / +0x218: where the eye is round their middle
     SShotPoints mShot;                    // +0x60, +0x6c, +0x1d8: of the last state set
     bool mbPushed = false;                // +0x248
+    bool mbFocused = true;                // +0x21c
     // The look-at keeps the distance of a point (+0x11c) and only its direction moves.
     bool mbAimed = false;                 // +0x12c
     XBJam::Vec3 mvAim;

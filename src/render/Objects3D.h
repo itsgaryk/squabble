@@ -5,7 +5,11 @@
 //   CBeam3D            (DestroyBeam3D): a textured strip between two points
 //   CParticles3D       (DestroyParticles3D 0x821fda18)
 // All are transparent objects in CRenderTree3D and draw with vertex format
-// PositionColourTex.
+// PositionColourTex. Billboards and groups draw in the glow pass (no glow of their
+// own, 0x8220d300) and the main one, beams (0x8220db78) and particles (0x8220e680)
+// only in the main one; none is in the shadow map. Except for particles they take
+// the scene's light colour and fog (DefaultTexturedFog, the default technique of
+// 0x822243f8).
 #include <vector>
 
 #include "render/Particles.h"
@@ -24,6 +28,7 @@ public:
     void SetTexture(CTexture* t, int frame = 0) { mpcTexture = t; miFrame = frame; }
     void SetBlendMode(EBlendMode b) { meBlend = b; }
     void Render(CRenderContext3D& ctx) override;
+    bool RetDrawsInPass(ERenderPass3D pass) const override { return pass != ERenderPass3D::ShadowMap; }
     // Fills mVerts (triangle list) for the given camera.
     virtual void BuildVertices(const CCamera& camera, const CTexture* texture) = 0;
     const std::vector<SBatchVertex>& RetVertices() const { return mVerts; }
@@ -40,7 +45,9 @@ protected:
         int page = 0;
         size_t first = 0, count = 0;  // vertices
     };
+    virtual float RetZBias(const SScene3D&) const { return 0.0f; }
     CTexture* mpcTexture = nullptr;
+    ETechnique meTechnique = ETechnique::DefaultTexturedFog;
     int miFrame = 0;
     EBlendMode meBlend = EBlendMode::Alpha;
     std::vector<SBatchVertex> mVerts;
@@ -90,13 +97,16 @@ public:
     bool mbCameraPlane = false;
     float mfPlaneScale = 1.0f;
     void BuildVertices(const CCamera& camera, const CTexture* texture) override;
+
+protected:
+    float RetZBias(const SScene3D& scene) const override { return scene.billboardZBias; }
 };
 
 class CBeam3D : public CDynamicObject3D {
 public:
     void SetEnds(Vec3 a, Vec3 b) { mvStart = a; mvEnd = b; mWorld = Mat4::Translation((a + b) * 0.5f); }
     void SetWidth(float w) { mfWidth = w; }
-    // Texture V scrolls along the beam.
+    bool RetDrawsInPass(ERenderPass3D pass) const override { return pass == ERenderPass3D::Main; }
     void BuildVertices(const CCamera& camera, const CTexture* texture) override;
 
 private:
@@ -106,7 +116,11 @@ private:
 
 class CParticles3D : public CDynamicObject3D, public CParticleSystem {
 public:
-    CParticles3D() { SetBlendMode(EBlendMode::Additive); }
+    CParticles3D() {
+        SetBlendMode(EBlendMode::Additive);
+        meTechnique = ETechnique::DefaultParticle; // no fog and no light
+    }
+    bool RetDrawsInPass(ERenderPass3D pass) const override { return pass == ERenderPass3D::Main; }
     void BuildVertices(const CCamera& camera, const CTexture* texture) override;
     Vec3 RetSortPosition() const override;
 };

@@ -11,6 +11,9 @@ constexpr float kBrightnessRate = 0.2f * 60.0f;  // per second, from the step at
 constexpr float kGlowRate = 0.02f * 60.0f;
 constexpr float kCaptureSeconds = 1.0f;  // in 0x821f17a0
 constexpr float kBounceSeconds = 0.2f;   // in 0x821efe60
+constexpr float kHighlightRate = 6.0f;   // 0x82008cac
+constexpr float kHighlightSize = 0.7f;   // 0x82006f74
+constexpr float kCaptureGrowth = 1.5f;   // in 0x821f0c58: it reaches the corners before the end
 
 float Approach(float value, float target, float step) {
     return value < target ? std::min(value + step, target) : std::max(value - step, target);
@@ -39,6 +42,9 @@ void CTerritoryVisual::StartMove() {
 
 void CTerritoryVisual::SetState(EState state) {
     if (state == meState) return;
+    if (meState == EState::Captured ||
+        (meState == EState::Selected && (state == EState::Attacker || state == EState::Defender)))
+        mfHighlight = 0.0f;
     meState = state;
     mfTime = 0.0f;
     if (state != EState::DropIn && state != EState::Selected) StartMove();
@@ -71,6 +77,10 @@ void CTerritoryVisual::SetIndicated(bool indicated) {
     StartMove();
 }
 
+float CTerritoryVisual::RetOverlay() const {
+    return meState == EState::Captured ? mfTime * kCaptureGrowth : mfHighlight;
+}
+
 void CTerritoryVisual::Bounce(bool big) {
     mfBounce = kBounceSeconds;
     mbBigBounce = big;
@@ -79,6 +89,9 @@ void CTerritoryVisual::Bounce(bool big) {
 void CTerritoryVisual::Update(float dt) {
     mfBrightness = Approach(mfBrightness, mfBrightnessTarget, kBrightnessRate * dt);
     mfGlow = Approach(mfGlow, mfGlowTarget, kGlowRate * dt);
+    if (meState != EState::Captured && meState != EState::Selected && meState != EState::Attacker &&
+        meState != EState::Defender)
+        mfHighlight = Approach(mfHighlight, mbIndicated ? kHighlightSize : 0.0f, kHighlightRate * dt);
     if (mfMove > 0.0f) {
         mfMove -= dt;
         if (mfMove > 0.0f) {
