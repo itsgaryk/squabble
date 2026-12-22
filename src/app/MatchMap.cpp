@@ -30,6 +30,7 @@ int gArrowPlayer = -1;
 // The point where `from` meets `to` (<Join>), in the game's axes (0x821f1a70).
 // The point a level file gives for territory `from`'s side of its join to `to`, in game space
 // (level Y is the game's Z); zero when there is none.
+// 0x821f1a70
 XBJam::Vec3 LevelJoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
     XBJam::Vec3 point{};
     if (from < 0 || to < 0 || from >= static_cast<int>(objects.size()) || to >= static_cast<int>(objects.size()))
@@ -42,6 +43,7 @@ XBJam::Vec3 LevelJoinPoint(const std::vector<const engine::data::LevelObject*>& 
 
 // CMap::OffsetLinks (0x821ba5c8) moves every join point one unit further from its partner on the
 // other side, along the axis they differ most on. The map's first territory of the pair goes first.
+// 0x821ba5c8
 XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
     XBJam::Vec3 a = LevelJoinPoint(objects, std::min(from, to), std::max(from, to));
     XBJam::Vec3 b = LevelJoinPoint(objects, std::max(from, to), std::min(from, to));
@@ -57,6 +59,7 @@ XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objec
 // The footprints along a winning streak's chain of territories (0x821f1d88): five from this
 // territory's middle to its join with the next, or ten from the join with the one before, through
 // the middle, to the join with the next.
+// 0x821f1d88
 std::vector<CLevelView::SFootprint> Footprints(const std::vector<const engine::data::LevelObject*>& objects,
                                                const std::vector<game::SSquadLink>& links) {
     std::vector<CLevelView::SFootprint> out;
@@ -85,6 +88,7 @@ std::vector<CLevelView::SFootprint> Footprints(const std::vector<const engine::d
 }
 
 // What CMap tells every territory for the state the match is in (0x821bafe0 to 0x821bdd48).
+// 0x821bafe0
 EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
     const SHost& h = H();
     const game::CMap& map = g.RetMap();
@@ -139,6 +143,7 @@ CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 fo
     const float raise = view->RetTerritoryRaise(from);
     if (state == CGameCamera::kTerritory) {
         // The middle of the box round the territory and those it can attack (0x821f0590).
+        // 0x821f0590
         const auto at = [&](int i) { return XBJam::Vec3{objects[i]->position.x, 0.0f, objects[i]->position.y}; };
         XBJam::Vec3 low = at(from), high = low;
         if (objects[from]->territory)
@@ -156,6 +161,7 @@ CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 fo
         shot.height = raise;
     } else if (to >= 0 && state >= CGameCamera::kQuarrelClose && state <= CGameCamera::kQuarrelNudge) {
         // The two ends of the border, 1.5 to one side (0x82196b90).
+        // 0x82196b90
         shot.a = JoinPoint(objects, from, to);
         shot.b = JoinPoint(objects, to, from);
         shot.a.y = shot.b.y = 0.0f;
@@ -178,6 +184,13 @@ CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 fo
 // How the people take the cursor moving over them, the source being picked and a target being
 // considered: CMap's action numbers (0x821bc8c0, 0x821bc940, 0x821bc9c0, 0x821bcaa0 and
 // 0x821bcb68, called from 0x821bdd48, 0x821bdea0 and 0x821be180).
+// 0x821bc9c0: the neighbours.
+// 0x821bcaa0: the target and the source.
+// 0x821bdd48: a territory chosen.
+// 0x821bdea0: the cursor moving while a target is chosen.
+// 0x821be900: the start of choosing.
+// 0x821bc8c0: under the cursor.
+// 0x821bc940: left by the cursor.
 void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::CMap& map, EGameState state,
                 int cursor) {
     const int count = std::min(view.RetNumTerritories(), map.RetNumTerritories());
@@ -210,6 +223,9 @@ void TellPeople(CLittlePeopleView& people, const CLevelView& view, const game::C
     };
     const int phase = state == EGameState::SelectingTerritory ? 1 : 2;
     const int source = H().source;
+    // A turn's choosing starts with everyone standing as their territory is left (0x821be900).
+    if (gChoosing == 0)
+        for (int i = 0; i < count; ++i) left(i);
     if (phase == 2 && gChoosing == 1 && source >= 0 && source < count) {
         picked(source);
         neighbours(source);
@@ -329,11 +345,32 @@ void UpdateMapPresentation(float dt) {
         view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
     if (people) TellPeople(*people, *view, map, turn ? state : EGameState::StartTurn, cursor);
+    // While a target is chosen the camera looks at what the cursor is on: a territory of one's
+    // own, or the border with an enemy (0x821bdea0).
+    static int looked = -1;
+    if (state != EGameState::SelectingTargetTerritory || !turn) looked = -1;
+    else if (CGameCamera* c = CGameGlobals::RetGameCamera(); c && cursor >= 0 && cursor < count && cursor != looked &&
+             source >= 0 && source < count) {
+        if (looked >= 0 || cursor != source) {
+            const bool own = map.RetTerritory(cursor).RetOwnership() == map.RetTerritory(source).RetOwnership();
+            c->LookAt(own ? TerritoryWorld(cursor)
+                          : JoinPoint(engine::data::Territories(*level), cursor, source));
+        }
+        looked = cursor;
+    }
+    // Every five seconds of a turn some of the player's people fidget (0x82193608).
+    static float idle = 0.0f;
+    idle = turn ? idle + dt : 0.0f;
+    if (people && idle >= 5.0f) {
+        idle = 0.0f;
+        people->Fidget(g->RetCurrentPlayer());
+    }
     gRefused = -1;
     view->SetFootprints(Footprints(engine::data::Territories(*level), map.RetPlayerData().RetSquadLinks()));
 
     // Flags: on the board, except in the side shots of a quarrel, where only the two quarrelling
     // territories have one, out at their border (0x821bd7e8 states 9 and 12 to 14, 0x821bcea0).
+    // 0x821bcea0: where the two quarrelling territories put their flags.
     const CGameCamera* camera = CGameGlobals::RetGameCamera();
     const int shot = camera ? camera->RetState() : CGameCamera::kStrategic;
     const bool sideShot = quarrel && (shot == 9 || shot == CGameCamera::kQuarrelSide ||

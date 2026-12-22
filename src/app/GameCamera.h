@@ -40,6 +40,7 @@
 
 namespace app {
 
+// 0x82195dc8
 class CGameCamera {
 public:
     enum EState {
@@ -88,6 +89,10 @@ public:
 
     // 0x82197040, as the losers fall: the look rises seven units over a second.
     void LookUp() { MoveTo(mvEye, {mvLook.x, mvLook.y + 7.0f, mvLook.z}, 100.0f); }
+
+    // 0x821970d0: the look eases to a new point over 0.45 s while the eye carries on to where
+    // it was going.
+    void LookAt(XBJam::Vec3 look) { MoveTo(mbMoving ? mvToEye : mvEye, look, 45.0f); }
 
     // How far out the camera is, for the troop flags' size (0x82196118): 1 at the strategic
     // view, 0 level with `focusHeight`, where the territory it looks at stands.

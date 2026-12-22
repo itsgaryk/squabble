@@ -147,6 +147,7 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             MoveTo({a.x + 30.0f * std::cos(angle), h + 25.0f, a.z + 30.0f * std::sin(angle)}, {b.x, h, b.z});
             break;
         }
+        // 0x82199448
         case kTrack:
             mfTrackTime = 0.0f;
             mbMoving = mpTrack && !mpTrack->frames.empty();
@@ -164,6 +165,7 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             MoveTo(mvVictoryPos, mvVictoryLook);
             break;
         case kQuarrelOverview:
+        // 0x821966c8: the cut.
         case kQuarrelCut: {
             // 0x82197c38 case 10 / 13. The look-at is the first side pushed back by (B - A) / 2.4
             // at the territories' height; the eye is 50 above and 70 in front of it. State 13
@@ -179,6 +181,7 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
         case kQuarrelStrategic:
             MoveTo(mvStrategic, mvLevelLook);  // case 11 (+0x249 set): the strategic shot
             break;
+        // 0x82197220
         case kQuarrelSide: {
             // Case 12 (0x82197220): 12 behind the first side and 8 above, looking at the second.
             const float angle = std::atan2(a.z - b.z, a.x - b.x);
@@ -297,8 +300,10 @@ void CGameCamera::Update(float dt) {
         mvLook = LerpV(l0, l1, f);
         if (mfTrackTime >= last) mbMoving = false;
     } else if (mbMoving) {
-        // 0x82197800
+        // 0x82197800, eased by a quarter sine (0x82196dd0).
         mfElapsed += dt * 100.0f;
+        // 0x82196d88: the look.
+        // 0x82196dd0: the swing.
         const float p = mfElapsed >= mfLength ? 1.0f : std::sin(mfElapsed / mfLength * 1.5707964f);
         mvEye = LerpV(mvFromEye, mvToEye, p);
         mvLook = LerpV(mvFromLook, mvToLook, p);

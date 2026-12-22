@@ -43,6 +43,7 @@ constexpr float kTutorialTimeCut = 9.0f;        // 0x82011560
 
 // ---- where things stand ----
 constexpr float kCentreX = 640.0f;              // 0x8200252c
+// 0x821f2d80
 // The rack (0x821af448, 0x821f2d80): a fighter's, an onlooker's, and that of a quarrel of
 // all the players. The word under it (0x821d9a48).
 constexpr float kRackX = 401.0f, kRackY = 560.0f, kRackSpacing = 100.0f;
