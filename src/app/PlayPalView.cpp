@@ -132,7 +132,8 @@ struct CPlayPalView::SImpl {
 
     // 0x821d32f0
     // 0x821b5240: the animation moves on.
-    // 0x821b4ce0, 0x821b4f08: whether and how far through it is.
+    // 0x821b4ce0: whether it has ended.
+    // 0x821b4f08: how far through it is.
     // 0x821d2958: visible while not gone.
     void Animate(float dt, const script::SPlayPal& pal) {
         using script::EPlayPalBubble;

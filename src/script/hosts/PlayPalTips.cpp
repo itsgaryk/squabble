@@ -12,7 +12,7 @@ constexpr float kPopTime = 0.083333336f;    // 0x820010e8
 constexpr float kCharsPerSecond = 60.0f;    // 0x82008cb0
 constexpr float kLineTime = 5.0f;           // 0x82008a48
 constexpr float kWaitingTime = 7.0f;        // 0x820096cc
-constexpr int kWaitingLines = 24;           // 0x827e4570 "PlayPal_Waiting_%02d"
+constexpr int kWaitingLines = 24;           // "PlayPal_Waiting_%02d"; their table is 827e4570
 
 // 0x827e4490: the lines of each once-only tip.
 const std::vector<std::string>& OnceLines(int tip) {
