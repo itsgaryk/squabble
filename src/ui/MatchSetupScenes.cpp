@@ -26,8 +26,8 @@ constexpr float kFooterScale = 0.7f;  // 0x82006f74
 constexpr float kOptionScale = 0.8f;  // 0x82006fb0
 constexpr float kListX = 470.0f;      // 0x820077f8
 constexpr float kListY = 290.0f;      // 0x82006d2c
-constexpr float kChallengeListX = 450.0f;  // 0x8200787c
-constexpr float kChallengeListY = 397.0f;  // 0x8200788c
+constexpr float kLevelWheelX = 450.0f;  // 0x8200787c
+constexpr float kLevelWheelY = 397.0f;  // 0x8200788c
 constexpr float kAutoStartTime = 10.0f;    // 0x82002520
 constexpr float kPromptX = 150.0f;         // 0x82006f5c: "Select" prompt home
 constexpr float kPromptHiddenX = -200.0f;  // 0x82006d28: moved off for locked levels
@@ -177,6 +177,12 @@ void COpponentSelectScene::OnInit() {
     for (int& pick : maiPicks) pick = -1;
 }
 
+// 0x82149cb0: the option itself is the wheel; its button stays out of sight.
+void COpponentSelectScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    RetButton(0)->SetIsVisible(false);
+}
+
 void COpponentSelectScene::OnDestroy() {
     mpcList.reset();
     CXuiScene::OnDestroy();
@@ -295,6 +301,12 @@ void CMapSelectScene::OnInit() {
     const SListEntry* list = players == 2 ? kMapList2Player : players == 3 ? kMapList3Player : kMapList4Player;
     mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), 5, list, kListX, kListY,
                                                CSelectionList::Type_Maps);
+}
+
+// 0x8214a0c8: the option itself is the wheel; its button stays out of sight.
+void CMapSelectScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    RetButton(0)->SetIsVisible(false);
 }
 
 void CMapSelectScene::OnDestroy() {
@@ -660,8 +672,7 @@ void CChallengeSelectScene::OnInit() {
     RetButton(0)->SetSelectSound(SelectedCue(miChallengeType));
     const bool challenge = miChallengeType == 0;
     mpcList = std::make_unique<CSelectionList>(Services(), FrontEnd().RetTree(), miCount, mpEntries,
-                                               challenge ? kChallengeListX : kListX,
-                                               challenge ? kChallengeListY : kListY, miListType);
+                                               kLevelWheelX, kLevelWheelY, miListType);
     mpcList->SetWraps(challenge);  // +0x48 is cleared for the cups
     ShowProgress();
     miValue = -1;

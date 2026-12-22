@@ -124,10 +124,12 @@ void Frames(CFrontEnd& fe, int n, float dt = 1.0f / 60.0f) {
     for (int i = 0; i < n; ++i) fe.Update(dt);
 }
 
-// One keystroke per frame, as the input loop delivers them.
+// One keystroke per frame, as the input loop delivers them. A turn of an
+// option wheel takes 0.2 s, during which the wheel ignores input.
 void Key(CFrontEnd& fe, std::uint16_t vk) {
     fe.OnKeyDown(vk, 0);
     fe.Update(1.0f / 60.0f);
+    if (vk == VK_PAD_DPAD_LEFT || vk == VK_PAD_DPAD_RIGHT) Frames(fe, 15);
 }
 
 // Presses a key and runs frames until the press animation (20 frames) and
@@ -524,6 +526,7 @@ TEST(FreePlayMatchSetup) {
     CHECK_EQ(fe.State().playerSlots[1], 8);
     CHECK_EQ(opp->RetSlot(), 1);
     CHECK_EQ(opp->RetList()->RetValue(), 9);
+    Frames(fe, 15);
     Key(fe, VK_PAD_DPAD_LEFT);  // the wheel passes over the Nightmare, now taken
     CHECK_EQ(opp->RetList()->RetValue(), 7);
     Key(fe, VK_PAD_DPAD_RIGHT);
@@ -533,6 +536,7 @@ TEST(FreePlayMatchSetup) {
     CHECK(!opp->RetList()->RetIsUsed(8));
     Key(fe, VK_PAD_DPAD_LEFT);
     Key(fe, VK_PAD_A);  // slot 1 = Nightmare
+    Frames(fe, 15);
     Key(fe, VK_PAD_DPAD_RIGHT);
     sv.randoms = {8, 3};  // Random: the Nightmare is taken, the Good is not
     Key(fe, VK_PAD_DPAD_LEFT);

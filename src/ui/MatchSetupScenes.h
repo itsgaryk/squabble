@@ -48,6 +48,7 @@ public:
     ~COpponentSelectScene() override;
     const char* RetClassName() const override { return "COpponentSelectScene"; }
     void OnInit() override;                                                     // 0x82149920
+    void OnTransitionStart(int type) override;
     void OnDestroy() override;
     void Update(float dt) override;                                             // 0x82142b28
     void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x821591a8
@@ -76,6 +77,7 @@ public:
     ~CMapSelectScene() override;
     const char* RetClassName() const override { return "CMapSelectScene"; }
     void OnInit() override;                                                     // 0x82149e68
+    void OnTransitionStart(int type) override;
     void OnDestroy() override;
     void Update(float dt) override;                                             // 0x82142b28
     void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;         // 0x82142b80
