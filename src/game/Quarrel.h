@@ -85,9 +85,12 @@ struct SQuarrelResult {
     bool bGiantKillerAchievement = false;  // ... 4+ fewer
     int iAttackerPoints = 0;            // RetQuarrelPoints for the attacker's word
     int iDefenderPoints = 0;
-    // Score of the rack's whole (8-letter) word. When set, CGame adds a Word
-    // IQ sample for both sides (CPlayerData::AddWordIQSample); 0 skips it.
-    int iAnagramScore = 0;
+    // The best score each side could have made with its troops, for Word IQ
+    // (CPlayerData::AddWordIQSample). SetBestScores fills them; without it CGame
+    // adds no sample.
+    bool bHasBestScores = false;
+    int iAttackerBestScore = 0;
+    int iDefenderBestScore = 0;
     std::vector<SOnlookerWord> aOnlookers;  // words of the players watching
     int iRackLength = 0;
     bool bAttackerSolvedAnagram = false;  // the word uses the whole rack (+0x200 + owner, 0x821d6af0)
@@ -139,6 +142,13 @@ public:
     // 0x821dae50: best score among the words that fit iMaxLength letters.
     static int RetBestWordScore(const std::vector<std::string>& asWords, int iMaxLength,
                                 std::string* pBestWord = nullptr);
+    // 0x821dc8bc, 0x821dc8e8: the best score each side could have made. The limit is the
+    // troops it had when the quarrel started (+0x13c, +0x140, set by 0x821d9470), so a
+    // backup troop called during the quarrel does not count. The words are every one the
+    // rack can make (+0x58c, 0x821e56a4).
+    static void SetBestScores(SQuarrelResult& result, const CWordList& wordList,
+                              std::string_view sRack, int iAttackerStartTroops,
+                              int iDefenderStartTroops);
 
     // EnterState(ShowWinner) multi-player branch: sorts entries by rank,
     // highest first, and reports ties for first place.

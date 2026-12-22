@@ -352,11 +352,11 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
     case EGameState::Quarrel: {
         m_lastQuarrel = controller.PlayQuarrel(*this, m_iFrom, m_iTo);
         const int iAttacker = m_map.RetTerritory(m_iFrom).RetOwnership();
-        if (m_lastQuarrel.iAnagramScore > 0) {
+        if (m_lastQuarrel.bHasBestScores) {
             // CQuarrel 0x821dc8d8 / 0x821dc904 -> CPlayerData 0x821ce6a0.
             CPlayerData& data = m_map.RetPlayerData();
-            data.AddWordIQSample(iAttacker, m_lastQuarrel.iAnagramScore, m_lastQuarrel.iAttackerScore);
-            data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iAnagramScore,
+            data.AddWordIQSample(iAttacker, m_lastQuarrel.iAttackerBestScore, m_lastQuarrel.iAttackerScore);
+            data.AddWordIQSample(m_iDefenderOwner, m_lastQuarrel.iDefenderBestScore,
                                  m_lastQuarrel.iDefenderScore);
         }
         {

@@ -114,8 +114,8 @@ public:
     int RetPrisoners(int iOwner) const { return m_aiPrisoners[iOwner]; }  // 0x821ce3e8(9)
 
     // 0x821ce6a0: after each quarrel (CQuarrel 0x821dc4b8) both sides add the
-    // score of the rack's whole word (iPossible) and their own best word
-    // that fits their troops (iAchieved) to running averages (+0x5c count,
+    // best score they could have made with their troops (iPossible) and the
+    // score of the word they played (iAchieved) to running averages (+0x5c count,
     // +0x60, +0x64).
     void AddWordIQSample(int iOwner, int iPossible, int iAchieved);
     // 0x821ce780 Word IQ: avg achieved / (avg possible * 0.5) * 100 + 0.5,

@@ -70,10 +70,11 @@ SLevelData MakeChain() {
 
 // Scripted moves and winners, with fixed word scores for Word IQ.
 struct CScoringController : CScriptedController {
-    int iAnagramScore = 0, iAttackerScore = 0, iDefenderScore = 0;
+    int iBestScore = 0, iAttackerScore = 0, iDefenderScore = 0;
     SQuarrelResult PlayQuarrel(CGame& game, int iFrom, int iTo) override {
         SQuarrelResult r = CScriptedController::PlayQuarrel(game, iFrom, iTo);
-        r.iAnagramScore = iAnagramScore;
+        r.bHasBestScores = true;
+        r.iAttackerBestScore = r.iDefenderBestScore = iBestScore;
         r.iAttackerScore = iAttackerScore;
         r.iDefenderScore = iDefenderScore;
         return r;
@@ -309,7 +310,7 @@ TEST(DominationScoresWordIQ) {
     CScoringController c;
     c.moves = {Attack(0, 1)};
     c.winners = {EQuarrelWinner::Attacker};
-    c.iAnagramScore = 20;
+    c.iBestScore = 20;
     c.iAttackerScore = 10;
     c.iDefenderScore = 4;
     game.RunToCompletion(c, 200);
@@ -408,7 +409,11 @@ TEST(TutorialScriptsTheComputerMovesAndWords) {
     CHECK_EQ(game.RetNumQuarrels(), 1);
     game.Update(controller);  // the quarrel is played
     const SQuarrelResult& r = game.RetLastQuarrel();
-    CHECK_EQ(r.iAnagramScore, CWordList::RetScoreForWord("brackets"));
+    // The defender had one troop, so only the one-letter words "b" and "c" fit.
+    CHECK(r.bHasBestScores);
+    CHECK(r.iAttackerBestScore >= CWordList::RetScoreForWord("brack"));
+    CHECK_EQ(r.iDefenderBestScore,
+             std::max(CWordList::RetScoreForWord("b"), CWordList::RetScoreForWord("c")));
     CHECK_EQ(r.iAttackerScore, CWordList::RetScoreForWord("brack"));
     CHECK(r.eWinner == EQuarrelWinner::Attacker);  // the human (no controller) gave no word
     // The move is not cleared: territory 1 now has one troop, so the repeat

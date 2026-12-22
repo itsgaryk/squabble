@@ -58,6 +58,8 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     CMap& map = game.RetMap();
     const int iAttacker = map.RetTerritory(iFrom).RetOwnership();
     const int iDefender = map.RetTerritory(iTo).RetOwnership();
+    const int iAttackerStartTroops = map.RetTerritory(iFrom).RetNumTroops();
+    const int iDefenderStartTroops = map.RetTerritory(iTo).RetNumTroops();
     PlayPowerups(game, iFrom, iTo);
     std::string sRack = CQuarrel::GenerateRack(m_wordList, m_rng, RetAnagramOptions(game));
     const bool bTutorial = game.RetOptions().bTutorial;
@@ -80,8 +82,7 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
     SQuarrelSide attacker = side(iAttacker, iFrom);
     SQuarrelSide defender = side(iDefender, iTo);
     SQuarrelResult result = CQuarrel::Resolve(attacker, defender);
-    // The rack is the whole word shuffled, so it scores the same (Word IQ).
-    result.iAnagramScore = CWordList::RetScoreForWord(sRack);
+    CQuarrel::SetBestScores(result, m_wordList, sRack, iAttackerStartTroops, iDefenderStartTroops);
     if (result.eWinner != EQuarrelWinner::None) {
         // 0x821e0cac / 0x821e0d34: both sides remember the quarrel; the
         // points use the attacking territory's troops for both words.

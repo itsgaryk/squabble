@@ -129,7 +129,7 @@ private:
     SChallengeLevel m_builder;               // 0x827e3d08
     SChallengeTerritory m_territoryBuilder;  // 0x827e3d78
     int m_iTripletElement = 0;               // 0x82848100: 0 name, 1 owner, 2 troops
-    int m_iMinWordScore = 10;                // 0x828480fc
+    int m_iMinWordScore = 0;                 // 0x828480fc
 };
 
 // Opponent overrides chosen in the front end (0x8284b290): one {think time,
