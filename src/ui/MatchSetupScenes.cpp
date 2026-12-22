@@ -670,10 +670,8 @@ std::string ProgressLine(int challengeType, int level, int medal) {
 
 // 0x82157738: player cup
 // 0x82157cd0: challenges
-// 0x82157170 (cup), 0x82157738 (player cup), 0x82157cd0 (challenge). The
-// console also built the preview texts (Script_QuarrelPreview,
-// GameModeComplete), the play pal avatar with a trophy for the lowest medal,
-// and the opponents' avatars; those are not reconstructed.
+// 0x82157170 (cup), 0x82157738 (player cup), 0x82157cd0 (challenge). The texts they also build are
+// made when they show (ShowPreview, ShowModeComplete).
 void CChallengeSelectScene::OnInit() {
     CXuiScene::OnInit();
     CreateBasicSetup(msTitleKey, 2, kCupSelectButtons, 1);
@@ -695,6 +693,7 @@ void CChallengeSelectScene::OnInit() {
 // 0x82143910: challenges
 void CChallengeSelectScene::OnDestroy() {
     DestroyBanners();
+    HidePreview();
     mpcList.reset();
     CXuiScene::OnDestroy();
 }
@@ -708,6 +707,7 @@ void CChallengeSelectScene::OnTransitionStart(int type) {
     CXuiScene::OnTransitionStart(type);
     if (type != TRANSITION_TO && type != TRANSITION_BACKTO) {
         DestroyBanners();
+        HidePreview();
         return;
     }
     if (mbConfirmed) {  // back from the connect scene (0x8215eaa0)
@@ -726,6 +726,7 @@ void CChallengeSelectScene::OnTransitionStart(int type) {
         {"Product_Ambience_02", "Product_Ambience_World_Series_Winner"}};  // 0x82006fd4, 0x82006fe8
     Services().CrossfadeMusic(1.0f, kMusic[miChallengeType][all ? 1 : 0]);
     ShowReturn();
+    if (!RetShowsModeComplete()) mpcList->ShowPanel();
     if (RetIsRevealing()) return;
     const std::string line = mpcList->RetPlayPal(mpcList->RetIndex());
     if (!line.empty()) Services().PlayPal(line);
@@ -739,6 +740,18 @@ int LowestTier(const std::vector<int>& medals) {
     for (int m : medals) tier = std::min(tier, m <= CSelectionList::Medal_Gold ? m + 1 : 0);
     return tier;
 }
+
+// Where 0x82142f48 / 0x82143a08 put the avatars of one, two or three opponents, and 0x82159628 the
+// player's own.
+constexpr XBJam::CVector2 kOpponentPlaces[3][3] = {
+    {{700.0f, 507.0f}, {}, {}},
+    {{630.0f, 535.0f}, {800.0f, 535.0f}, {}},
+    {{710.0f, 422.0f}, {620.0f, 557.0f}, {800.0f, 557.0f}}};
+constexpr XBJam::CVector2 kPlayerPlace{200.0f, 507.0f};
+constexpr XBJam::CVector2 kVersusPlace{450.0f, 507.0f};
+constexpr float kVersusScale = 0.8f;
+constexpr float kNameScale = 0.35f;  // squabble's own
+constexpr int kVersusDepth = 0x21;
 
 }  // namespace
 
@@ -812,6 +825,40 @@ void CChallengeSelectScene::ShowModeComplete() {
     }
 }
 
+// Part of 0x82159628 / 0x82159e28 / 0x8215a8e0. The console showed the players' Xbox avatars either
+// side of "vs"; squabble has none in the menus, so it names them.
+void CChallengeSelectScene::ShowPreview() {
+    HidePreview();
+    mbPreview = true;
+    XBJam::CRenderManager* rm = Services().RetRenderManager();
+    if (!rm) return;
+    const auto text = [&](const std::string& words, XBJam::CVector2 place, float scale, bool wobble) {
+        auto t = std::make_unique<CEntityText>(rm, Services().RetMenuFont(), place, words, scale, 0, wobble, &mRandom);
+        t->SetRenderTree(FrontEnd().RetTree());
+        t->SetDepth(kVersusDepth);
+        return t;
+    };
+    mpcVersus = text(Services().RetGameText("Script_QuarrelPreview"), kVersusPlace, kVersusScale, true);
+    mpcVersus->SetStyle(3);
+    mpcVersus->SetState(CEntityText::State_Appear);
+
+    mNames.push_back(text(Services().RetPlayerTypeName(kSlotLocalHuman, 0), kPlayerPlace, kNameScale, false));
+    std::vector<int> opponents;
+    for (int i = 0; i < 3; ++i) {
+        const int type = Services().RetChallengeOpponent(miChallengeType, mpcList->RetValue(), i);
+        if (type >= 0) opponents.push_back(type);
+    }
+    for (size_t i = 0; i < opponents.size(); ++i)
+        mNames.push_back(text(Services().RetPlayerTypeName(opponents[i], static_cast<int>(i) + 1),
+                              kOpponentPlaces[opponents.size() - 1][i], kNameScale, false));
+}
+
+void CChallengeSelectScene::HidePreview() {
+    mpcVersus.reset();
+    mNames.clear();
+    mbPreview = false;
+}
+
 void CChallengeSelectScene::DestroyBanners() {
     for (auto& banner : mapBanner) banner.reset();
     mfBanner = mfReveal = 0.0f;
@@ -824,12 +871,15 @@ void CChallengeSelectScene::DestroyBanners() {
 void CChallengeSelectScene::Update(float dt) {
     for (auto& banner : mapBanner)
         if (banner) banner->Update(dt);
+    if (mpcVersus) mpcVersus->Update(dt);
+    for (auto& name : mNames) name->Update(dt);
     if (mfBanner > 0.0f && (mfBanner -= dt) <= 0.0f) {
         DestroyBanners();
         mfReveal = 3.25f;  // at 0x8214a5f4
+        mpcList->ShowPanel();
     } else if (mfReveal > 0.0f && (mfReveal -= dt) <= 0.0f) {
         mfReveal = 0.0f;
-        ShowProgress();  // 0x821433d8
+        ShowProgress(true);  // 0x821433d8
         RetButton(0)->MoveTo(kPromptX, 662.0f, 0.15f, 0.0f, false, false);
         const std::string line = mpcList->RetPlayPal(mpcList->RetIndex());
         if (!line.empty()) Services().PlayPal(line);
@@ -906,7 +956,10 @@ std::vector<int> CChallengeSelectScene::Medals() const {
     return medals;
 }
 
-void CChallengeSelectScene::SetRings(const std::vector<int>& medals) {
+void CChallengeSelectScene::SetRings(const std::vector<int>& medals, bool fade) {
+    std::vector<bool> passed;
+    for (int medal : medals) passed.push_back(medal <= CSelectionList::Medal_Gold);
+    mpcList->SetPanel(miChallengeType, LowestTier(medals), passed, fade);
     for (int i = 0; i < static_cast<int>(medals.size()); ++i) {
         const bool open = medals[i] != CSelectionList::Medal_Locked;
         mpcList->SetLocked(i, !open);
@@ -915,10 +968,10 @@ void CChallengeSelectScene::SetRings(const std::vector<int>& medals) {
     }
 }
 
-void CChallengeSelectScene::ShowProgress() {
+void CChallengeSelectScene::ShowProgress(bool fade) {
     const int type = miChallengeType;
     const std::vector<int> medals = Medals();
-    SetRings(medals);
+    SetRings(medals, fade);
     const int count = static_cast<int>(medals.size());
     std::vector<bool> done(count), open(count);
     for (int i = 0; i < count; ++i) {
@@ -1006,6 +1059,7 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
                 mfAutoStart = kAutoStartTime;
                 Services().PlaySound("Product_Option_Selected");
                 mpcList->Select();
+                ShowPreview();
                 RetButton(0)->SetTextKey("Option_ConfirmSetup");
                 Services().PlayPal("PlayPal_GameReady_Prompt");
                 *handled = true;
@@ -1013,6 +1067,7 @@ void CChallengeSelectScene::OnKeyDown(std::uint16_t vk, int user, bool* handled)
         } else if (back && state == CSelectionList::State_Selected) {
             Services().PlaySound("Back");
             mpcList->Unselect();
+            HidePreview();
             RetButton(0)->SetTextKey("Option_Select");
             const std::string pal = mpcList->RetPlayPal(mpcList->RetIndex());
             if (!pal.empty()) Services().PlayPal(pal);
@@ -1109,7 +1164,7 @@ void CGameConnectScene::OnInit() {
     const int title = Services().RetRandInt(5);
     CreateBasicSetup(kConnectingTitles[title >= 0 && title < 6 ? title : 0], 1, kBackOnlyButtons, 0);
     RetButton(0)->SetTextScale(kFooterScale, kFooterScale);
-    Services().PlayPal(LoadingPal(Services().RetRandInt(6)));
+    Services().PlayPal(LoadingPal(Services().RetRandInt(6)), false);
 }
 
 // 0x821445a0: Back cancels (the console left the QNet session).

@@ -596,9 +596,10 @@ void CMatchHost::Update(float dt) {
     }
     // A play pal tip keeps the input from the game (0x8284aa59) until A has moved past it.
     const script::SPlayPal& pal = CGameGlobals::RetGameHost().RetPlayPal();
-    if (pal.waitForConfirm && !pal.tips.empty()) {
+    if (pal.tip) {
         const bool read = h.autoplay && pal.bubble == script::EPlayPalBubble::Shown && pal.time > 2.0f;
-        if (in.a || in.click || read) CGameGlobals::RetGameHost().ConfirmPlayPalTip();
+        // A, the left stick or the d-pad (0x821d32f0); the mouse is squabble's.
+        if (in.a || in.dx || in.dy || in.click || read) CGameGlobals::RetGameHost().ConfirmPlayPalTip();
         in = SInput{};
         h.injected.clear();
         h.injectedText.clear();

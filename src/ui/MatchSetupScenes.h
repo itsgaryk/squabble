@@ -49,6 +49,7 @@ public:
     using CXuiScene::CXuiScene;
     ~COpponentSelectScene() override;
     const char* RetClassName() const override { return "COpponentSelectScene"; }
+    bool HoldsPlayPal() const override { return true; }  // 0x82149cb0, 0x82149de0
     void OnInit() override;                                                     // 0x82149920
     void OnTransitionStart(int type) override;
     void OnDestroy() override;
@@ -78,6 +79,7 @@ public:
     using CXuiScene::CXuiScene;
     ~CMapSelectScene() override;
     const char* RetClassName() const override { return "CMapSelectScene"; }
+    bool HoldsPlayPal() const override { return true; }  // 0x8214a0c8, 0x8214a198
     void OnInit() override;                                                     // 0x82149e68
     void OnTransitionStart(int type) override;
     void OnDestroy() override;
@@ -157,6 +159,7 @@ public:
                           const SListEntry* entries, int count, int listType, int challengeType);
     ~CChallengeSelectScene() override;
     const char* RetClassName() const override { return msClassName; }
+    bool HoldsPlayPal() const override { return true; }  // 0x8214a388, 0x8214aa28, 0x8214b2d8
     void OnInit() override;
     void OnDestroy() override;
     void Update(float dt) override;
@@ -169,19 +172,25 @@ public:
     // A new medal is being shown: the scene takes no input until the rings change.
     bool RetIsRevealing() const { return mfBanner > 0.0f || mfReveal > 0.0f; }
     bool RetShowsModeComplete() const { return mfBanner > 0.0f; }
+    bool RetShowsPreview() const { return mbPreview; }
 
 private:
     void Confirm();  // 0x821580c0 / 0x82157568
     // 0x821433d8 (world cup), 0x8214ae38 (player cup), 0x8214b520
     // (challenges): locks, medals and lines from the saved profile, and the
     // wheel turned to the next level to play.
-    void ShowProgress();
+    void ShowProgress(bool fade = false);
     std::vector<int> Medals() const;             // one CSelectionList::EMedal a level
-    void SetRings(const std::vector<int>& medals);
+    void SetRings(const std::vector<int>& medals, bool fade = false);
     void ShowReturn();                           // 0x821431e8 / 0x8214ac38 / 0x82143ca8
     void ShowModeComplete();
     void DestroyBanners();
+    // "vs" and, in place of the players' avatars beside it, their names.
+    void ShowPreview();
+    void HidePreview();
 
+    std::unique_ptr<CEntityText> mpcVersus;               // +0x9c
+    std::vector<std::unique_ptr<CEntityText>> mNames;
     std::unique_ptr<CEntityText> mapBanner[2];  // +0xa0, +0xa4
     game::CRandom mRandom;
     float mfBanner = 0.0f;  // +0xdc
@@ -198,6 +207,7 @@ private:
     bool mbConfirmed = false;                 // +0xb1
     float mfAutoStart = 0.0f;                 // +0xd8
     bool mbWobbleWhenSettled = false;         // +0xb6
+    bool mbPreview = false;
 };
 
 // vtable 0x820030e8 "Title_Settings": vibration, and camera settings when

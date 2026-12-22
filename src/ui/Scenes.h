@@ -93,6 +93,7 @@ class CConfirmScene : public CXuiScene {
 public:
     using CXuiScene::CXuiScene;
     const char* RetClassName() const override { return "CConfirmScene"; }
+    bool HoldsPlayPal() const override { return true; }  // 0x821441a8, 0x821441f8
     void OnInit() override;                                        // 0x82143f60
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82144080
 };
@@ -101,6 +102,7 @@ class CPlayAgainScene : public CXuiScene {
 public:
     using CXuiScene::CXuiScene;
     const char* RetClassName() const override { return "CPlayAgainScene"; }
+    bool HoldsPlayPal() const override { return true; }  // 0x82148528, 0x82148760
     void OnInit() override;                                        // 0x82147db8
     void OnTransitionStart(int type) override;                     // 0x82148528
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82148230

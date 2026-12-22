@@ -5,7 +5,6 @@
 #include <memory>
 #include <string>
 
-#include "app/BadgeFlight.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
@@ -19,6 +18,7 @@
 #include "render/Sprite.h"
 #include "render/Texture.h"
 #include "ui/AvatarHud.h"
+#include "ui/BadgeFlight.h"
 #include "ui/FrontEnd.h"
 #include "ui/HudCanvas.h"
 #include "ui/MatchSetupScenes.h"
@@ -29,6 +29,7 @@ namespace {
 
 using game::EChallengeType;
 using game::EMedal;
+using ui::SBadgeFlight;
 
 // Part of 0x82189aa0 and 0x8218a750.
 constexpr float kX = 640.0f, kAwayY = -400.0f, kShownY = 175.0f, kScale = 1.4f, kFlyTime = 0.3f;
@@ -41,6 +42,8 @@ constexpr float kStarRadius = 70.0f;
 constexpr int kDiscDepth = 0x60, kPictureDepth = 0x5f, kFaceDepth = 0x5e, kRingDepth = 0x5b, kShineDepth = 0x5a;
 constexpr int kPlateDepth = 0x57, kPlateTextDepth = 0x56;
 constexpr int kShineFrame = 0x16;
+constexpr int kNameDepth = 0x52;
+constexpr float kNameY = -75.0f, kNameScale = 0.3f;
 constexpr float kPlateY = 59.0f, kPlateTextScale = 0.4f;
 constexpr float kPortraitScale = 0.6f, kFaceScale = kPortraitScale * 1.363f;  // as in ui/AvatarHud
 
@@ -74,6 +77,7 @@ struct SPanel {
         shine = canvas.MakeSprite(group, general, kShineFrame, kShineDepth);
         plate = canvas.MakeSprite(group, general, kPlate[3], kPlateDepth);
         number = canvas.MakeText(group, kPlateY, kPlateTextScale, kPlateTextDepth);
+        name = canvas.MakeText(group, kNameY, kNameScale, kNameDepth);
         back = canvas.MakeSprite(mode, general, kMode[0], 0);
         plate->SetPosition(XBJam::Vec2{0.0f, kPlateY});
         plate->SetVisible(false);
@@ -86,6 +90,7 @@ struct SPanel {
     XBJam::CSprite *disc, *picture, *face, *ring, *shine;
     XBJam::CSprite* plate;          // +0x100: the number of a beaten opponent
     XBJam::CBitmapText* number;     // +0x104
+    XBJam::CBitmapText* name;       // +0x160: the level's, as the cup screen left it
     XBJam::CSprite* back;           // +0xf8
     SBadgeFlight flight;
     effects::CStarGlow* glow = nullptr;  // +0x2d0
@@ -111,7 +116,9 @@ void SetPicture(SPanel& p) {
     p.face->SetVisible(false);
     if (g.RetChallengeType() != EChallengeType::Showdown) {
         const bool cup = g.RetChallengeType() == EChallengeType::Domination;
-        p.picture->SetTexture(p.general, (cup ? ui::kCupList : ui::kChallengeList)[level].frame);
+        const ui::SListEntry& entry = (cup ? ui::kCupList : ui::kChallengeList)[level];
+        p.picture->SetTexture(p.general, entry.frame);
+        ui::CHudCanvas::SetText(p.name, p.canvas.RetText(entry.textKey));
         return;
     }
     // KEEP(unit-portraits)

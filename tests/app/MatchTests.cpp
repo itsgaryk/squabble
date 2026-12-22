@@ -303,7 +303,7 @@ TEST(TutorialPlaysFromTheMenus) {
             for (const ui::SHudAvatar& avatar : hud.avatars) portraits += avatar.visible;
             mostPortraits = std::max(mostPortraits, portraits);
             const script::SPlayPal& pal = host.RetPlayPal();
-            if (pal.waitForConfirm && !pal.tips.empty()) {
+            if (pal.tip) {
                 app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
             } else if (hud.quarrel) {
                 if (hud.promptBackup) {

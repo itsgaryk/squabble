@@ -1,9 +1,9 @@
-#include "app/BadgeFlight.h"
+#include "ui/BadgeFlight.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace app::match {
+namespace ui {
 
 // 0x82174270
 void Move(SBadgeFlight& a, float x, float y, float scale, float duration) {
@@ -48,4 +48,4 @@ void StepFlight(SBadgeFlight& a, float dt) {
     }
 }
 
-}  // namespace app::match
+}  // namespace ui

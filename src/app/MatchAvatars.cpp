@@ -6,13 +6,13 @@
 #include <vector>
 
 #include "app/BadgeExtras.h"
-#include "app/BadgeFlight.h"
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
 #include "app/MatchHost.h"
 #include "app/MatchState.h"
 #include "effects/Context.h"
 #include "effects/Effects2DMore.h"
+#include "ui/BadgeFlight.h"
 
 namespace app::match {
 
@@ -38,6 +38,8 @@ constexpr float kMaxTurn = 0.3f;                       // radians a frame at 60,
 constexpr float kTau = 6.2831855f;
 // 0x821734c8: the corners, in the order of play.
 constexpr float kCorners[4][2] = {{160, 135}, {1120, 135}, {1120, 545}, {160, 545}};
+
+using ui::SBadgeFlight;
 
 struct SAvatarUi : SBadgeFlight {
     // The circle.

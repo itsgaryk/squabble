@@ -9,12 +9,15 @@
 //   +0x3c scroll direction, +0x50 / +0x51 shown, +0x54 fade time
 //
 // The entries turn on a wheel (each entry's angle is in its table, e.g. 324,
-// 288 ... for the opponents). Cups and challenges unfold as they appear and
-// show the current level in the middle. The console drew the players' Xbox
+// 288 ... for the opponents). Cups and challenges unfold as they appear, round
+// a panel with the current level (the player cup: with its map, where the
+// console had the player's own avatar). The console drew the players' Xbox
 // avatars on the opponent and player cup wheels; squabble shows the tables'
 // placeholder pictures.
 #include <string>
 #include <vector>
+
+#include "ui/BadgeFlight.h"
 
 namespace XBJam {
 class CBitmapText;
@@ -88,6 +91,14 @@ public:
     void Select();
     void Wobble(); // 0x8215ecd8: the current entry shakes once
     void Unselect() { miState = State_Browsing; }  // 0x8215ea20
+    // The panel in the middle: its ring and disc for the lowest medal of all levels (`tier` 0 none
+    // yet, 1 bronze .. 3 gold; 0x82174bc8), and what is behind it (0x82176238: wings for the
+    // challenges, a bolt for the player cup, flags for the world cup). The challenges' is a picture
+    // under twelve pieces, and each one passed takes its piece away (0x821755c0), slowly if `fade`.
+    void SetPanel(int challengeType, int tier, const std::vector<bool>& passed, bool fade);
+    void ShowPanel();  // it comes in from above
+    int RetPanelTier() const { return miPanelTier; }
+    int RetPiecesLeft() const;
     void SetIndex(int index);
     // 0x8215edc0: turns the wheel to an entry instead of jumping to it.
     void TurnTo(int index);
@@ -137,11 +148,23 @@ private:
     XBJam::CRenderTree* mpcTree = nullptr;
     XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CSprite* mpcPreview = nullptr;
+    XBJam::CRenderTree* mpcStarTree = nullptr;
     XBJam::CSprite* mapStars[3] = {};  // behind a picked entry
     float mfStars = -1.0f;             // seconds they have shown, below 0 when not
     XBJam::CBitmapText* mpcLabel = nullptr;
-    XBJam::CRenderTree* mpcMiddle = nullptr;  // the level shown (cups and challenges)
-    float mfAside = 0.0f;                     // 0 browsing .. 1 a level is picked and risen
+    struct SPiece {
+        XBJam::CSprite* sprite = nullptr;
+        bool covers = true;
+        float fading = 0.0f;  // seconds left (+0x148)
+    };
+    void UpdatePanel(float dt);
+    XBJam::CRenderTree* mpcMiddle = nullptr;  // the panel (cups and challenges)
+    XBJam::CRenderTree* mpcMode = nullptr;    // what is behind it
+    XBJam::CSprite *mpcDisc = nullptr, *mpcRing = nullptr, *mpcGloss = nullptr, *mpcModePicture = nullptr;
+    std::vector<SPiece> mPieces;  // +0x110
+    SBadgeFlight mPanel;
+    int miPanelTier = 0;
+    bool mbPanelPicked = false;  // it has risen for a picked level
     float mfOpen = 0.0f, mfMove = 1.0f, mfMoveTime = 0.2f;
     float mfPulse = 0.0f, mfWobble = 0.0f, mfGlow = 1.3f;
 };

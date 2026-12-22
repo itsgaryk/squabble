@@ -450,22 +450,66 @@ TEST(EveryTableAndFunctionFromTheBinaryInventoryIsRegistered) {
     }
 }
 
-// 0x821d32f0: a menu line types out, then gives way to a waiting line.
+// Moves `pal` on with a character that stands idle.
+void RunPal(script::CPlayPalTips& pal, float seconds, bool ready = true) {
+    const int steps = static_cast<int>(seconds * 60.0f + 0.5f);
+    for (int i = 0; i < steps; ++i) pal.Update(1.0f / 60.0f, ready, 30);
+}
+
+// 0x821d32f0: a menu line types out, stays 7 s and gives way to waiting lines of 5 s each.
 TEST(PlayPalSaysTheMenuLineThenWaitingLines) {
     script::CPlayPalTips pal;
+    pal.Appear();
     pal.Talk("LINE");
-    const auto run = [&](float seconds) {
-        for (float t = 0; t < seconds; t += 0.05f) pal.Update(0.05f, true, 30);
-    };
-    run(1.0f);
+    RunPal(pal, 1.0f);
     CHECK(pal.RetState().bubble == script::EPlayPalBubble::Shown);
+    CHECK_EQ(pal.RetState().scale, 1.05f);
     CHECK_EQ(pal.RetState().text, std::string("LINE"));
-    run(5.5f);
+    RunPal(pal, 6.5f);
+    CHECK_EQ(pal.RetState().text, std::string("LINE"));
+    RunPal(pal, 1.3f);
     CHECK_EQ(pal.RetState().text, std::string("PlayPal_Waiting_01"));
+    RunPal(pal, 5.5f);
+    CHECK_EQ(pal.RetState().text, std::string("PlayPal_Waiting_02"));
+    RunPal(pal, 6.0f);
+    CHECK_EQ(pal.RetState().text, std::string("LINE"));
     pal.Talk("");
-    run(0.5f);
-    CHECK(pal.RetState().visible);
     CHECK(pal.RetState().text.empty());
+    RunPal(pal, 0.5f);
+    CHECK(pal.RetState().visible);
+    CHECK(pal.RetState().bubble == script::EPlayPalBubble::None);
+}
+
+// 0x8284b6d0 and 0x8284c88b: no waiting lines where a player chooses, or while the game loads.
+TEST(PlayPalKeepsItsLineWhereAPlayerChooses) {
+    script::CPlayPalTips pal;
+    pal.Appear();
+    pal.SetHold(true);
+    pal.Talk("LINE");
+    RunPal(pal, 20.0f);
+    CHECK_EQ(pal.RetState().text, std::string("LINE"));
+    pal.SetHold(false);
+    RunPal(pal, 1.0f);
+    CHECK_EQ(pal.RetState().text, std::string("PlayPal_Waiting_01"));
+    pal.Talk("LOADING", false);
+    RunPal(pal, 20.0f);
+    CHECK_EQ(pal.RetState().text, std::string("LOADING"));
+}
+
+// 0x821d32f0: it waits for the character, and one waiting line in five is a silence of 5 s.
+TEST(PlayPalWaitsAndIsSometimesSilent) {
+    script::CPlayPalTips pal;
+    int next = 0;
+    pal.SetRandom([&](int max) { return max == 4 ? next : 0; });
+    pal.Appear();
+    pal.Talk("LINE");
+    RunPal(pal, 3.0f, false);
+    CHECK(pal.RetState().bubble == script::EPlayPalBubble::None);
+    RunPal(pal, 9.0f);
+    CHECK(pal.RetState().bubble == script::EPlayPalBubble::None);
+    next = 1;
+    RunPal(pal, 5.0f);
+    CHECK_EQ(pal.RetState().text, std::string("PlayPal_Waiting_01"));
 }
 
 // 0x821d2280: a tip is given once, waits for A and then the pal leaves.
@@ -475,12 +519,13 @@ TEST(PlayPalGivesATipOnce) {
     pal.SetProfile([&](int n) { return profile[n]; }, [&](int n) { profile[n] = true; });
     pal.Once(21);
     CHECK(profile[29]);
-    CHECK_EQ(pal.RetState().tips.size(), 2u);
+    CHECK_EQ(pal.RetState().lines.size(), 2u);
     for (int i = 0; i < 80 && pal.RetState().visible; ++i) {
         pal.Update(0.05f, true, 3);
         if (i % 10 == 9) pal.Confirm();
     }
     CHECK(!pal.RetState().visible);
+    CHECK(!pal.RetState().tip);
     pal.Once(21);
     CHECK(!pal.RetState().visible);
     // The tutorial's reminder comes every time; another tip does not wait for it.
@@ -489,7 +534,51 @@ TEST(PlayPalGivesATipOnce) {
     CHECK(pal.RetState().visible);
     pal.Once(7);
     CHECK(!profile[15]);
-    CHECK_EQ(pal.RetState().tips.front(), std::string("TUTORIAL_QUARREL_TIME_01"));
+    CHECK_EQ(pal.RetState().lines.front(), std::string("TUTORIAL_QUARREL_TIME_01"));
+}
+
+// 0x821d1d70 and 0x821d32f0: a tip that the pause menu's lines came over is given again after them,
+// a once-only one from the bubble it had reached.
+TEST(PlayPalGivesAnInterruptedTipAgain) {
+    script::CPlayPalTips pal;
+    std::map<int, bool> profile;
+    pal.SetProfile([&](int n) { return profile[n]; }, [&](int n) { profile[n] = true; });
+    const auto pause = [&] {
+        pal.Appear();
+        pal.Talk("PAUSED");
+        CHECK(pal.RetState().tip);
+        RunPal(pal, 1.0f);
+        CHECK_EQ(pal.RetState().text, std::string("PAUSED"));
+        pal.Confirm();  // answers nothing: the tip is not the one up
+        CHECK_EQ(pal.RetState().text, std::string("PAUSED"));
+        pal.Disappear();
+        RunPal(pal, 1.0f);
+    };
+    pal.Once(21);
+    RunPal(pal, 1.0f);
+    pal.Confirm();
+    RunPal(pal, 1.0f);
+    const std::string second = pal.RetState().text;
+    CHECK_EQ(second, pal.RetState().lines[1]);
+    pause();
+    CHECK(pal.RetState().visible && pal.RetState().tip);
+    CHECK_EQ(pal.RetState().text, second);
+    pal.Confirm();
+    RunPal(pal, 0.5f);
+    CHECK(!pal.RetState().tip && !pal.RetState().visible);
+
+    pal.WaitTips({"A", "B"});
+    RunPal(pal, 1.0f);
+    pal.Confirm();
+    RunPal(pal, 1.0f);
+    CHECK_EQ(pal.RetState().text, std::string("B"));
+    pause();
+    CHECK_EQ(pal.RetState().text, std::string("A"));
+    pal.Confirm();
+    RunPal(pal, 1.0f);
+    pal.Confirm();
+    RunPal(pal, 0.5f);
+    CHECK(!pal.RetState().tip && pal.RetState().visible);  // it stays after waiting tips
 }
 
 }  // namespace

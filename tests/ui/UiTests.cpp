@@ -83,7 +83,7 @@ public:
     XBJam::CBitmapFont* RetMenuFont() override { return nullptr; }
     std::string RetGameText(std::string_view key) override { return "[" + std::string(key) + "]"; }
     void PlaySound(std::string_view cue) override { sounds.emplace_back(cue); }
-    void PlayPal(std::string_view cue) override { pals.emplace_back(cue); }
+    void PlayPal(std::string_view cue, bool) override { pals.emplace_back(cue); }
     bool ReadAsset(const std::string& path, std::string* out) override {
         auto it = assets.find(path);
         if (it == assets.end()) return false;
@@ -725,6 +725,50 @@ TEST(CupProgressFromTheProfile) {
     CHECK_EQ(list->RetIndex(), 2);
     Key(fe, VK_PAD_DPAD_LEFT);
     CHECK_EQ(list->RetIndex(), 1);
+}
+
+// 0x821755c0 and 0x82174bc8: every passed challenge takes a piece off the picture, and the panel
+// wears the lowest medal of them all.
+TEST(ChallengePanelShowsWhatIsPassed) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    for (int i = 0; i < 4; ++i) sv.profile[XBJam::CStorage::kChallengePassed + i] = 1;
+    CHECK(fe.NavigateFirst("ChallengeModeScene.xur"));
+    auto* scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK_EQ(scene->RetList()->RetPiecesLeft(), 8);
+    CHECK_EQ(scene->RetList()->RetPanelTier(), 0);
+    for (int i = 0; i < 12; ++i) {
+        sv.profile[XBJam::CStorage::kChallengePassed + i] = 1;
+        sv.profile[XBJam::CStorage::kChallengeBest + i] = i == 5 ? 20 : 30;
+    }
+    CHECK(fe.NavigateFirst("ChallengeModeScene.xur"));
+    scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK_EQ(scene->RetList()->RetPiecesLeft(), 0);
+    CHECK_EQ(scene->RetList()->RetPanelTier(), 2);
+}
+
+// 0x82159628: "vs" shows while a level is picked.
+TEST(PickedLevelShowsWhoPlays) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("CupSelectScene.xur"));
+    auto* scene = dynamic_cast<CChallengeSelectScene*>(fe.RetCurrentScene());
+    CHECK(scene->HoldsPlayPal());
+    Frames(fe, 60);
+    CHECK(!scene->RetShowsPreview());
+    fe.OnKeyDown(VK_PAD_A, 0);
+    Frames(fe, 30);
+    CHECK(scene->RetShowsPreview());
+    fe.OnKeyDown(VK_PAD_B, 0);
+    CHECK(!scene->RetShowsPreview());
+    Frames(fe, 60);
+    fe.OnKeyDown(VK_PAD_A, 0);
+    Frames(fe, 30);
+    fe.OnKeyDown(VK_PAD_A, 0);  // the match connects
+    Frames(fe, 5);
+    CHECK(!scene->RetShowsPreview());
 }
 
 TEST(SettingsVibrationAndHelpPages) {

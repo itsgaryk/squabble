@@ -52,4 +52,5 @@ works on every platform, but do not drop what it is for.
 | The d-pad moves troops in a transfer, as well as the stick | The original uses the stick (0x821889f0) |
 | A computer player ends its transfers when the one it picked would move nobody (`PlayerArtificial.cpp`) | The original picks the same transfer again until its transfer limit or the turn timer stops it, which with neither is never. The outcome is the same |
 | A ceremony that runs longer than 20 s is abandoned (`MatchCeremony.cpp`) | A script can never hang the match |
+| The players' names either side of "vs" once a cup or challenge level is picked, and the level's map in the middle of the player cup (`MatchSetupScenes.cpp`, `SelectionList.cpp`) | The original shows the players' Xbox avatars there, and squabble has none in the menus |
 | `--autoplay` and scripted input | Tests |
