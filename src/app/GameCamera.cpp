@@ -83,6 +83,10 @@ void CGameCamera::MoveTo(XBJam::Vec3 eye, XBJam::Vec3 look, float length) {
 void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
     miPrevious = miState;
     miState = state;
+    mbSwing = false;
+    const SShotPoints shot = mResolver ? mResolver(state, focus, focus2) : SShotPoints{focus, focus2, 0.0f};
+    const XBJam::Vec3 a = shot.a, b = shot.b;
+    const float h = shot.height;
     switch (state) {
         case kEstablishing:
             MoveTo(mvEstablishing, mvLevelLook, 0.0f);
@@ -124,12 +128,23 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             XBJam::Vec3 offset{0.0f, 200.0f, -50.0f};
             if (miLevel == 8) offset = {0.0f, 200.0f, -100.0f};
             if (miLevel == 2) offset = {0.0f, 260.0f, -110.0f};
-            MoveTo({focus.x + offset.x, focus.y + offset.y, focus.z + offset.z}, focus);
+            const XBJam::Vec3 look{a.x, a.y + h, a.z};
+            MoveTo({look.x + offset.x, look.y + offset.y, look.z + offset.z}, look);
             break;
         }
         case kTransfer: {
-            const XBJam::Vec3 mid = LerpV(focus, focus2, 0.5f);
-            MoveTo({mid.x, mid.y + 200.0f, mid.z - 50.0f}, mid);
+            // Case 8: from behind the nearer of the two, high up, looking between them.
+            const XBJam::Vec3 nearer = a.z <= b.z ? a : b, farther = a.z <= b.z ? b : a;
+            const XBJam::Vec3 mid = LerpV(a, b, 0.5f);
+            MoveTo({2.0f * nearer.x - farther.x, 2.0f * nearer.y - farther.y + 10.0f + h + 267.5f,
+                    2.0f * nearer.z - farther.z},
+                   {mid.x, mid.y + h, mid.z});
+            break;
+        }
+        case kQuarrelClose: {
+            // Case 9: 30 behind the first side, along the line from the second.
+            const float angle = std::atan2(a.z - b.z, a.x - b.x);
+            MoveTo({a.x + 30.0f * std::cos(angle), h + 25.0f, a.z + 30.0f * std::sin(angle)}, {b.x, h, b.z});
             break;
         }
         case kTrack:
@@ -150,33 +165,45 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             break;
         case kQuarrelOverview:
         case kQuarrelCut: {
-            // 0x82197c38 case 10 / 13. The look-at is the first territory
-            // pushed back by (B - A) / 2.4 at the strategic height; the eye
-            // is 50 above and 70 in front of it. State 13 first saves the
-            // current shot, then cuts there (0x821966c8).
+            // 0x82197c38 case 10 / 13. The look-at is the first side pushed back by (B - A) / 2.4
+            // at the territories' height; the eye is 50 above and 70 in front of it. State 13
+            // first saves the current shot, then cuts there (0x821966c8).
             if (state == kQuarrelCut) {
                 mvSavedEye = mvEye;
                 mvSavedLook = mvLook;
             }
-            const XBJam::Vec3 look{focus.x - (focus2.x - focus.x) / 2.4f, focus.y, focus.z - (focus2.z - focus.z) / 2.4f};
+            const XBJam::Vec3 look{a.x - (b.x - a.x) / 2.4f, h, a.z - (b.z - a.z) / 2.4f};
             MoveTo({look.x, look.y + 50.0f, look.z - 70.0f}, look, state == kQuarrelCut ? 0.0f : -1.0f);
             break;
         }
         case kQuarrelStrategic:
             MoveTo(mvStrategic, mvLevelLook);  // case 11 (+0x249 set): the strategic shot
             break;
-        case kQuarrelSide:
+        case kQuarrelSide: {
+            // Case 12 (0x82197220): 12 behind the first side and 8 above, looking at the second.
+            const float angle = std::atan2(a.z - b.z, a.x - b.x);
+            const XBJam::Vec3 eye{a.x + 12.0f * std::cos(angle), h + 8.0f, a.z + 12.0f * std::sin(angle)};
+            const XBJam::Vec3 look{b.x, h, b.z};
+            // Where the two lie along the depth axis and the first is the farther, the eye swings
+            // round them (+0x196).
+            if (std::fabs(a.x - b.x) <= std::fabs(a.z - b.z) && a.z > b.z) StartOrbit(eye, look, a, b);
+            else MoveTo(eye, look);
+            mbFarSide = false;
+            mvSavedEye = eye;  // the kick (15) starts from here
+            mvSavedLook = look;
+            break;
+        }
         case kQuarrelSideFar: {
-            // Case 12 / 14 (0x82197220): a low shot from one territory
-            // across to the other; 14 looks from the nearer side. ESTIMATE:
-            // the orbit arguments (radius 12, +8 height).
-            const bool swap = state == kQuarrelSideFar && std::fabs(focus.x - focus2.x) < std::fabs(focus.z - focus2.z);
-            const XBJam::Vec3 from = swap ? focus2 : focus, to = swap ? focus : focus2;
-            const float len = std::max(0.001f, std::hypot(to.x - from.x, to.z - from.z));
-            const XBJam::Vec3 back{(from.x - to.x) / len * 12.0f, 0.0f, (from.z - to.z) / len * 12.0f};
-            MoveTo({from.x + back.x, from.y + 8.0f, from.z + back.z}, {to.x, to.y, to.z}, 0.0f);
-            mvSavedEye = mvEye;
-            mvSavedLook = mvLook;
+            // Case 14: from the side of the middle, 30 out and 15 up.
+            const bool swap = b.z < a.z && std::fabs(a.x - b.x) < std::fabs(a.z - b.z);
+            const XBJam::Vec3 first = swap ? b : a, second = swap ? a : b;
+            const XBJam::Vec3 mid = LerpV(first, second, 0.5f);
+            const float angle = std::atan2(first.z - second.z, first.x - second.x);
+            MoveTo({mid.x + 30.0f * std::cos(angle), h + 15.0f, mid.z + 30.0f * std::sin(angle)},
+                   {mid.x, h, mid.z});
+            mbFarSide = true;
+            mvFarFirst = first;
+            mvFarSecond = second;
             break;
         }
         case kQuarrelHold:
@@ -187,12 +214,20 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             break;
         case kQuarrelKick:
         case kQuarrelNudge: {
-            // Case 15 (kick, 50) and 18 (nudge, 30): the saved or current
-            // shot shifted sideways by (-12, 20) or (-10, 10) in the frame
-            // of the quarrel axis, and 5 / -2 in height.
             const bool kick = state == kQuarrelKick;
+            if (kick && mbFarSide) {
+                // Case 15 after the far side shot: round the middle, 40 out.
+                const XBJam::Vec3 mid = LerpV(mvFarFirst, mvFarSecond, 0.5f);
+                const float angle =
+                    std::atan2(mvFarFirst.z - mvFarSecond.z, mvFarFirst.x - mvFarSecond.x) - 0.3926991f - 0.2f;
+                MoveTo({mid.x + 40.0f * std::cos(angle), h + 15.0f, mid.z + 40.0f * std::sin(angle)},
+                       {mid.x, h, mid.z});
+                break;
+            }
+            // Case 15 (kick, 50) and 18 (nudge, 30): the saved or current shot shifted sideways
+            // by (-12, 20) or (-10, 10) in the frame of the quarrel axis, and 5 / -2 in height.
             const XBJam::Vec3 eye = kick ? mvSavedEye : mvEye, look = kick ? mvSavedLook : mvLook;
-            const float angle = std::atan2(focus.z - focus2.z, focus.x - focus2.x);
+            const float angle = kick ? std::atan2(b.z - a.z, b.x - a.x) : std::atan2(a.z - b.z, a.x - b.x);
             const float sx = kick ? -12.0f : -10.0f, sz = kick ? 20.0f : 10.0f;
             const float c = std::cos(angle), sn = std::sin(angle);
             MoveTo({eye.x + sx * c - sz * sn, eye.y + (kick ? 5.0f : -2.0f), eye.z + sx * sn + sz * c}, look);
@@ -205,6 +240,24 @@ void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
             break;
     }
     Apply();
+}
+
+void CGameCamera::StartOrbit(XBJam::Vec3 eye, XBJam::Vec3 look, XBJam::Vec3 a, XBJam::Vec3 b) {
+    MoveTo(eye, look);
+    if (!mbMoving) return;
+    mbSwing = true;
+    mvCentre = LerpV(mvFromEye, eye, 0.5f);
+    mfStartAngle = std::atan2(mvCentre.z - mvFromEye.z, mvCentre.x - mvFromEye.x);
+    mfEndAngle = std::atan2(mvCentre.z - eye.z, mvCentre.x - eye.x);
+    if (b.x < a.x && mfEndAngle < 0.0f) mfEndAngle += 6.2831853f;
+    mfSwingRadius = std::hypot(mvCentre.x - mvFromEye.x, mvCentre.z - mvFromEye.z);
+}
+
+// 0x82196118
+float CGameCamera::RetZoom(float focusHeight) const {
+    const float ground = focusHeight + 5.0f;
+    const float range = mvStrategic.y - ground;
+    return range != 0.0f ? (mvEye.y - ground) / range : 1.0f;
 }
 
 void CGameCamera::Update(float dt) {
@@ -249,6 +302,16 @@ void CGameCamera::Update(float dt) {
         const float p = mfElapsed >= mfLength ? 1.0f : std::sin(mfElapsed / mfLength * 1.5707964f);
         mvEye = LerpV(mvFromEye, mvToEye, p);
         mvLook = LerpV(mvFromLook, mvToLook, p);
+        if (mbSwing && mfElapsed < mfLength) {
+            // 0x82197528: round the centre, swinging out to twice the radius half way; the look-at
+            // stays where it was until the eye arrives.
+            const float t = mfElapsed / mfLength;
+            const float out = 1.0f + std::sin(2.0f * std::min(t, 1.0f - t) * 1.5707964f);
+            const float angle = mfStartAngle + (mfEndAngle - mfStartAngle) * p;
+            mvEye.x = mvCentre.x - mfSwingRadius * out * std::cos(angle);
+            mvEye.z = mvCentre.z - mfSwingRadius * out * std::sin(angle);
+            mvLook = mvFromLook;
+        }
         if (mfElapsed >= mfLength) mbMoving = false;
     }
     Apply();

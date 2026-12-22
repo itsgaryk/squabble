@@ -1,10 +1,12 @@
 #include "app/LevelView.h"
 #include <cmath>
+#include <memory>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 
+#include "effects/Ambient.h"
 #include "engine/Debug.h"
 
 namespace app {
@@ -38,16 +40,25 @@ bool TerritoryTextureSuffix(const std::string& path, std::string* suffix) {
     }
     return false;
 }
+
+// The territory decorations that take the owner's colour: the 31 models listed at 0x827e4c58
+// (bushes, flowers and moss, crystals, flagstones and walls).
+bool IsColouredDecoration(const std::string& model) {
+    return model.find("_Territory_") != std::string::npos || model.find("Lava_Crystal_Single") != std::string::npos;
+}
+
+// "Models/Textures/Paradise_Bush_Blue_01.png" with `colour` in place of its colour word.
+std::string Recolour(std::string path, const char* colour) {
+    for (const char* from : {"_Red", "_Blue", "_Yellow", "_Green"}) {
+        const size_t at = path.rfind(from);
+        if (at != std::string::npos) return path.replace(at + 1, std::string(from).size() - 1, colour);
+    }
+    return path;
+}
 }  // namespace
 
 CLevelView::CLevelView(XBJam::CRenderManager& manager, XBJam::CRenderTree3D& tree)
     : mManager(manager), mpTree(&tree) {}
-
-namespace {
-// ESTIMATE: the arrow's size, height and bob (CSelector 0x821e9ff8).
-constexpr float kArrowScale = 8.0f;   // Models/SelectorArrow is about 3 units wide
-constexpr float kArrowHover = 2.0f;   // tip height above the territory's top
-}  // namespace
 
 CLevelView::~CLevelView() { Clear(); }
 
@@ -57,13 +68,28 @@ void CLevelView::Clear() {
         mManager.DestroyModel3D(model);
     }
     mModels.clear();
+    for (STerritory& t : mTerritories) {
+        for (XBJam::CBillboard3DGroup* token : t.tokens) {
+            mpTree->RemoveRenderObject(token);
+            mManager.DestroyBillboard3DGroup(token);
+        }
+        if (!t.flag) continue;
+        mpTree->RemoveRenderObject(t.flag);
+        mManager.DestroyBillboard3DGroup(t.flag);
+    }
+    for (XBJam::CModel3D* model : mFootprintModels) {
+        mpTree->RemoveRenderObject(model);
+        mManager.DestroyModel3D(model);
+    }
+    mFootprintModels.clear();
+    mFootprints.clear();
+    mSelector = CSelector{};
+    mArrowTextured = -1;
     if (mpArrow) {
         mpTree->RemoveRenderObject(mpArrow);
         mManager.DestroyModel3D(mpArrow);
         mpArrow = nullptr;
     }
-    for (SEmitter& e : mEmitters) mManager.DestroyParticles3D(e.particles);
-    mEmitters.clear();
     mTerritories.clear();
     miMissing = 0;
 }
@@ -83,9 +109,12 @@ XBJam::Mat4 CLevelView::ObjectMatrix(const engine::data::LevelObject& o) {
     return world * Mat4::Scale({1.0f, 1.0f, -1.0f});
 }
 
-int CLevelView::Build(const engine::data::Level& level) {
+int CLevelView::Build(const engine::data::Level& level, effects::CAmbientEffects* ambient) {
     Clear();
+    mpAmbient = ambient;
+    mpFlagTexture = mManager.TextureManager().LoadTexture("Textures/MiscBillboards.xbjampack");
     for (const engine::data::LevelObject& object : level.objects) AddObject(object, -1);
+    for (STerritory& t : mTerritories) UpdateTerritory(t, 0.0f);
     XBJam::Debug_SetChannel("Game");
     XBJam::Debug_Printf("Load Level %s: %d models, %d missing", level.name.c_str(), RetNumModels(), miMissing);
     return RetNumModels();
@@ -96,9 +125,22 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
     // engine::data::Territories and CMap.
     if (object.territory) {
         territory = static_cast<int>(mTerritories.size());
-        mTerritories.emplace_back();
+        STerritory& t = mTerritories.emplace_back();
+        const engine::data::Vec3 p = object.territory->home ? *object.territory->home : object.position;
+        t.home = {p.x, p.z, p.y};  // Z up in the level files (0x821c232c)
+        if (mpFlagTexture) {
+            t.flag = mManager.CreateBillboard3DGroup(nullptr, mpFlagTexture);
+            t.flag->mbCameraPlane = true;
+            t.flag->mBillboards.resize(3);
+            t.flag->SetCastsShadow(false);
+            t.flag->SetVisible(false);
+            mpTree->AddRenderObject(t.flag);
+        }
     }
-    for (int type : object.particles) AddEmitter(object, type);
+    if (mpAmbient)
+        for (int type : object.particles)
+            mpAmbient->AddParticleEmitter(type, {object.position.x, object.position.z, object.position.y},
+                                          object.scale.x);
     // "Particle" and "Particle01" are editor placeholder cubes.
     const bool placeholder = !object.particles.empty() && object.model.rfind("Particle", 0) == 0;
     if (!object.model.empty() && !placeholder) {
@@ -113,7 +155,13 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             if (territory >= 0) {
                 mTerritories[territory].models.push_back(model);
                 mTerritories[territory].baseMatrices.push_back(model->RetWorldMatrix());
-                if (object.territory) mTerritories[territory].data = data;
+                mTerritories[territory].seeThrough.push_back(object.transparent);
+                if (object.territory) {
+                    mTerritories[territory].data = data;
+                    mTerritories[territory].body = model;
+                } else {
+                    model->SetVisible(false);  // not in the scene until a quarrel (0x821f2360)
+                }
             }
         } else {
             ++miMissing;
@@ -123,72 +171,86 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
     for (const engine::data::LevelObject& child : object.children) AddObject(child, territory);
 }
 
-void CLevelView::AddEmitter(const engine::data::LevelObject& object, int type) {
-    // Level particle types seen in the shipped levels: 0 and 1 are the lava
-    // embers and the vent smoke (FireFlame, Smoke), 2 the jungle sparkles.
-    static const char* const kTextures[] = {"Particles/FireFlame.png", "Particles/Smoke.png",
-                                            "Particles/EffectSparkle.png"};
-    if (type < 0 || type > 2) return;
-    XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(kTextures[type]);
-    if (!texture) return;
-    SEmitter e;
-    e.particles = mManager.CreateParticles3D(mpTree, texture);
-    e.particles->SetBlendMode(type == 1 ? XBJam::EBlendMode::Alpha : XBJam::EBlendMode::Additive);
-    e.position = {object.position.x, object.position.z, object.position.y};
-    e.scale = object.scale.x;
-    e.type = type;
-    mEmitters.push_back(e);
-}
-
 void CLevelView::Update(float dt) {
-    auto rnd = [this]() {
-        mSeed = mSeed * 1664525u + 1013904223u;
-        return static_cast<float>(mSeed >> 8) / 16777216.0f;
-    };
-    for (SEmitter& e : mEmitters) {
-        e.particles->Update(dt);
-        // ESTIMATE: every number below (CAmbientEffectManager 0x82172f38 and the Particles/ data).
-        // Particles per second, life, size and rise speed per type.
-        static const float kRate[] = {2.0f, 6.0f, 3.0f};
-        e.carry += kRate[e.type] * dt;
-        for (; e.carry >= 1.0f; e.carry -= 1.0f) {
-            XBJam::SParticle p;
-            const float spread = (e.type == 1 ? 6.0f : 40.0f) * e.scale;
-            p.position = {e.position.x + (rnd() - 0.5f) * spread, e.position.y,
-                          e.position.z + (rnd() - 0.5f) * spread};
-            p.velocity = {(rnd() - 0.5f) * 4.0f, (e.type == 1 ? 14.0f : 22.0f) + rnd() * 10.0f, (rnd() - 0.5f) * 4.0f};
-            p.life = e.type == 1 ? 3.0f : 4.0f;
-            p.size = (e.type == 1 ? 8.0f : 14.0f + rnd() * 10.0f) * e.scale;
-            p.sizeEnd = p.size * (e.type == 1 ? 3.0f : 0.4f);
-            p.spin = (rnd() - 0.5f) * 1.0f;
-            if (e.type == 1) {
-                p.colour = {0.5f, 0.4f, 0.35f, 0.5f};
-                p.colourEnd = {0.2f, 0.2f, 0.2f, 0.0f};
-            } else {
-                p.colour = {1.0f, 0.55f, 0.15f, 1.0f};
-                p.colourEnd = {1.0f, 0.1f, 0.0f, 0.0f};
-            }
-            e.particles->Emit(p);
-        }
-    }
+    for (STerritory& t : mTerritories) UpdateTerritory(t, dt);
+    UpdateSelector(dt);
+    UpdateFootprints();
 }
 
 void CLevelView::SetTerritoryVisible(int territory, bool visible) {
     if (territory < 0 || territory >= RetNumTerritories()) return;
     STerritory& t = mTerritories[territory];
+    // A territory that is put on the board drops into place (state 1 of 0x821f0c58).
+    if (visible && !t.visible) t.visual.SetState(CTerritoryVisual::EState::DropIn);
     t.visible = visible;
-    for (XBJam::CModel3D* model : t.models) model->SetVisible(visible);
+    for (XBJam::CModel3D* model : t.models) model->SetVisible(visible && (model == t.body || t.decoration > 0.0f));
 }
 
 void CLevelView::SetAllTerritoriesVisible(bool visible) {
-    for (int i = 0; i < RetNumTerritories(); ++i) SetTerritoryVisible(i, visible);
+    for (STerritory& t : mTerritories) {
+        t.visible = visible;
+        for (XBJam::CModel3D* model : t.models)
+            model->SetVisible(visible && (model == t.body || t.decoration > 0.0f));
+    }
+}
+
+void CLevelView::SetTerritoryState(int territory, CTerritoryVisual::EState state, bool indicated) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    CTerritoryVisual& visual = mTerritories[territory].visual;
+    using EState = CTerritoryVisual::EState;
+    const EState now = visual.RetState();
+    const bool busy = now == EState::DropIn || now == EState::Captured ||
+                      (now == EState::Refused && (state == EState::Selectable || state == EState::Unselectable));
+    if (!busy) visual.SetState(state);
+    visual.SetIndicated(indicated);
 }
 
 void CLevelView::SetTerritoryOwner(int territory, int owner) {
     if (territory < 0 || territory >= RetNumTerritories()) return;
     STerritory& t = mTerritories[territory];
-    if (t.owner == owner || !t.data) return;
+    if (t.takenBy == owner) return;
+    t.takenBy = owner;
+    if (mbAnimateCaptures && t.visible && t.owner != -2) t.visual.SetState(CTerritoryVisual::EState::Captured);
+    else ApplyOwner(t, owner);
+}
+
+// 0x821ef850: a neutral territory's decorations are red. The model data is shared between the
+// territories, so each colour is its own copy, made once.
+void CLevelView::RecolourDecoration(XBJam::CModel3D& model, int owner) {
+    XBJam::CModelData* data = model.RetModelData();
+    const std::string base = data->RetName().substr(0, data->RetName().find('~'));
+    if (!IsColouredDecoration(base)) return;
+    static const char* const kDecorationColours[4] = {"Red", "Blue", "Yellow", "Green"};
+    const char* colour = kDecorationColours[owner >= 0 && owner < 4 ? owner : 0];
+    XBJam::CModelData* source = mManager.ModelDataManager().LoadModelData(base);
+    if (!source) return;
+    bool differs = false;
+    for (const XBJam::SModelMesh& mesh : source->mMeshes)
+        differs = differs || Recolour(mesh.texturePath, colour) != mesh.texturePath;
+    if (!differs) {
+        model.SetModelData(source);
+        return;
+    }
+    const std::string name = base + "~" + colour;
+    XBJam::CModelData* copy = mManager.ModelDataManager().RetModelData(name);
+    if (!copy) {
+        auto made = std::make_unique<XBJam::CModelData>(name);
+        made->mMeshes = source->mMeshes;
+        for (XBJam::SModelMesh& mesh : made->mMeshes) {
+            mesh.vertexBuffer = 0;  // the copy uploads its own
+            mesh.indexBuffer = 0;
+            mesh.texturePath = Recolour(mesh.texturePath, colour);
+        }
+        copy = mManager.ModelDataManager().AddModelData(std::move(made));
+    }
+    model.SetModelData(copy);
+}
+
+// 0x821f0720
+void CLevelView::ApplyOwner(STerritory& t, int owner) {
     t.owner = owner;
+    for (XBJam::CModel3D* model : t.models) RecolourDecoration(*model, owner);  // 0x821eff58
+    if (!t.data) return;
     const char* colour = owner >= 0 && owner < 4 ? kColourNames[owner] : kColourNames[4];
     for (XBJam::SModelMesh& mesh : t.data->mMeshes) {
         std::string suffix;
@@ -203,41 +265,196 @@ void CLevelView::SyncOwners(const game::CMap& map) {
     for (int i = 0; i < count; ++i) SetTerritoryOwner(i, map.RetTerritory(i).RetOwnership());
 }
 
-}  // namespace app
-
-namespace app {
-
-void CLevelView::SetTerritoryRaise(int territory, float height) {
-    if (territory < 0 || territory >= RetNumTerritories()) return;
-    STerritory& t = mTerritories[territory];
-    if (t.raise == height) return;
-    t.raise = height;
-    const XBJam::Mat4 lift = XBJam::Mat4::Translation(XBJam::Vec3{0.0f, height, 0.0f});
-    for (size_t i = 0; i < t.models.size() && i < t.baseMatrices.size(); ++i) t.models[i]->SetWorldMatrix(t.baseMatrices[i] * lift);
+void CLevelView::UpdateTerritory(STerritory& t, float dt) {
+    t.visual.Update(dt);
+    t.flagTime += dt;
+    if (t.owner != t.takenBy && t.visual.RetState() != CTerritoryVisual::EState::Captured) ApplyOwner(t, t.takenBy);
+    const XBJam::Mat4 lift = XBJam::Mat4::Translation(XBJam::Vec3{0.0f, t.visual.RetOffset(), 0.0f});
+    const float shade = t.visual.RetBrightness(), glow = t.visual.RetGlow();
+    for (size_t i = 0; i < t.models.size(); ++i) {
+        t.models[i]->SetWorldMatrix(lift * t.baseMatrices[i]);
+        t.models[i]->SetColour({shade, shade, shade, 1.0f});
+        t.models[i]->SetAmbient({glow, glow, glow, 0.0f});
+    }
+    UpdateDecorations(t, dt);
+    UpdateFlag(t);
+    UpdateTokens(t);
 }
 
-void CLevelView::SetSelectorArrow(int territory, XBJam::Vec3 position, int owner, float dt) {
+void CLevelView::SetDecorations(int territory, bool shown) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    mTerritories[territory].decorated = shown;
+}
+
+// 0x821f0ab8 and 0x821f03d0. The times are the camera moves' (75 and 25 from 0x82195fe8) taken
+// as sixtieths of a second (0x821efe30).
+void CLevelView::UpdateDecorations(STerritory& t, float dt) {
+    const float before = t.decoration;
+    t.decoration = t.decorated ? std::min(1.0f, t.decoration + dt * 60.0f / 75.0f)
+                               : std::max(0.0f, t.decoration - dt * 60.0f / 25.0f);
+    if (t.decoration <= 0.0f && before <= 0.0f) return;
+    for (size_t i = 0; i < t.models.size(); ++i) {
+        XBJam::CModel3D* model = t.models[i];
+        if (model == t.body) continue;
+        // While it fades it is drawn with the transparent objects.
+        const bool transparent = t.decoration < 1.0f || t.seeThrough[i];
+        if (model->RetTransparent() != transparent) {
+            mpTree->RemoveRenderObject(model);
+            model->SetTransparent(transparent);
+            mpTree->AddRenderObject(model, transparent);
+        }
+        model->SetVisible(t.visible && t.decoration > 0.0f);
+        const float shade = t.visual.RetBrightness();
+        model->SetColour({shade, shade, shade, t.decoration});
+    }
+}
+
+void CLevelView::DetachFlag(int territory, XBJam::Vec3 point) {
+    if (territory < 0 || territory >= RetNumTerritories()) return;
+    mTerritories[territory].detached = true;
+    mTerritories[territory].detachedAt = point;
+}
+
+void CLevelView::ClearDetachedFlags() {
+    for (STerritory& t : mTerritories) t.detached = false;
+}
+
+// 0x821ef970: the flag (four frames at 15 a second), the pole and the troop count, in that order.
+void CLevelView::UpdateFlag(STerritory& t) {
+    if (!t.flag) return;
+    const bool shown = (mbFlags || t.detached) && t.visible && t.troops > 0 && t.owner >= 0 && t.owner < 4;
+    t.flag->SetVisible(shown);
+    if (!shown) return;
+    constexpr int kFirstFlagFrame = 0x22;
+    constexpr int kPole = 0x26;  // the digits follow it
+    const int step = static_cast<int>(t.flagTime * 15.0f) % 4;
+    const float bob = step == 1 || step == 2 ? 0.025f : 0.0f;
+    const auto quad = [&](int i, int frame, float x, float y, float height) {
+        const XBJam::STextureImage* image = mpFlagTexture->RetImage(frame);
+        const float aspect = image && image->height > 0
+                                 ? static_cast<float>(image->width) / static_cast<float>(image->height)
+                                 : 1.0f;
+        XBJam::CBillboard3DGroup::SBillboard& b = t.flag->mBillboards[i];
+        b.frame = frame;
+        b.position = {x, y, 0.0f};
+        b.size = {height * aspect, height};
+        return b.size.x;
+    };
+    const float flagWidth = quad(0, kFirstFlagFrame + step, 0.0f, 1.6f, 1.01f);
+    const float flagX = flagWidth * 0.5f + 0.1f;
+    t.flag->mBillboards[0].position.x = flagX;
+    quad(1, kPole, 0.0f, 1.2f, 2.4f);
+    quad(2, kPole + t.troops, flagX, 1.6f + bob, 0.8f);
+    t.flag->mfPlaneScale = t.detached ? 2.0f : 4.0f + 6.0f * std::clamp(mfFlagZoom, 0.0f, 1.0f);
+    const XBJam::Vec3 at = t.detached ? t.detachedAt : t.home;
+    t.flag->SetWorldMatrix(XBJam::Mat4::Translation(
+        XBJam::Vec3{at.x, at.y + t.visual.RetOffset(), at.z + (t.detached ? 0.0f : 0.01f)}));
+}
+
+// 0x82183df0 (the picture), 0x82184120 (the places) and 0x82184320 (20 pictures a second, the
+// size following the zoom).
+void CLevelView::UpdateTokens(STerritory& t) {
+    const bool shown = mbFlags && t.visible && t.owner >= 0 && t.owner < 4 && mpFlagTexture;
+    const int count = shown ? t.reinforcements : 0;
+    while (static_cast<int>(t.tokens.size()) < count) {
+        XBJam::CBillboard3DGroup* token = mManager.CreateBillboard3DGroup(nullptr, mpFlagTexture);
+        token->mbCameraPlane = true;
+        token->mBillboards.resize(2);
+        token->SetCastsShadow(false);
+        mpTree->AddRenderObject(token);
+        t.tokens.push_back(token);
+    }
+    // The first of each owner's four pictures: red, blue, yellow, green.
+    static constexpr int kFirstFrame[4] = {0x10, 0x08, 0x14, 0x0c};
+    constexpr int kStick = 0x30;
+    constexpr float kStep = 0.4487989f;  // pi / 7
+    const int step = static_cast<int>(t.flagTime * 20.0f) % 4;
+    for (int i = 0; i < static_cast<int>(t.tokens.size()); ++i) {
+        XBJam::CBillboard3DGroup* token = t.tokens[i];
+        token->SetVisible(i < count);
+        if (i >= count) continue;
+        const auto quad = [&](int q, int frame, float x, float y, float height) {
+            const XBJam::STextureImage* image = mpFlagTexture->RetImage(frame);
+            const float aspect = image && image->height > 0
+                                     ? static_cast<float>(image->width) / static_cast<float>(image->height)
+                                     : 1.0f;
+            XBJam::CBillboard3DGroup::SBillboard& b = token->mBillboards[q];
+            b.frame = frame;
+            b.position = {x, y, 0.0f};
+            b.size = {height * aspect, height};
+        };
+        quad(0, kStick, 0.0f, 8.76f, 40.0f);
+        quad(1, kFirstFrame[t.owner] + step, -6.0f, 48.0f, 65.0f);
+        token->mfPlaneScale = 0.028f + 0.152f * std::clamp(mfFlagZoom, 0.0f, 1.0f);
+        // An arc of radius 10 on the near side of the flag.
+        const float angle = 4.712389f - static_cast<float>(count - 1) * kStep * 0.5f + static_cast<float>(i) * kStep;
+        token->SetWorldMatrix(XBJam::Mat4::Translation(XBJam::Vec3{
+            t.home.x + 10.0f * std::cos(angle), t.home.y + t.visual.RetOffset(), t.home.z + 10.0f * std::sin(angle)}));
+    }
+}
+
+void CLevelView::SetFootprints(const std::vector<SFootprint>& footprints) {
+    if (footprints == mFootprints) return;
+    mFootprints = footprints;
+}
+
+void CLevelView::UpdateFootprints() {
+    if (!mFootprints.empty() && mFootprintModels.size() < mFootprints.size()) {
+        XBJam::CModelData* data = mManager.ModelDataManager().LoadModelData("Models/Footprint");
+        if (!data) return;
+        while (mFootprintModels.size() < mFootprints.size()) {
+            XBJam::CModel3D* model = mManager.CreateModel3D(nullptr, data);
+            model->SetTransparent(true);
+            model->SetCastsShadow(false);
+            mpTree->AddRenderObject(model, true);
+            mFootprintModels.push_back(model);
+        }
+    }
+    constexpr float kFootprintScale = 0.017f;
+    constexpr float kPi = 3.1415927f;
+    for (size_t i = 0; i < mFootprintModels.size(); ++i) {
+        XBJam::CModel3D* model = mFootprintModels[i];
+        const bool used = i < mFootprints.size() && mFootprints[i].territory >= 0 &&
+                          mFootprints[i].territory < RetNumTerritories();
+        const STerritory* t = used ? &mTerritories[mFootprints[i].territory] : nullptr;
+        model->SetVisible(used && t->visible && t->decoration < 1.0f);
+        if (!used) continue;
+        const SFootprint& f = mFootprints[i];
+        model->SetWorldMatrix(
+            XBJam::Mat4::Translation(XBJam::Vec3{f.x, t->home.y + t->visual.RetOffset() + 0.1f, f.z}) *
+            XBJam::Mat4::RotationY(f.yaw) * XBJam::Mat4::RotationX(kPi) *
+            XBJam::Mat4::Scale({kFootprintScale, kFootprintScale, kFootprintScale}) *
+            XBJam::Mat4::Scale({1.0f, 1.0f, -1.0f}));
+        model->SetColour({1.0f, 1.0f, 1.0f, 0.5f * (1.0f - t->decoration)});
+    }
+}
+
+void CLevelView::SetSelectorOwner(int owner) { mArrowOwner = owner; }
+
+void CLevelView::UpdateSelector(float dt) {
+    mSelector.Update(dt);
     if (!mpArrow) {
+        if (!mSelector.RetVisible()) return;
         XBJam::CModelData* data = mManager.ModelDataManager().LoadModelData("Models/SelectorArrow.glb");
         if (!data) return;
         mpArrow = mManager.CreateModel3D(nullptr, data);
-        mpArrow->SetTechnique(XBJam::ETechnique::DefaultTextured);
+        const float a = CSelector::kAmbient;
+        mpArrow->SetAmbient({a, a, a, 0.0f});
         mpTree->AddRenderObject(mpArrow, false);
     }
-    mfArrowTime += dt;
-    mpArrow->SetVisible(territory >= 0);
-    if (territory < 0) return;
-    if (owner != mArrowOwner) {
-        mArrowOwner = owner;
-        const char* colour = owner >= 0 && owner < 4 ? kColourNames[owner] : kColourNames[0];
-        if (XBJam::CTexture* texture = mManager.TextureManager().LoadTexture("Models/Textures/SelectorTexture" + std::string(colour) + ".png"))
+    mpArrow->SetVisible(mSelector.RetVisible());
+    const int owner = mArrowOwner >= 0 && mArrowOwner < 4 ? mArrowOwner : 0;  // 0x827e49f0
+    if (owner != mArrowTextured) {
+        mArrowTextured = owner;
+        const std::string path = "Models/Textures/SelectorTexture" + std::string(kColourNames[owner]) + ".png";
+        if (XBJam::CTexture* texture = mManager.TextureManager().LoadTexture(path))
             for (XBJam::SModelMesh& mesh : mpArrow->RetModelData()->mMeshes) mesh.texture = texture;
     }
-    // The tip hovers above the territory and bobs.
-    const float bob = 2.0f * std::sin(mfArrowTime * 5.0f);
-    constexpr float kScale = kArrowScale;
-    mpArrow->SetWorldMatrix(XBJam::Mat4::Translation(position + XBJam::Vec3{0.0f, kArrowHover + bob, 0.0f}) *
-                            XBJam::Mat4::Scale(XBJam::Vec3{kScale, kScale, kScale}));
+    const XBJam::Vec3 r = mSelector.RetRotation();
+    const float k = CSelector::kScale;
+    mpArrow->SetWorldMatrix(XBJam::Mat4::Translation(mSelector.RetPosition()) * XBJam::Mat4::RotationZ(r.z) *
+                            XBJam::Mat4::RotationY(r.y) * XBJam::Mat4::Scale(XBJam::Vec3{k, k, k}) *
+                            XBJam::Mat4::Scale({1.0f, 1.0f, -1.0f}));
 }
 
 }  // namespace app

@@ -279,6 +279,12 @@ CModelData* CModelDataManager::LoadModelData(const std::string& name) {
     return AddModelData(std::move(data));
 }
 
+CModelData* CModelDataManager::RetModelData(const std::string& name) const {
+    for (const auto& m : mModels)
+        if (m->RetName() == name) return m.get();
+    return nullptr;
+}
+
 CModelData* CModelDataManager::AddModelData(std::unique_ptr<CModelData> data) {
     data->Upload(mDevice, mTextures);
     mModels.push_back(std::move(data));

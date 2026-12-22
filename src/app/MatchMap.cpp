@@ -1,7 +1,9 @@
 #include "app/MatchMap.h"
 
 #include <algorithm>
+#include <cmath>
 
+#include "app/GameCamera.h"
 #include "app/GameGlobals.h"
 #include "app/LevelView.h"
 #include "app/LittlePeople.h"
@@ -15,13 +17,157 @@ using game::EGameState;
 
 namespace {
 
-// The territory flag (troop count) stands on the tile; world units. ESTIMATE from the
-// original's screenshots (Models/*Territory* are 50 x 40 wide).
-constexpr float kFlagPoleHeight = 22.0f;
-// Territory raise on the owner's turn (ESTIMATE, CTerritory::Update 0x821f0c58; the original lifts the tiles by about a
-// fifth of their width over a quarter of a second).
-constexpr float kRaiseHeight = 14.0f;
-constexpr float kRaiseSpeed = 40.0f;
+using EVisual = CTerritoryVisual::EState;
+
+int gRefused = -1;     // RefuseTerritory
+int gArrowPicked = -1;  // the source the arrow has been thrown up for
+int gArrowPlayer = -1;
+
+// The point where `from` meets `to` (<Join>), in the game's axes (0x821f1a70).
+// The point a level file gives for territory `from`'s side of its join to `to`, in game space
+// (level Y is the game's Z); zero when there is none.
+XBJam::Vec3 LevelJoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
+    XBJam::Vec3 point{};
+    if (from < 0 || to < 0 || from >= static_cast<int>(objects.size()) || to >= static_cast<int>(objects.size()))
+        return point;
+    if (!objects[from]->territory) return point;
+    for (const engine::data::LevelJoin& join : objects[from]->territory->joins)
+        if (join.territory == objects[to]->name) return {join.position.x, join.position.z, join.position.y};
+    return point;
+}
+
+// CMap::OffsetLinks (0x821ba5c8) moves every join point one unit further from its partner on the
+// other side, along the axis they differ most on. The map's first territory of the pair goes first.
+XBJam::Vec3 JoinPoint(const std::vector<const engine::data::LevelObject*>& objects, int from, int to) {
+    XBJam::Vec3 a = LevelJoinPoint(objects, std::min(from, to), std::max(from, to));
+    XBJam::Vec3 b = LevelJoinPoint(objects, std::max(from, to), std::min(from, to));
+    const auto push = [](XBJam::Vec3& p, const XBJam::Vec3& other) {
+        if (std::abs(p.z - other.z) <= std::abs(p.x - other.x)) p.x += other.x <= p.x ? 1.0f : -1.0f;
+        else p.z += other.z <= p.z ? 1.0f : -1.0f;
+    };
+    push(a, b);
+    push(b, a);
+    return from <= to ? a : b;
+}
+
+// The footprints along a winning streak's chain of territories (0x821f1d88): five from this
+// territory's middle to its join with the next, or ten from the join with the one before, through
+// the middle, to the join with the next.
+std::vector<CLevelView::SFootprint> Footprints(const std::vector<const engine::data::LevelObject*>& objects,
+                                               const std::vector<game::SSquadLink>& links) {
+    std::vector<CLevelView::SFootprint> out;
+    const int count = static_cast<int>(objects.size());
+    for (const game::SSquadLink& link : links) {
+        const int t = link.iTerritory;
+        if (!link.bActive || t < 0 || t >= count || (link.iNext < 0 && link.iPrevious < 0)) continue;
+        const XBJam::Vec3 home = TerritoryWorld(t);
+        const int total = link.iNext >= 0 && link.iPrevious >= 0 ? 10 : 5;
+        for (int i = 0; i < total; ++i) {
+            const bool arriving = link.iPrevious >= 0 && (link.iNext < 0 || i < total / 2);
+            const float along = static_cast<float>(i % 5 + 1) / 5.0f;
+            const XBJam::Vec3 join = JoinPoint(objects, t, arriving ? link.iPrevious : link.iNext);
+            const XBJam::Vec3 a = arriving ? join : home, b = arriving ? home : join;
+            const float dx = b.x - a.x, dz = b.z - a.z, length = std::sqrt(dx * dx + dz * dz);
+            // Scattered up to 1.5 to either side; the same every time a chain is drawn.
+            const unsigned hash = static_cast<unsigned>(t * 16 + i + 1) * 2654435761u;
+            const float side = static_cast<float>(hash >> 8 & 0xffff) / 65535.0f * 3.0f - 1.5f;
+            const float sx = length > 0.0f ? dz / length * side : 0.0f;
+            const float sz = length > 0.0f ? dx / length * side : 0.0f;
+            const float yaw = static_cast<float>(hash >> 16) / 65535.0f * 6.2831853f;
+            out.push_back({t, a.x + dx * along + sx, a.z + dz * along + sz, yaw});
+        }
+    }
+    return out;
+}
+
+// What CMap tells every territory for the state the match is in (0x821bafe0 to 0x821bdd48).
+EVisual VisualOf(game::CGame& g, int i, bool turn, bool quarrel, int source) {
+    const SHost& h = H();
+    const game::CMap& map = g.RetMap();
+    if (quarrel) {  // 0x821bb300
+        if (i == h.moveFrom) return EVisual::Attacker;
+        return i == h.moveTo ? EVisual::Defender : EVisual::Unselectable;
+    }
+    if (!turn) return EVisual::Normal;
+    const int current = g.RetCurrentPlayer();
+    const game::CTerritory& t = map.RetTerritory(i);
+    if (source < 0) {  // 0x821bb068
+        const bool can = t.RetOwnership() == current && t.RetNumTroops() > 1 && !t.RetIsExhausted();
+        return can ? EVisual::Selectable : EVisual::Unselectable;
+    }
+    if (i == source) return EVisual::Selected;  // 0x821bb1b0
+    const game::ESelectionType type = map.RetSelectionType(source, i);
+    const bool can = (type == game::ESelectionType::Attack && g.CanAttack(source, i)) ||
+                     type == game::ESelectionType::Transfer;
+    return can ? EVisual::Selectable : EVisual::Unselectable;
+}
+
+}  // namespace
+
+XBJam::Vec3 TerritoryWorld(int index);  // below
+
+namespace {
+
+// The territory whose <Home> is at `point` (the callers pass TerritoryWorld).
+int TerritoryAt(const std::vector<const engine::data::LevelObject*>& objects, XBJam::Vec3 point) {
+    int best = -1;
+    float nearest = 1.0f;
+    for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+        const XBJam::Vec3 home = TerritoryWorld(i);
+        const float d = std::hypot(home.x - point.x, home.z - point.z);
+        if (d < nearest) {
+            nearest = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+// CMap::SetCameraState (0x821bd7e8): what the camera's states are framed on.
+CGameCamera::SShotPoints ShotPoints(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
+    CGameCamera::SShotPoints shot{focus, focus2, 0.0f};
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    CLevelView* view = CGameGlobals::RetLevelView();
+    if (!level || !view) return shot;
+    const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    const int from = TerritoryAt(objects, focus), to = TerritoryAt(objects, focus2);
+    if (from < 0 || from >= view->RetNumTerritories()) return shot;
+    const float raise = view->RetTerritoryRaise(from);
+    if (state == CGameCamera::kTerritory) {
+        // The middle of the box round the territory and those it can attack (0x821f0590).
+        const auto at = [&](int i) { return XBJam::Vec3{objects[i]->position.x, 0.0f, objects[i]->position.y}; };
+        XBJam::Vec3 low = at(from), high = low;
+        if (objects[from]->territory)
+            for (const engine::data::LevelJoin& join : objects[from]->territory->joins) {
+                if (!join.attackable) continue;
+                for (int i = 0; i < static_cast<int>(objects.size()); ++i) {
+                    if (objects[i]->name != join.territory) continue;
+                    low = {std::min(low.x, at(i).x), 0.0f, std::min(low.z, at(i).z)};
+                    high = {std::max(high.x, at(i).x), 0.0f, std::max(high.z, at(i).z)};
+                }
+            }
+        shot.a = {(low.x + high.x) * 0.5f, 0.0f, (low.z + high.z) * 0.5f};
+        shot.height = raise;
+    } else if (state == CGameCamera::kTransfer) {
+        shot.height = raise;
+    } else if (to >= 0 && state >= CGameCamera::kQuarrelClose && state <= CGameCamera::kQuarrelNudge) {
+        // The two ends of the border, 1.5 to one side (0x82196b90).
+        shot.a = JoinPoint(objects, from, to);
+        shot.b = JoinPoint(objects, to, from);
+        shot.a.y = shot.b.y = 0.0f;
+        if (std::abs(shot.a.z - shot.b.z) <= std::abs(shot.a.x - shot.b.x)) {
+            const float side = shot.a.x - shot.b.x < 0.0f ? 1.5f : -1.5f;
+            shot.a.z += side;
+            shot.b.z += side;
+        } else {
+            const float side = shot.a.z - shot.b.z < 0.0f ? -1.5f : 1.5f;
+            shot.a.x += side;
+            shot.b.x += side;
+        }
+        shot.height = focus.y + raise;
+    }
+    return shot;
+}
 
 }  // namespace
 
@@ -54,9 +200,6 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
         if (camera && camera->WorldToScreen(world[i], &screen)) {
             t.x = screen.x;
             t.y = screen.y;
-            XBJam::Vec2 top{0, 0};  // the flag pole's tip
-            if (camera->WorldToScreen(XBJam::Vec3{world[i].x, world[i].y + kFlagPoleHeight, world[i].z}, &top))
-                t.poleTopY = top.y;
         } else {
             // Headless: a top-down layout of the map.
             const float sx = maxX > minX ? (world[i].x - minX) / (maxX - minX) : 0.5f;
@@ -75,35 +218,116 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen() {
     return out;
 }
 
-// The current player's territories rise out of the board while they play, the selector arrow
-// hovers over the selected one (0x821ea0a8, Models/SelectorArrow).
+void RefuseTerritory(int territory) { gRefused = territory; }
+
+// The territories, their flags and the selector arrow, from where the match stands.
 void UpdateMapPresentation(float dt) {
+    static float flash = 0.0f;
+    flash = std::fmod(flash + dt, 0.5f);
     SHost& h = H();
     CLevelView* view = CGameGlobals::RetLevelView();
     game::CGame* g = Game();
-    if (!view || !g) return;
+    const engine::data::Level* level = CGameGlobals::RetLevel();
+    if (!view || !g || !level) return;
     const EGameState state = g->RetState();
-    const bool turn = h.phase == EMatchPhase::Playing &&
-                      (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
-                       state == EGameState::SelectingTargetTerritory);
-    const int current = g->RetCurrentPlayer();
+    const bool playing = h.phase == EMatchPhase::Playing;
+    const bool turn = playing && (state == EGameState::SelectingTerritory || state == EGameState::TerritorySelected ||
+                                  state == EGameState::SelectingTargetTerritory || state == EGameState::Transfer);
+    if (CGameCamera* c = CGameGlobals::RetGameCamera()) c->SetShotResolver(ShotPoints);
+    const bool quarrel = playing && (state == EGameState::ZoomToFormation || state == EGameState::PrepareForQuarrel ||
+                                     state == EGameState::Quarrel);
+    // Owner changes during a match are captures; the ones that set the board up are not.
+    view->SetAnimateCaptures(playing);
     CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
     const game::CMap& map = g->RetMap();
-    for (int i = 0; i < view->RetNumTerritories() && i < map.RetNumTerritories(); ++i) {
-        const float target = turn && current >= 0 && map.RetTerritory(i).RetOwnership() == current ? kRaiseHeight : 0.0f;
-        const float now = view->RetTerritoryRaise(i);
-        const float step = std::clamp(target - now, -kRaiseSpeed * dt, kRaiseSpeed * dt);
-        if (step == 0.0f) continue;
-        view->SetTerritoryRaise(i, now + step);
-        if (people) people->SetTerritoryRaise(i, now + step);
+    const int count = std::min(view->RetNumTerritories(), map.RetNumTerritories());
+    const int cursor = h.model.visible && !h.model.quarrel && !quarrel ? h.model.cursor : -1;
+    const int source = turn && state != EGameState::SelectingTerritory ? h.source : -1;
+    for (int i = 0; i < count; ++i) {
+        const EVisual before = view->RetTerritoryVisual(i).RetState();
+        const bool wasOn = view->RetTerritoryVisual(i).RetIndicated();
+        const bool on = i == cursor || (source >= 0 && i == h.target);
+        EVisual want = VisualOf(*g, i, turn, quarrel, source);
+        if (i == gRefused && turn) want = EVisual::Refused;  // 0x821bb3c0
+        view->SetTerritoryState(i, want, on);
+        const EVisual now = view->RetTerritoryVisual(i).RetState();
+        if (on && !wasOn && now == EVisual::Selectable)
+            CGameGlobals::PlaySound("Territory_Indicated_Selectable");  // 0x821f0248
+        // The people on it react (actions 0x14 and 0x15, at 0x821f07f0 and 0x821f0c58).
+        if (people && now != before && now == EVisual::Selected) people->PlayTerritoryAction(i, 0x14);
+        if (people && now != before && before == EVisual::Refused) people->PlayTerritoryAction(i, 0x15);
+        if (people) people->SetTerritoryRaise(i, view->RetTerritoryRaise(i));
+        // Game.SetTerritoryFlashing. The blink is squabble's own: the original's is CGame's (0x82187d80).
+        const bool blinkOff = CGameGlobals::RetGameHost().RetTerritoryFlashing(i) && flash >= 0.25f;
+        view->SetTerritoryTroops(i, blinkOff ? 0 : map.RetTerritory(i).RetNumTroops());
+        view->SetTerritoryReinforcements(i, map.RetTerritory(i).RetReinforcements());
     }
-    int arrow = h.model.visible && !h.model.quarrel ? h.model.cursor : -1;
-    XBJam::Vec3 where{};
-    if (arrow >= 0) {
-        where = TerritoryWorld(arrow);
-        where.y += view->RetTerritoryRaise(arrow) + 6.0f;
+    gRefused = -1;
+    view->SetFootprints(Footprints(engine::data::Territories(*level), map.RetPlayerData().RetSquadLinks()));
+
+    // Flags: on the board, except in the side shots of a quarrel, where only the two quarrelling
+    // territories have one, out at their border (0x821bd7e8 states 9 and 12 to 14, 0x821bcea0).
+    const CGameCamera* camera = CGameGlobals::RetGameCamera();
+    const int shot = camera ? camera->RetState() : CGameCamera::kStrategic;
+    const bool sideShot = quarrel && (shot == 9 || shot == CGameCamera::kQuarrelSide ||
+                                      shot == CGameCamera::kQuarrelCut || shot == CGameCamera::kQuarrelSideFar);
+    // The two quarrelling territories have their decorations while the camera is close (the side
+    // view 0x821d6590 to the way back, 0x821dda78).
+    const bool closeUp = sideShot || (quarrel && (shot == CGameCamera::kQuarrelKick || shot == CGameCamera::kQuarrelNudge ||
+                                                  shot == CGameCamera::kQuarrelClose));
+    for (int i = 0; i < count; ++i) view->SetDecorations(i, closeUp && (i == h.moveFrom || i == h.moveTo));
+    view->ClearDetachedFlags();
+    const std::vector<const engine::data::LevelObject*> objects = engine::data::Territories(*level);
+    if (sideShot && h.moveFrom >= 0 && h.moveTo >= 0) {
+        XBJam::Vec3 a = JoinPoint(objects, h.moveFrom, h.moveTo);
+        XBJam::Vec3 b = JoinPoint(objects, h.moveTo, h.moveFrom);
+        // Six units apart along the axis they differ most on.
+        if (std::abs(a.z - b.z) <= std::abs(a.x - b.x)) {
+            const float side = a.x - b.x < 0.0f ? 6.0f : -6.0f;
+            a.x -= side;
+            b.x += side;
+        } else {
+            const float side = a.z - b.z < 0.0f ? 6.0f : -6.0f;
+            a.z -= side;
+            b.z += side;
+        }
+        view->DetachFlag(h.moveFrom, a);
+        view->DetachFlag(h.moveTo, b);
     }
-    view->SetSelectorArrow(arrow, where, h.model.cursorOwner, dt);
+    float zoom = 1.0f;
+    if (camera && h.source >= 0 && h.source < count &&
+        (shot == CGameCamera::kTerritory || shot == CGameCamera::kTransfer))
+        zoom = camera->RetZoom(TerritoryWorld(h.source).y + view->RetTerritoryRaise(h.source));
+    view->SetFlags(h.model.visible && !h.model.quarrel && !quarrel && state > EGameState::LevelAssemble &&
+                       state != EGameState::RampageEnded &&
+                       state != EGameState::PlayerWipedOut && state != EGameState::GameOver,
+                   zoom);
+
+    // The selector arrow.
+    CSelector& arrow = view->RetSelector();
+    view->SetSelectorOwner(h.model.cursorOwner);
+    if (cursor < 0 || cursor >= count) {
+        arrow.Show(false);
+        return;
+    }
+    const XBJam::Vec3 home = TerritoryWorld(cursor);
+    const CTerritoryVisual& under = view->RetTerritoryVisual(cursor);
+    const float height = CTerritoryVisual::RetHeight(under.RetState(), under.RetIndicated());
+    const bool selectable = under.RetState() == EVisual::Selectable;
+    const int player = g->RetCurrentPlayer();
+    if (player != gArrowPlayer) {
+        arrow.JumpTo(cursor, home, height, selectable);  // a new turn: 0x821bcfb0
+        gArrowPlayer = player;
+    } else {
+        arrow.MoveTo(cursor, home, height, selectable || cursor == source, false);
+    }
+    if (source < 0) gArrowPicked = -1;
+    if (cursor == source) {
+        if (gArrowPicked != source) arrow.Select();  // 0x821be180
+        gArrowPicked = source;
+        arrow.SetFloor(home.y + height);  // at 0x821bb2f4
+    }
+    arrow.Show(true);
 }
 
 XBJam::Vec3 TerritoryWorld(int index) {

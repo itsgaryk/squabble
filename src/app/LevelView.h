@@ -18,9 +18,15 @@
 #include <string>
 #include <vector>
 
+#include "app/Selector.h"
+#include "app/TerritoryVisual.h"
 #include "engine/data/LevelData.h"
 #include "game/Map.h"
 #include "render/RenderManager.h"
+
+namespace effects {
+class CAmbientEffects;
+}
 
 namespace app {
 
@@ -33,8 +39,9 @@ public:
     CLevelView& operator=(const CLevelView&) = delete;
 
     // Creates the models of `level`. Returns the number of models created;
-    // missing models are logged and skipped.
-    int Build(const engine::data::Level& level);
+    // missing models are logged and skipped. The level's particle emitters
+    // (<Particle Type/> objects, 0x82172f38) are given to `ambient`.
+    int Build(const engine::data::Level& level, effects::CAmbientEffects* ambient = nullptr);
     void Clear();
 
     XBJam::CRenderTree3D& RetTree() { return *mpTree; }
@@ -55,17 +62,46 @@ public:
     void SetTerritoryOwner(int territory, int owner);
     // Applies every territory's current owner from the game map.
     void SyncOwners(const game::CMap& map);
-    // Lifts a territory (its model and decorations) `height` world units out of
-    // the board; used on the owner's turn.
-    void SetTerritoryRaise(int territory, float height);
-    float RetTerritoryRaise(int territory) const { return mTerritories[territory].raise; }
+    // What the territory shows (CMap sets the states). A territory dropping in, shaking or being
+    // taken finishes that first.
+    void SetTerritoryState(int territory, CTerritoryVisual::EState state, bool indicated);
+    const CTerritoryVisual& RetTerritoryVisual(int territory) const { return mTerritories[territory].visual; }
+    void BounceTerritory(int territory, bool big) { mTerritories[territory].visual.Bounce(big); }
+    // How far the territory stands out of the board.
+    float RetTerritoryRaise(int territory) const { return mTerritories[territory].visual.RetOffset(); }
+    // A territory's decorations (the objects nested in it) are only drawn close up: the original
+    // fades them in over the two territories of a quarrel and out again afterwards (0x821efe30).
+    void SetDecorations(int territory, bool shown);
+    // While a match is being played an owner change is shown over a second (0x821f1c30).
+    void SetAnimateCaptures(bool animate) { mbAnimateCaptures = animate; }
 
-    // The selector arrow (Models/SelectorArrow, created at 0x821ea0a8) hovering over
-    // a territory, tinted with the current player's colour. territory < 0 hides it.
-    void SetSelectorArrow(int territory, XBJam::Vec3 position, int owner, float dt);
+    // The footprints a winning streak leaves between its territories (0x821f1d88): a place on
+    // each one, at the territory's height. They give way to the decorations in a quarrel.
+    struct SFootprint {
+        int territory = -1;
+        float x = 0.0f, z = 0.0f, yaw = 0.0f;
+        bool operator==(const SFootprint&) const = default;
+    };
+    void SetFootprints(const std::vector<SFootprint>& footprints);
 
-    // Steps the level's particle emitters (<Particle Type/> objects:
-    // CAmbientEffectManager::AddParticleEmitter 0x82172f7c).
+    // The troop flags (CTerritory 0x821ef970): three camera-facing quads over the territory's
+    // <Home>. `zoom` is 1 at the strategic view and 0 close up (0x821efd90).
+    void SetTerritoryTroops(int territory, int troops) { mTerritories[territory].troops = troops; }
+    // The torches in front of the flag, one for each reinforcement a winning streak has
+    // banked on the territory (0x821845e8). Shown with the flags.
+    void SetTerritoryReinforcements(int territory, int count) { mTerritories[territory].reinforcements = count; }
+    void SetFlags(bool shown, float zoom) { mbFlags = shown; mfFlagZoom = zoom; }
+    // Takes the flag off its territory and stands it at `point`, smaller: the quarrel's two
+    // flags (0x821efd20). Holds until ClearDetachedFlags.
+    void DetachFlag(int territory, XBJam::Vec3 point);
+    void ClearDetachedFlags();
+
+    // The selector arrow (Models/SelectorArrow, created at 0x821ea0a8), textured with the current
+    // player's colour. CMap moves it.
+    CSelector& RetSelector() { return mSelector; }
+    void SetSelectorOwner(int owner);
+
+    // Steps the territories, their flags and the selector.
     void Update(float dt);
 
     // World matrix of a level object (row-vector order above, z flip included).
@@ -74,33 +110,50 @@ public:
 private:
     struct STerritory {
         XBJam::CModelData* data = nullptr;       // the territory model (unique per territory)
+        XBJam::CModel3D* body = nullptr;         // its object; the other models are decorations
+        std::vector<bool> seeThrough;            // parallel to models: drawn transparent when opaque
+        bool decorated = false;
+        float decoration = 0.0f;                 // +0x11c..+0x128: alpha of the decorations
         std::vector<XBJam::CModel3D*> models;    // territory model and its decorations
         std::vector<XBJam::Mat4> baseMatrices;   // parallel to models
-        float raise = 0.0f;
-        int owner = -2;                          // last owner applied
+        CTerritoryVisual visual;
+        XBJam::Vec3 home;                        // where the flag stands
+        XBJam::CBillboard3DGroup* flag = nullptr;
+        XBJam::Vec3 detachedAt;
+        bool detached = false;
+        int troops = 0;
+        float flagTime = 0.0f;
+        std::vector<XBJam::CBillboard3DGroup*> tokens;
+        int reinforcements = 0;
+        int owner = -2;                          // last owner shown
+        int takenBy = -2;                        // the owner shown once the capture is over
         bool visible = true;
     };
-    // One <Particle Type/> of a level object: the object's model is only a
-    // placeholder cube in the editor and is not drawn (DECOMP-85).
-    struct SEmitter {
-        XBJam::CParticles3D* particles = nullptr;
-        XBJam::Vec3 position;
-        float scale = 1.0f;
-        int type = 0;
-        float carry = 0.0f;
-    };
-    void AddEmitter(const engine::data::LevelObject& object, int type);
     void AddObject(const engine::data::LevelObject& object, int territory);
+    void ApplyOwner(STerritory& t, int owner);
+    void RecolourDecoration(XBJam::CModel3D& model, int owner);
+    void UpdateTerritory(STerritory& t, float dt);
+    void UpdateDecorations(STerritory& t, float dt);
+    void UpdateFlag(STerritory& t);
+    void UpdateTokens(STerritory& t);
+    void UpdateSelector(float dt);
+    void UpdateFootprints();
 
     XBJam::CRenderManager& mManager;
     XBJam::CRenderTree3D* mpTree = nullptr;
     std::vector<XBJam::CModel3D*> mModels;
     std::vector<STerritory> mTerritories;
-    std::vector<SEmitter> mEmitters;
+    effects::CAmbientEffects* mpAmbient = nullptr;
+    std::vector<SFootprint> mFootprints;
+    std::vector<XBJam::CModel3D*> mFootprintModels;  // at least one for each of mFootprints
     XBJam::CModel3D* mpArrow = nullptr;
-    float mfArrowTime = 0.0f;
-    int mArrowOwner = -2;
-    unsigned mSeed = 12345;
+    CSelector mSelector;
+    int mArrowOwner = 0;
+    int mArrowTextured = -1;
+    XBJam::CTexture* mpFlagTexture = nullptr;
+    bool mbFlags = false;
+    float mfFlagZoom = 1.0f;
+    bool mbAnimateCaptures = false;
     int miMissing = 0;
 };
 
