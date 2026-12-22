@@ -175,7 +175,7 @@ TEST(GameCameraMovesWithSineEase) {
     // Half the time: sin(45 deg) of the way from 100 to 150.
     CHECK(NearF(game.RetEye().y, 100.0f + 50.0f * std::sin(0.7853982f)));
     game.Update(2.0f);
-    CHECK(game.RetFinished() && NearF(game.RetEye().y, 150.0f) && NearF(game.RetEye().z, -155.0f));
+    CHECK(game.RetFinished() && NearF(game.RetEye().y, 150.0f) && NearF(game.RetEye().z, -150.0f));
     CHECK(NearF(camera.RetPosition().y, 150.0f));
 
     // Territory focus: eye above and behind the territory.
@@ -185,8 +185,23 @@ TEST(GameCameraMovesWithSineEase) {
 
     // The orbit ends at the strategic position.
     game.SetState(app::CGameCamera::kOrbit);
-    for (int i = 0; i < 400 && !game.RetFinished(); ++i) game.Update(1.0f / 30.0f);
+    for (int i = 0; i < 160; ++i) game.Update(1.0f / 30.0f);
+    CHECK(!game.RetFinished());  // 5.6 seconds
+    for (int i = 0; i < 10; ++i) game.Update(1.0f / 30.0f);
     CHECK(game.RetFinished() && NearF(game.RetEye().y, 100.0f) && NearF(game.RetEye().z, -100.0f));
+
+    // While someone else plays, the board is seen from further out.
+    game.SetLocalTurn(false);
+    game.SetState(app::CGameCamera::kStrategic);
+    game.Update(5.0f);
+    CHECK(game.RetState() == app::CGameCamera::kStrategicFar && NearF(game.RetEye().y, 125.0f));
+
+    // The review backs away along the view for ten seconds.
+    const XBJam::Vec3 eye = game.RetEye(), look = game.RetLookAt(), view = game.RetView();
+    game.SetState(app::CGameCamera::kReview);
+    game.Update(10.0f);
+    CHECK(game.RetFinished() && NearF(game.RetEye().y, look.y + eye.y + 1000.0f));
+    CHECK(NearF(game.RetEye().z, look.z - 1000.0f * view.z));
 }
 
 TEST(QuarrelCameraPushesInOnce) {

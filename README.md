@@ -15,25 +15,28 @@ original executable so that it behaves the same, not so that it compiles to the 
 bytes. Work is tracked in Linear (team *Decomp Projects*, project *Quarrel Decomp*);
 ticket numbers below are `DECOMP-n`.
 
-*Last updated: 20 December 2026.*
+*Last updated: 22 December 2026.*
 
-**Overall: a full match is playable from the menus with a pad or keyboard.**
+**Overall: all 2,530 functions the game needs have been decided: rebuilt, replaced by a
+library or left out for a reason. A full match and the tutorial play from start to finish.**
 
-| Area | Status | Done | Remaining |
+An independent check on 22 December 2026 read 60 of the rebuilt functions, chosen at random
+with more weight on the large ones, against the original. 11 differed. Those are fixed, but
+more differences of the same kind, mostly small and visual, are likely in large functions
+that have not been read a second time.
+
+| Area | Status | Confirmed by the check | Still open |
 |---|---|---|---|
-| Asset importer | ✅ Done | Package/zip reader, textures, models, levels, animations, text, fonts, XACT audio (17, 18, 19, 20, 35) | Little-people animation binary (38) |
-| Engine core | 🟢 Mostly done | Main loop, managers, resources, entities, timing (21) | Allocator, async file I/O, leftovers (37) |
-| Scripting (Lua 5.1) | 🟢 Mostly done | Lua bindings, data loaders, Game/Quarrel hosts (24, 39, 44) | Remaining host stubs (59) |
-| Game logic | 🟢 Mostly done | Territories, battles, words, scoring, turns, state flow, challenges, transfers (25, 41, 42, 65, 98) | Spoils of war, backup troop (81) |
-| AI opponents | ✅ Done | Map strategy, word skill, transfers, powerups (40, 65) | — |
-| Draw engine | 🟡 In progress | Render tree, textures, particles, GLES3/GL3.3 backend, fonts (22, 45, 35) | Render-state fidelity (46, 47) |
-| Level view | 🟡 In progress | Little people, game camera, intro track (60), ambient effects and effect entities (85) | Level particle emitters, quarrel cameras (86) |
-| Audio | 🟢 Mostly done | SDL3 mixer, banks, music, every game sound event (23, 51, 61, 99) | XACT extras (52), on-demand loading (108), volume options (83) |
-| Front end | 🟡 In progress | Main menu, match setup, challenges, settings, pause, play again (26, 66, 67) | Menu backdrop, play pal, wheel animation, help pages (68, 82, 90) |
-| In-game HUD and ceremonies | 🟡 In progress | Map screen, quarrel screen, word entry, timers, turn order (67, 97) | HUD polish, ceremony stubs, text sparkles (84, 87, 88) |
-| Input | 🟡 In progress | Pads and keyboard (27, 36) | Rumble and input gate (56), touch and mouse (58) |
-| Tutorial | ⚪ Not started | Tutorial logic (42) | Starting it from the menus (89) |
-| Xbox Live services | ⚪ Not started | — | Achievements, leaderboards, avatars as local stubs (28) |
+| Asset importer | ✅ Done | A full import: 1,250 files, no failures | — |
+| Engine core, input, saved progress | ✅ Done | Tests | — |
+| Scripting (Lua 5.1) | ✅ Done | The original's ceremony and tutorial scripts run | — |
+| Game logic and computer opponents | ✅ Done | Whole matches with two and four players; backup troops, also in the tutorial | — |
+| Draw engine and level view | 🟢 Rebuilt | Matches filmed; the camera's shots corrected | Second reading of large functions |
+| Little people and cards | 🟢 Rebuilt | Matches filmed; the choice of animations corrected | Second reading of large functions |
+| Quarrel screen and ceremonies | 🟢 Rebuilt | Quarrels of two and of all players, bad words, a player wiped out | Second reading of large functions |
+| Front end, play pal and tutorial | 🟢 Rebuilt | The tutorial played to its end | Second reading of large functions |
+| Audio | ✅ Done | Tests | Loading sounds on demand (108) |
+| Xbox Live services | ➖ Left out | — | Online play is planned for later |
 
 ### Ports
 
@@ -46,8 +49,7 @@ ticket numbers below are `DECOMP-n`.
 | Android | 🟠 APK builds; crashes on first launch on a test phone | 106 |
 | iOS | ⚪ Not started | 107 |
 
-Planned after the port: widescreen, online multiplayer, team portraits instead of
-Xbox avatars (110), player name entry (111).
+Planned after the port: widescreen, online multiplayer, player name entry (111).
 
 ## Building
 

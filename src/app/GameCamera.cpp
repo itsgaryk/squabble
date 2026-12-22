@@ -32,9 +32,11 @@ XBJam::Vec3 QuatForward(const std::array<float, 4>& q) {
 }
 
 // The orbit (state 1) counts frames at this rate.
-constexpr float kOrbitFps = 30.0f;
-constexpr float kOrbitFrames = 336.0f;   // 198 with the flag 0x821a2158 (skipped intro)
-constexpr float kOrbitTurn = 6.28f;
+constexpr float kOrbitTime = 336.0f / 60.0f;  // 198 frames with the flag 0x821a2158 (skipped intro)
+constexpr float kOrbitEnd = 4.712389f;        // in state 1 of 0x82197c38: straight in front
+constexpr float kFarScale = 1.25f;            // states 2 and 3, someone else's turn
+constexpr float kFurtherScale = 1.5f;         // states 4, 7 and 11
+constexpr float kReviewDistance = 1000.0f;    // in state 23
 
 // Moving on its own while a quarrel shot holds (0x821994b0).
 constexpr float kFarRadius = 30.0f;     // the side shot of an onlooker
@@ -50,6 +52,7 @@ void CGameCamera::Setup(const script::CGameCameraData& data, int levelIndex) {
     using T = script::CGameCameraData;
     miLevel = levelIndex;
     mbFocused = true;
+    mbLocalTurn = true;
     mvLevelLook = ToVec(data.RetEntry(T::kLookAt, levelIndex), {0, 0, 0});
     mvEstablishing = ToVec(data.RetEntry(T::kEstablishingPos, levelIndex), {0, 400, -400});
     mvStrategic = ToVec(data.RetEntry(T::kStrategicPos, levelIndex), {0, 200, -180});
@@ -124,6 +127,8 @@ void CGameCamera::PushIn(EPush push) {
 
 // 0x82199410 + 0x82197c38
 void CGameCamera::SetState(int state, XBJam::Vec3 focus, XBJam::Vec3 focus2) {
+    if (state == kStrategic && !mbLocalTurn) state = kStrategicFar;
+    if (state == miState) return;
     Enter(state, mResolver ? mResolver(state, focus, focus2) : SShotPoints{focus, focus2, 0.0f});
 }
 
@@ -141,33 +146,25 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
         case kOrbit: {
             // Spiral from the establishing position to the strategic one
             // around the level's look-at point.
-            const float ex = mvEstablishing.x - mvLevelLook.x, ez = mvEstablishing.z - mvLevelLook.z;
-            const float sx = mvStrategic.x - mvLevelLook.x, sz = mvStrategic.z - mvLevelLook.z;
-            mfAngle = std::atan2(ex, ez);
-            mfRadius = std::sqrt(ex * ex + ez * ez);
-            mfHeight = mvEstablishing.y;
-            mfOrbitFrames = kOrbitFrames;
-            const float endAngle = std::atan2(sx, sz) + kOrbitTurn;
-            mfAngleStep = (endAngle - mfAngle) / kOrbitFrames;
-            mfRadiusStep = (std::sqrt(sx * sx + sz * sz) - mfRadius) / kOrbitFrames;
-            mfHeightStep = (mvStrategic.y - mfHeight) / kOrbitFrames;
+            mfOrbitAngle = std::atan2(mvEye.z - mvLook.z, mvEye.x - mvLook.x);
+            mfOrbitTime = 0.0f;
             mvEye = mvEstablishing;
             mvLook = mvLevelLook;
             mbMoving = true;
             break;
         }
         case kStrategic:
-        case kStrategicReturn:
             MoveTo(mvStrategic, mvLevelLook);
             break;
         case kStrategicFar:
-        case kEndTurn: {
-            const float k = state == kStrategicFar ? 1.25f : 1.5f;
-            const XBJam::Vec3 d{mvStrategic.x - mvLevelLook.x, mvStrategic.y - mvLevelLook.y,
-                                mvStrategic.z - mvLevelLook.z};
-            MoveTo({mvLevelLook.x + d.x * k, mvLevelLook.y + d.y * k, mvLevelLook.z + d.z * k}, mvLevelLook);
+            MoveTo(Scale(mvStrategic, mbLocalTurn ? 1.0f : kFarScale), mvLevelLook);
             break;
-        }
+        case kStrategicReturn:
+            MoveTo(Scale(mvStrategic, mbLocalTurn ? 1.0f : kFurtherScale), mvLevelLook);
+            break;
+        case kEndTurn:
+            MoveTo(Scale(mvStrategic, kFurtherScale), mvLevelLook);
+            break;
         case kAssemble:
             MoveTo({mvStrategic.x, 140.0f, -200.0f}, mvLevelLook);
             break;
@@ -201,13 +198,12 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             mbMoving = mpTrack && !mpTrack->frames.empty();
             break;
         case kReview: {
+            // Straight back from where it looks, and up, until the board is far away.
             mbAimed = false;
-            // State 23 (game review): a slow 10 s pull-back from above the
-            // level (0x82197c38 case 0x17 puts the eye 1000 above the
-            // look-at; squabble keeps the strategic direction).
-            const XBJam::Vec3 d{mvStrategic.x - mvLevelLook.x, mvStrategic.y - mvLevelLook.y,
-                                mvStrategic.z - mvLevelLook.z};
-            MoveTo({mvLevelLook.x + d.x * 2.0f, mvLevelLook.y + d.y * 2.0f, mvLevelLook.z + d.z * 2.0f}, mvLevelLook);
+            const XBJam::Vec3 view = RetView();
+            MoveTo({mvLook.x - kReviewDistance * view.x, mvLook.y + mvEye.y + kReviewDistance,
+                    mvLook.z - kReviewDistance * view.z},
+                   mvLook);
             break;
         }
         case kVictory:
@@ -229,7 +225,7 @@ void CGameCamera::Enter(int state, const SShotPoints& shot) {
             AimAt(RetView(), {a.x - (b.x - a.x) / 2.4f, h, a.z - (b.z - a.z) / 2.4f});
             break;
         case kQuarrelStrategic:
-            MoveTo(mvStrategic, mvLevelLook);  // case 11 (+0x249 set): the strategic shot
+            MoveTo(Scale(mvStrategic, mbLocalTurn ? 1.0f : kFurtherScale), mvLevelLook);
             break;
         // 0x82197220
         case kQuarrelSide: {
@@ -342,16 +338,14 @@ void CGameCamera::Idle(float dt) {
 void CGameCamera::Update(float dt) {
     Idle(dt);
     if (miState == kOrbit && mbMoving) {
-        const float frames = std::min(dt * kOrbitFps, mfOrbitFrames);
-        mfOrbitFrames -= frames;
-        mfAngle += mfAngleStep * frames;
-        mfRadius += mfRadiusStep * frames;
-        mfHeight += mfHeightStep * frames;
-        mvEye = {mvLevelLook.x + std::sin(mfAngle) * mfRadius, mfHeight, mvLevelLook.z + std::cos(mfAngle) * mfRadius};
-        if (mfOrbitFrames <= 0.0f) {
-            mvEye = mvStrategic;
-            mbMoving = false;
-        }
+        mfOrbitTime += dt;
+        const float t = std::min(mfOrbitTime / kOrbitTime, 1.0f);
+        const float p = (1.0f - std::cos(t * 3.1415927f)) * 0.5f;
+        const float angle = mfOrbitAngle + (kOrbitEnd - mfOrbitAngle) * p;
+        const float radius = mvEstablishing.z + (mvStrategic.z - mvEstablishing.z) * p;
+        mvEye = {mvEstablishing.x - std::cos(angle) * radius,
+                 mvEstablishing.y + (mvStrategic.y - mvEstablishing.y) * p, -std::sin(angle) * radius};
+        if (t >= 1.0f) mbMoving = false;
     } else if (miState == kTrack && mbMoving) {
         const auto& frames = mpTrack->frames;
         mfTrackTime += dt * mpTrack->fps;

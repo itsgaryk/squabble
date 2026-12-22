@@ -11,7 +11,7 @@
 //   (Game.GetCameraFinished returns !+0x194); +0x19c/+0x1a8 eye/look-at move
 //   length and +0x1a0/+0x1a4 elapsed, both in 1/100 s (0x82197800 adds
 //   dt * 100); +0x1e4 level index; +0x249 "exact strategic" flag (set by the
-//   constructor, so state 2 stays 2 and state 3 is never forced).
+//   constructor): on for the local player's turn; off, the strategic views are from further out.
 // A move eases out: progress = sin(elapsed / length * 90 degrees) (0x82196d88).
 //
 // States and the game states that set them (CGame::EnterState 0x8218e4a8,
@@ -19,7 +19,7 @@
 //   0  snap to the establishing shot          1  StartGame: orbit (see below)
 //   2  strategic view (StartTurn, Reinforcements, SuddenDeathCeremony,
 //      PlayerWipedOut, GameOver, SelectingTerritory, Ceremony_LevelAssemble)
-//   3  strategic * 1.25                       4  EndTurn: pull back to 1.5x
+//   3  strategic * 1.25, someone else's turn  4  EndTurn: pull back to 1.5x
 //   5  LevelAssemble: (strategic x, 140, -200)
 //   6  SelectingTargetTerritory: over the selected territory
 //   7  SelectingTerritory (after a move)      8  Transfer: between two territories
@@ -27,8 +27,7 @@
 //   <Camera> track (0x82199448), 23 game review, 24 storm/victory shot
 //   (Ceremony "SetCameraState(24)": victory look-at and position tables).
 // State 1 (0x82197c38 case 1) spirals from the establishing position to the
-// strategic one: one full turn (6.28 rad) over 336 frames (198 with the
-// flag 0x821a2158), height and distance moving linearly.
+// strategic one over 336 frames (198 with the flag 0x821a2158), slow at both ends (0x821994b0).
 #pragma once
 
 #include <functional>
@@ -78,12 +77,14 @@ public:
     // orbit (state 1) when it does not.
     bool HasTrack() const { return mpTrack && !mpTrack->frames.empty(); }
 
-    // 0x82199410 + 0x82197c38. `focus` and `focus2` are world points used by
+    // 0x82199410 + 0x82197c38; nothing happens when the state is already set. `focus` and `focus2` are world points used by
     // the territory states (6: the territory, 8: source and target).
     void SetState(int state, XBJam::Vec3 focus = {}, XBJam::Vec3 focus2 = {});
     int RetState() const { return miState; }
     // Game.GetCameraFinished (0x8218a4b0): !+0x194.
     bool RetFinished() const { return !mbMoving; }
+    // +0x249: whose turn it is, for the next state.
+    void SetLocalTurn(bool local) { mbLocalTurn = local; }
 
     // 0x82197800 (and the orbit/track updates of 0x82199448).
     void Update(float dt);
@@ -152,8 +153,9 @@ private:
     XBJam::Vec3 mvFromEye, mvFromLook, mvToEye, mvToLook;
     float mfLength = 0, mfElapsed = 0;
     // Orbit (state 1).
-    float mfAngle = 0, mfAngleStep = 0, mfHeight = 0, mfHeightStep = 0, mfRadius = 0, mfRadiusStep = 0;
-    float mfOrbitFrames = 0;
+    float mfOrbitAngle = 0;               // +0x1f4: where it starts
+    float mfOrbitTime = 0;
+    bool mbLocalTurn = true;              // +0x249
     // The side shot's swing round the two sides (0x82197220, 0x82197528).
     bool mbSwing = false;
     XBJam::Vec3 mvCentre;

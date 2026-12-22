@@ -10,6 +10,8 @@ struct SInput {
     bool a = false, b = false, x = false, y = false, lb = false, rb = false, start = false;
     bool ltHeld = false, rtHeld = false;
     int dx = 0, dy = 0;
+    bool deleteHeld = false;  // B or its keys
+    int heldX = 0;            // left or right held
     game::SMapInput map;      // held directions, for the selector on the map
     bool mapPressed = false;  // one of them came from InjectButton
     bool backspace = false, enter = false;

@@ -88,6 +88,7 @@ constexpr int kCharred = 52;
 constexpr int kAngel = 53;             // died in a quarrel
 constexpr int kDistraught = 54;
 constexpr int kCelebrateQuarrel = 58;
+constexpr int kVictory = 62;           // 0x3e
 constexpr int kCelebrateKnockOut = 65;
 constexpr int kCelebrate = 66;
 constexpr int kTurnEndPositive = 67;
@@ -96,6 +97,7 @@ constexpr int kAnxious = 69;
 constexpr int kPanic = 70;
 constexpr int kTerritoryIdle = 74;     // 0x4a: standing on a territory
 constexpr int kDropIn = 75;            // 0x4b: AddLittlePerson during the ceremony
+constexpr int kRestless = 84;          // 0x54: dropped in, they wave and cheer until told otherwise
 constexpr int kNone = 85;              // 0x55
 }  // namespace little_action
 constexpr int kNumLittleActions = 85;
@@ -108,8 +110,8 @@ struct SLittleAction {
     float randomDelay;  // +0x08 start delay, random in [0, value] seconds
     int sound;          // +0x0c voice index (0x827e5830 tables), 20 = none
     int waitFrames;     // +0x10
-    bool randomIdle;    // +0x14 at the end of a loop pick Idle01/02/03
-    bool flag15;        // +0x15
+    bool randomFrame;   // +0x14 starts on any frame
+    bool randomSpeed;   // +0x15 plays at 0.75 to 1.25 of its speed
     int next;           // +0x1c action after a non-looping animation, 85 = none
 };
 // `holdingCard`: the table 0x827e6300 used while a person holds a card.
@@ -256,7 +258,8 @@ private:
 
     SAnimation* RetAnimation(ELittleSkin skin, int animation);
     void StartAction(SGuy& guy, int action, bool withDelay);
-    void StartAnimation(SGuy& guy, int animation, bool loop);
+    void StartAnimation(SGuy& guy, int animation, bool loop, bool randomFrame, bool randomSpeed);
+    void PickAnimation(SGuy& guy);
     void UpdateGuy(SGuy& guy, float dt);
     void BuildBillboards(SGuy& guy);
     void Resize(SGuy& guy);

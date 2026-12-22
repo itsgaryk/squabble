@@ -274,6 +274,21 @@ TEST(PowerupRiskValueKeepsAttacking) {
     CHECK_EQ(powered.RetRiskValue(), 50);
 }
 
+// 0x821bfd08: a squad that took part in a transfer has no attack left to show.
+TEST(AttackLinksLeaveOutUsedSquads) {
+    SLevelData level = MakeLevel({0, 1, 0, 1});
+    Link(level, 0, 1);
+    Link(level, 2, 3);
+    CMap map;
+    map.Create(level);
+    SetTroops(map, {3, 3, 3, 3});
+    CHECK_EQ(map.RetAttackLinks(0).size(), 2u);
+    map.RetTerritory(0).SetUsed(true);
+    const auto links = map.RetAttackLinks(0);
+    CHECK_EQ(links.size(), 1u);
+    CHECK_EQ(links.front().first, 2);
+}
+
 TEST(PowerupQuarrelDecision) {
     SLevelData level = MakeLevel({0, 1, 0, 1});
     Link(level, 0, 1);

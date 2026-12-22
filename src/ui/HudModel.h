@@ -34,7 +34,7 @@ struct SHudTerritory {
     int owner = -1;
     int troops = 0;
     bool visible = true;
-    bool flashing = false;  // Game.SetTerritoryFlashing
+    bool flashing = false;  // Game.SetTerritoryFlashing: the one the tutorial means. Nothing is drawn for it.
 };
 
 struct SHudCardRow {
@@ -135,10 +135,20 @@ struct SHudModel {
     std::vector<XBJam::Vec2> cardTargets;
     bool wordTossed = false;           // the word has just been handed in
     bool promptConcede = false;        // <LT>+<RT> Surrender
+    bool promptJumble = true, promptSubmit = true;  // the tutorial holds these back
     bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
     float promptX = 0.0f;              // where the prompts are while they slide; 0 = away
     float backupLeft = 0.0f;           // how much of the Call Backup window is left, 1..0
     std::vector<SHudScoreRow> scoreRows;
+    // A quarrel of all the players: a strip of colour behind the rack (no owner) and behind each
+    // player's word, all centred on stripX as they slide in.
+    struct SStrip {
+        float y = 0;
+        int owner = -1;
+    };
+    std::vector<SStrip> strips;
+    float stripX = 0.0f;
+    float corners = 0.0f;              // how dark the corners of the screen are after a bad word, 0..1
     // ---- play pal (tutorial helper) ----
     std::string playPal;               // tip text, empty = hidden
 };

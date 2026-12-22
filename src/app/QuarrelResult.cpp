@@ -743,7 +743,12 @@ void UpdateResultState(float dt) {
         if (q.multi) {
             RecordQuarrelScore();
             q.done = true;
-        } else EnterQuarrelState(AfterWinner());
+            break;
+        }
+        // Nobody fights when the players only watched: the squads put their cards away.
+        if (q.localSide < 0 && !q.result.bNoWords)
+            for (const SQuarrelSideUi& side : q.sides) DropCards(side.territory);
+        EnterQuarrelState(AfterWinner());
         break;
     case EQuarrelState::Attack:
         if (cs.attackCeremonyState == 1) {  // the shot has landed
@@ -755,7 +760,9 @@ void UpdateResultState(float dt) {
         if (!RetScriptRunning()) EnterQuarrelState(EQuarrelState::Death);
         break;
     case EQuarrelState::Death:
-        if (!RetScriptRunning()) EnterQuarrelState(EQuarrelState::ZoomOutTransfer);
+        if (RetScriptRunning()) break;
+        SquadAction(AttackerWon() ? 0 : 1, kListenAction);
+        EnterQuarrelState(EQuarrelState::ZoomOutTransfer);
         break;
     case EQuarrelState::ZoomOutTransfer:
     case EQuarrelState::ZoomOut:
