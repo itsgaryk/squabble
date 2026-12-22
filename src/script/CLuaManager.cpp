@@ -182,6 +182,11 @@ void CLuaManager::Update(float dt) {
     }
 }
 
+// 0x82218d60
+void CLuaManager::SetPaused(bool paused) {
+    for (ThreadEntry& entry : mThreads) entry.paused = paused;
+}
+
 // 0x82219468
 void CLuaManager::KillAllThreads() {
     while (!mThreads.empty()) {
