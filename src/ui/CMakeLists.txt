@@ -25,4 +25,4 @@ add_library(squabble_ui STATIC
   WordEntry.cpp
   Xui.cpp)
 target_include_directories(squabble_ui PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(squabble_ui PUBLIC squabble_render squabble_script squabble_engine squabble_game squabble_platform)
+target_link_libraries(squabble_ui PUBLIC squabble_render squabble_script squabble_engine squabble_game squabble_platform squabble_effects)

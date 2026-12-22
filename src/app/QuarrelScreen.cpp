@@ -860,6 +860,7 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     const SQuarrelUi& q = H().quarrel;
     if (!q.active || q.done) return;
     m.quarrel = true;
+    m.wordTossed = q.submitted;
     m.banner.clear();
     m.promptBackup = BackupAvailable();
     m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
@@ -868,6 +869,21 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial;
     if (LocalTyping() && IsAnswering(q.state)) {
         BuildEntryRows(m);
+        // In a quarrel of two the squad holds the word: picked cards fly to their hands.
+        CLittlePeopleView* people = CGameGlobals::RetLittlePeople();
+        XBJam::CCamera* camera = CGameGlobals::RetGameRenderCamera();
+        if (people && camera && !q.multi && q.localSide >= 0 && q.onlookerOwner < 0) {
+            const int territory = q.sides[q.localSide].territory;
+            for (int i = 0; i < people->RetNumPeople(territory); ++i) {
+                XBJam::Vec3 at;
+                XBJam::Vec2 card, screen;
+                // Not holding yet: the card will be a little below the head.
+                if (!people->RetCard(territory, i, &at, &card) && !people->RetHead(territory, i, &at, &card)) break;
+                at = at + camera->RetRight() * card.x + camera->RetUpVector() * card.y;
+                if (!camera->WorldToScreen(at, &screen)) break;
+                m.cardTargets.push_back(screen);
+            }
+        }
         // Only the rack of a fighter in a quarrel of two has the thought bubble.
         if (!q.multi && q.localSide >= 0 && q.onlookerOwner < 0)
             m.thought = CGameGlobals::RetQuarrelHost().RetState().rackState;

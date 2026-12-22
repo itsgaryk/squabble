@@ -1180,7 +1180,6 @@ float CLittlePeopleView::RetPersonSize(int territory, int person) const {
 }
 
 // 0x821b14a0
-// 0x821b0cf0: the head's place
 // 0x821b1578: from the animation
 // 0x821b6048: for one person
 bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
@@ -1193,6 +1192,21 @@ bool CLittlePeopleView::RetHead(int territory, int person, XBJam::Vec3* origin, 
         *offset = guy->data->heads[static_cast<size_t>(frame)] * guy->size;
     }
     return true;
+}
+
+// 0x821b0cf0: where the card is
+// 0x821b6048: for one person
+bool CLittlePeopleView::RetCard(int territory, int person, XBJam::Vec3* origin, XBJam::Vec2* offset) const {
+    const SGuy* guy = RetPerson(territory, person);
+    if (!guy || !guy->data || guy->data->frames.empty()) return false;
+    const int frame = std::clamp(static_cast<int>(guy->frame), 0, guy->data->RetNumFrames() - 1);
+    for (const SAnimation::SPart& p : guy->data->frames[static_cast<size_t>(frame)]) {
+        if (p.image >= 0) continue;  // only the card has no picture of its own
+        *origin = guy->position + XBJam::Vec3{0.0f, mTerritories[territory].raise, 0.0f};
+        *offset = XBJam::Vec2{p.x, p.y} * guy->size;
+        return true;
+    }
+    return false;
 }
 
 // 0x821b2ad0, 0x821ba340
