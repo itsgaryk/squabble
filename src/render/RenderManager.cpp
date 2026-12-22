@@ -309,6 +309,7 @@ void CRenderManager::Render3D() {
     }
 }
 
+// 0x821fcbb8
 void CRenderManager::Render2D() {
     mDevice.SetRenderTarget(mPost.RetFinalTarget());
     CRenderContext ctx(mDevice, mTextures, mBatch);

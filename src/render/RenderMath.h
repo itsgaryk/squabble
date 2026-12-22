@@ -116,6 +116,7 @@ struct Mat4 {
         return r;
     }
     // Rotations follow D3DX (left-handed: positive angle is clockwise looking down the axis).
+    // 0x82209c58
     static Mat4 RotationX(float a) {
         Mat4 r;
         float c = std::cos(a), s = std::sin(a);
@@ -123,6 +124,7 @@ struct Mat4 {
         r.At(2, 1) = s; r.At(2, 2) = c;
         return r;
     }
+    // 0x82209cf0
     static Mat4 RotationY(float a) {
         Mat4 r;
         float c = std::cos(a), s = std::sin(a);
@@ -130,6 +132,7 @@ struct Mat4 {
         r.At(2, 0) = -s; r.At(2, 2) = c;
         return r;
     }
+    // 0x82209d88
     static Mat4 RotationZ(float a) {
         Mat4 r;
         float c = std::cos(a), s = std::sin(a);

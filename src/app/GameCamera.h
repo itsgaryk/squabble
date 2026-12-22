@@ -103,8 +103,8 @@ public:
     };
     void PushIn(EPush push);
 
-    // 0x82196428: focused, what the camera looks at is sharp and things blur with their distance
-    // from it. Not focused (0x82196430 with zeros), the whole scene is blurred: behind the words of
+    // 0x82196428 and 0x82196430: focused, what the camera looks at is sharp and things blur with their distance
+    // from it. Not focused, the whole scene is blurred: behind the words of
     // a sudden death, of someone else's quarrel, and behind the game review.
     void SetFocused(bool focused) { mbFocused = focused; }
     bool RetFocused() const { return mbFocused; }

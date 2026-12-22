@@ -62,6 +62,7 @@ void CPostProcess::DrawFullScreen(ETechnique technique, TextureHandle t0, Textur
     mDevice.Draw(dc);
 }
 
+// 0x821f93f0
 void CPostProcess::BlurShadowMap() {
     if (!mShadow) return;
     ShaderConstants c;

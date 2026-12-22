@@ -85,14 +85,17 @@ void CRenderTree3D::Sort(const CCamera& camera) {
     }
     for (auto* list : {&mpcOpaque, &mpcTransparent})
         for (CRenderObject3D* o : *list) o->mfViewDepth = camera.RetViewDepth(o->RetSortPosition());
+    // 0x82209c00: the nearest first
     std::stable_sort(mpcOpaque.begin(), mpcOpaque.end(),
                      [](const CRenderObject3D* a, const CRenderObject3D* b) { return a->mfViewDepth < b->mfViewDepth; });
+    // 0x82209b70: by layer, then the furthest first
     std::stable_sort(mpcTransparent.begin(), mpcTransparent.end(), [](const CRenderObject3D* a, const CRenderObject3D* b) {
         if (a->miLayer != b->miLayer) return a->miLayer < b->miLayer;
         return a->mfViewDepth > b->mfViewDepth;
     });
 }
 
+// 0x8220a3f8: one of the two lists
 void CRenderTree3D::RenderList(const std::vector<CRenderObject3D*>& list, CRenderContext3D& ctx) {
     if (!mbVisible) return;
     for (CRenderObject3D* o : list)
