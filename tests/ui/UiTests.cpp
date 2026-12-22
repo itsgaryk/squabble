@@ -482,7 +482,8 @@ TEST(PlayAgainChoices) {
     CHECK_EQ(again->RetNumButtons(), 4);
     CHECK_EQ(again->RetTitleKey(), std::string("Title_PlayAgain"));
     Frames(fe, 60);
-    Press(fe, VK_PAD_A);  // Yes
+    Key(fe, VK_PAD_DPAD_UP);  // "No" is focused on arrival
+    Press(fe, VK_PAD_A);      // Yes
     CHECK(fe.State().restartRequested && fe.State().matchOverHandled);
     CHECK_EQ(fe.RetDepth(), size_t(1));
 
@@ -490,7 +491,7 @@ TEST(PlayAgainChoices) {
     fe.State().rankedMatch = true;
     fe.RetCurrentScene()->NavigateForward("PlayAgainScene.xur");
     Frames(fe, 60);
-    Key(fe, VK_PAD_DPAD_DOWN);
+    Key(fe, VK_PAD_DPAD_UP);
     Press(fe, VK_PAD_A);  // New
     CHECK(fe.State().newMatchRequested && fe.State().quitGameRequested);
 
