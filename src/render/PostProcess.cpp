@@ -41,8 +41,8 @@ void CPostProcess::Init(int shadowMapSize) {
     if (shadowMapSize > 0) {
         mShadow = mDevice.CreateRenderTarget(shadowMapSize, shadowMapSize, ETextureFormat::RGBA8, true);
         mShadowTemp = mDevice.CreateRenderTarget(shadowMapSize, shadowMapSize, ETextureFormat::RGBA8, false);
-        constexpr int kSmallest = 32;  // 0x82016398: 1 / 32
-        for (int size = shadowMapSize / 2; size >= kSmallest; size /= 2)
+        constexpr float kSmallest = 0.03125f;  // 0x82016398, one part of 32 pixels
+        for (int size = shadowMapSize / 2; float(size) * kSmallest >= 1.0f; size /= 2)
             mShadowSmaller.push_back(mDevice.CreateRenderTarget(size, size, ETextureFormat::RGBA8, false));
         if (!mShadowSmaller.empty())
             mShadowCopies =
