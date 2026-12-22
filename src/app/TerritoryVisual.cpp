@@ -7,10 +7,10 @@ namespace app {
 
 namespace {
 constexpr float kMoveSeconds = 1.0f / 6.0f;  // 0x820010e4
-constexpr float kBrightnessRate = 0.2f * 60.0f;  // 0x82006f6c, per second
+constexpr float kBrightnessRate = 0.2f * 60.0f;  // per second, from the step at 0x82006f6c
 constexpr float kGlowRate = 0.02f * 60.0f;
-constexpr float kCaptureSeconds = 1.0f;  // at 0x821f17a0
-constexpr float kBounceSeconds = 0.2f;   // at 0x821efe60
+constexpr float kCaptureSeconds = 1.0f;  // in 0x821f17a0
+constexpr float kBounceSeconds = 0.2f;   // in 0x821efe60
 
 float Approach(float value, float target, float step) {
     return value < target ? std::min(value + step, target) : std::max(value - step, target);

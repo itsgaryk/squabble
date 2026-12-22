@@ -5,10 +5,10 @@
 namespace app {
 
 namespace {
-constexpr float kAboveTerritory = 8.0f;    // at 0x821ea450
+constexpr float kAboveTerritory = 8.0f;    // in 0x821ea450
 constexpr float kAboveSelected = 16.0f;    // 0x8200eed4
-constexpr float kDropFrom = 300.0f;        // at 0x821ea2e0
-constexpr float kHopSeconds = 1.0f / 3.0f;  // at 0x821ea450
+constexpr float kDropFrom = 300.0f;        // in 0x821ea2e0
+constexpr float kHopSeconds = 1.0f / 3.0f;  // in 0x821ea450
 constexpr float kQuickHopSeconds = 1.0f / 6.0f;
 }  // namespace
 

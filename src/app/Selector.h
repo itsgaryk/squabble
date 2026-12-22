@@ -14,8 +14,8 @@ public:
     // +0x4 of the original.
     enum class EState { Hidden, Drop, Hop, Bounce, Sway, FallBack, Unused, Rise };
 
-    static constexpr float kScale = 7.0f;    // at 0x821ea0a8
-    static constexpr float kAmbient = 0.5f;  // at 0x821ea0a8
+    static constexpr float kScale = 7.0f;    // in 0x821ea0a8
+    static constexpr float kAmbient = 0.5f;  // in 0x821ea0a8
 
     // 0x821ea450. `home` is the territory's flag spot, `height` how far the territory will stand
     // out of the board. A selectable territory is bounced on, any other swayed over. `quick`
@@ -38,7 +38,7 @@ private:
     void SetState(EState state);
     void FinishHop();
 
-    static constexpr int kHopPoints = 30;  // at 0x821ea178
+    static constexpr int kHopPoints = 30;  // in 0x821ea178
 
     EState meState = EState::Hidden;
     EState meNext = EState::Bounce;
