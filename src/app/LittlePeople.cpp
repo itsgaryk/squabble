@@ -824,6 +824,13 @@ void CLittlePeopleView::Fall(SGuy& guy, float ground, float dt) {
 
 // 0x821b3338: the more attacks a squad has won, the faster it sparkles.
 void CLittlePeopleView::Sparkle(SGuy& guy, float dt) {
+    // An angel trails sparkles about its head (part of 0x821b3548).
+    if (guy.action == little_action::kAngel && !guy.finished && effects::Installed())
+        for (int i = 0; i < 3; ++i) {
+            const float across = (RandFloat(100.0f) - 50.0f) * guy.size * 0.5f;
+            const XBJam::Vec3 head{across, mTerritories[guy.territory].raise + kHeadHeight * guy.size, 0.0f};
+            effects::Spawn<effects::CTrailSparkle>(1.5f, guy.position + head);
+        }
     const int streak = mTerritories[guy.territory].streak;
     if (streak <= 0 || !effects::Installed()) return;
     const float gap = std::max(0.5f / static_cast<float>(streak), 0.125f);

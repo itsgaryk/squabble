@@ -74,6 +74,7 @@ constexpr float kBackWobble = 40.0f;             // 0x821ae358(1.3, 0.5)
 constexpr float kBackRate = 195.0f * 0.15923566f;
 constexpr float kBackDecay = 50.0f;
 constexpr float kBackSize = 0.004f;
+constexpr float kBumpSeconds = 0.5f, kBumpSize = 0.7f;  // the cursor arriving (0x821b0858)
 constexpr int kCardDepth = 52;            // 0x821b0980 (card sprites)
 
 }  // namespace
@@ -269,14 +270,24 @@ void CCardRows::Sync(const SHudModel& m, float dt) {
             if (static_cast<int>(i) == row->cursor && mpCardCursor) {
                 mpCardCursor->SetFrame(cards::GlowForOwner(row->owner));
                 mpCardCursor->SetPosition(XBJam::Vec2{x, row->y});
-                mpCardCursor->SetScale(XBJam::Vec2{rowScale * kCursorSize, rowScale * kCursorSize});
+                if (!mbCursorUp) {  // as the words open (0x821dda78)
+                    mbCursorUp = true;
+                    mfCursorBump = kBumpSeconds;
+                }
+                mfCursorBump = std::max(mfCursorBump - dt, 0.0f);
+                const float bump = std::sin((1.0f - mfCursorBump / kBumpSeconds) * kTwoPi * 0.5f);
+                const float swell = rowScale * kCursorSize + kBumpSize * std::max(bump, 0.0f);
+                mpCardCursor->SetScale(XBJam::Vec2{swell, swell});
                 mpCardCursor->SetOpacity(0.75f + 0.25f * std::sin(mfCursorTime * kTwoPi));
                 mpCardCursor->SetVisible(true);
                 cursorShown = true;
             }
         }
     }
-    if (!cursorShown) CHudCanvas::Show(mpCardCursor, false);
+    if (!cursorShown) {
+        CHudCanvas::Show(mpCardCursor, false);
+        mbCursorUp = false;
+    }
 }
 
 }  // namespace ui

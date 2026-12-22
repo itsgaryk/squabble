@@ -72,7 +72,8 @@ private:
     XBJam::CSprite* mpCardCursor = nullptr;
     std::vector<std::vector<SCard>> mRows;
     std::vector<std::string> mLetters;  // of each row, last time
-    float mfCursorTime = 0.0f;
+    float mfCursorTime = 0.0f, mfCursorBump = 0.0f;
+    bool mbCursorUp = false;
 };
 
 }  // namespace ui
