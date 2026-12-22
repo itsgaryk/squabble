@@ -377,9 +377,12 @@ TEST(GameConnectStartsTheMatch) {
     Press(fe, VK_PAD_A);  // Quick
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameReadyScene"));
     CHECK_EQ(sv.quickMatches, 1);
-    Key(fe, VK_PAD_X);  // Shuffle
-    CHECK_EQ(sv.quickMatches, 2);
+    Frames(fe, 60);
+    Key(fe, VK_PAD_X);  // Shuffle: the old players leave, then a new match is chosen
+    CHECK_EQ(sv.quickMatches, 1);
     CHECK(sv.Played("Quick_Play_Shuffle"));
+    Frames(fe, 30);
+    CHECK_EQ(sv.quickMatches, 2);
     Press(fe, VK_PAD_A);
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CGameConnectScene"));
     CHECK_EQ(sv.actions.size(), size_t(1));

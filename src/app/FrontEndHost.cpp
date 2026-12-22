@@ -60,6 +60,7 @@ public:
     int RetRandInt(int max) override { return CGameGlobals::RetRandom().RetRandInt(max); }
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
     void SetUpQuickMatch(ui::SFrontEndState& state) override;
+    std::string RetPlayerTypeName(int type, int slot) override;
 };
 
 struct SHost {
@@ -128,6 +129,14 @@ void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEn
 
 // 0x821a6420: one to three opponents who are not much better than the player, on any of the four
 // maps, and never the same match twice in a row.
+// The same names the match shows (CMatchHost::RetPlayerName): player type t is persona t + 1.
+std::string CAppFrontEndServices::RetPlayerTypeName(int type, int slot) {
+    const game::CAIData& data = CGameGlobals::RetAIData();
+    if (type < 0 || type + 1 >= data.RetNumArtificialPlayers())
+        return ui::IFrontEndServices::RetPlayerTypeName(type, slot);
+    return CGameGlobals::RetGameText().get(data.RetArtificialPlayerData(type + 1).sName);
+}
+
 void CAppFrontEndServices::SetUpQuickMatch(ui::SFrontEndState& state) {
     static constexpr const char* kMaps[] = {"Q3_Lava_", "Q1_Forest_", "Q2_Jungle_", "Q0_Paradise_"};
     static constexpr int kNumTypes = 9;  // the front end's player types; the persona is one more
