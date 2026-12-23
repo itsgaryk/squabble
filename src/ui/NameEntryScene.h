@@ -26,6 +26,8 @@ public:
     bool HandlePress(CButton* button, int user) override;
     void OnButtonPressed(CButton* button, int user, bool* handled) override;
     void Update(float dt) override;
+    // Delete and Space below the keys do what they say.
+    bool RetIsSelectPrompt(const CMenuButton&) const override { return false; }
     bool WantsText() const override { return !mbDone; }
     void OnText(const std::string& utf8) override;
 

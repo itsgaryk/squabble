@@ -414,6 +414,108 @@ TEST(MainMenuNavigation) {
     CHECK_EQ(chain.back(), std::string("TimerSelectScene.xur"));
 }
 
+// Achievements opens the console's own screen, which squabble does not have: the menu stays up and
+// goes on working, in the main menu and in the pause menu.
+TEST(AchievementsLeavesTheMenuUp) {
+    for (const bool paused : {false, true}) {
+        TestServices sv;
+        CFrontEnd fe(sv);
+        RegisterGameScenes(fe);
+        CHECK(fe.NavigateFirst(paused ? "GamePlayScene.xur" : "MainMenuScene.xur"));
+        if (paused) fe.RetCurrentScene()->NavigateForward("PauseScene.xur");
+        CXuiScene* menu = fe.RetCurrentScene();
+        Frames(fe, 60);
+        const int achievements = paused ? 4 : 3;
+        menu->SetFocusedButton(menu->RetButton(achievements));
+        Frames(fe, 1);
+        for (int again = 0; again < 2; ++again) {
+            Press(fe, VK_PAD_A);
+            CHECK_EQ(sv.actions.size(), size_t(again + 1));
+            CHECK(!sv.actions.empty() && sv.actions.back() == EFrontEndAction::ShowAchievements);
+            CHECK(fe.RetCurrentScene() == menu);
+            for (int i = 0; i < menu->RetNumButtons(); ++i) CHECK(menu->RetButton(i)->RetVisible());
+        }
+        Key(fe, VK_PAD_DPAD_DOWN);
+        CHECK(menu->RetFocusedButton() == menu->RetButton(achievements + 1));
+        Press(fe, VK_PAD_A);  // Help & Options still slides the others out and opens
+        CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CHelpOptionsScene"));
+    }
+}
+
+// "A Select" is the A button's name: a click presses the chosen option, and hovering changes nothing.
+TEST(SelectPromptPressesTheChosenOption) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    CXuiScene* menu = fe.RetCurrentScene();
+    Frames(fe, 60);
+    CMenuButton* select = menu->RetButton(7);
+    CHECK(fe.OnPointer(select->RetX(), select->RetY(), false));
+    CHECK(menu->RetFocusedButton() == menu->RetButton(0));
+    CHECK(fe.OnPointer(select->RetX(), select->RetY(), true));
+    Frames(fe, 40);
+    CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CMatchTypeScene"));
+}
+
+// No button of any menu, pressed with the pad or clicked, may leave the player on a screen whose
+// buttons have gone.
+TEST(NoMenuButtonIsADeadEnd) {
+    const char* const kScenes[] = {
+        "MainMenuScene",       "HelpOptionsScene",     "MatchTypeScene",       "SinglePlayerScene",
+        "PauseScene",          "ConfirmScene",         "PlayAgainScene",       "SettingsScene",
+        "HowToPlayScene",      "ControlsScene",        "LegalsScene",          "CreditsScene",
+        "PlayerStatisticsScene", "TimerSelectScene",   "OpponentSelectScene",  "MapSelectScene",
+        "CupSelectScene",      "PlayerCupSelectScene", "ChallengeModeScene",
+        "GameReadyScene",       "MultiPlayerScene",     "MultiPlayerSelectScene",
+        "QuickMatchScene",     "GameListScene",        "GameLobbyScene",       "LeaderboardScene",
+        "UpsellScene",         "GameOptionsScene",     "GameTypeScene",        "SettingsCameraScene",
+        "NameEntryScene"};
+    for (const char* name : kScenes) {
+        const std::string file = std::string(name) + ".xur";
+        int buttons = 1;
+        for (int n = 0; n < 2 * buttons; ++n) {
+            const int i = n / 2;
+            const bool mouse = n % 2 == 1;
+            TestServices sv;
+            CFrontEnd fe(sv);
+            RegisterGameScenes(fe);
+            CHECK(fe.NavigateFirst("GamePlayScene.xur"));
+            fe.RetCurrentScene()->NavigateForward(file);
+            CXuiScene* scene = fe.RetCurrentScene();
+            if (fe.RetDepth() != 2) {
+                std::printf("%s did not open\n", name);
+                CHECK(false);
+                break;
+            }
+            Frames(fe, 90);
+            buttons = scene->RetNumButtons();
+            if (buttons == 0 || !scene->RetButton(i)->RetIsActive()) continue;
+            std::vector<bool> shown;
+            for (int b = 0; b < buttons; ++b) shown.push_back(scene->RetButton(b)->RetVisible());
+            CMenuButton* button = scene->RetButton(i);
+            // The pad cannot reach a prompt such as "A Select"; the mouse can.
+            if (mouse) {
+                fe.OnPointer(button->RetX(), button->RetY(), false);
+                Frames(fe, 1);
+                fe.OnPointer(button->RetX(), button->RetY(), true);
+            } else if (scene->RetIsSelectPrompt(*button)) {
+                continue;
+            } else {
+                scene->SetFocusedButton(button);
+                Frames(fe, 1);
+                Press(fe, VK_PAD_A);
+            }
+            Frames(fe, 90);
+            if (fe.RetCurrentScene() != scene) continue;
+            bool same = true;
+            for (int b = 0; b < buttons; ++b) same = same && scene->RetButton(b)->RetVisible() == shown[b];
+            if (!same) std::printf("%s: button %d (%s) empties its screen\n", name, i, mouse ? "mouse" : "pad");
+            CHECK(same);
+        }
+    }
+}
+
 TEST(GameConnectStartsTheMatch) {
     TestServices sv;
     CFrontEnd fe(sv);

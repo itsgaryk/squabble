@@ -565,6 +565,25 @@ TEST(AudioManagerLoadsImportedBanks) {
     std::filesystem::remove_all(root);
 }
 
+// A wave is read when it is first played, once, also when its file is missing.
+TEST(WavesAreReadOnFirstUse) {
+    audio::xact::WaveBankData bank;
+    bank.waves.resize(3);
+    std::vector<size_t> reads;
+    bank.load = [&](size_t i) -> audio::WaveHandle {
+        reads.push_back(i);
+        return i == 1 ? nullptr : Tone(1000, 0.1);
+    };
+    CHECK(reads.empty());
+    const audio::WaveHandle first = bank.RetWave(2);
+    CHECK(first != nullptr);
+    CHECK(bank.RetWave(2) == first);
+    CHECK(bank.RetWave(1) == nullptr);
+    CHECK(bank.RetWave(1) == nullptr);
+    CHECK(bank.RetWave(3) == nullptr); // past the end
+    CHECK((reads == std::vector<size_t>{2, 1}));
+}
+
 TEST(AudioManagerWithoutAssetsIsSilent) {
     const auto root = std::filesystem::temp_directory_path() / "squabble_audio_test_empty";
     std::filesystem::create_directories(root);

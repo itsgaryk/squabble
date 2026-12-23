@@ -73,7 +73,7 @@ public:
 private:
     struct SWaveBank {
         std::string name; // path as the game passed it
-        std::shared_ptr<const audio::xact::WaveBankData> bank;
+        std::shared_ptr<audio::xact::WaveBankData> bank;
     };
     struct SSoundBank {
         std::string name;

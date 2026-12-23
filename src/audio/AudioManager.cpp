@@ -84,20 +84,21 @@ bool CAudioManager::LoadWaveBank(std::string_view path, bool /*streaming*/) {
     }
     auto bank = std::make_shared<audio::xact::WaveBankData>();
     bank->name = file->name;
-    const std::string folder = Folder(name);
-    size_t missing = 0;
-    for (size_t i = 0; i < file->files.size(); ++i) {
+    bank->waves.resize(file->files.size());
+    // The original reads the whole bank here. Its waves are separate files in
+    // ours, over 2,400 in all, so each is read when it is first played.
+    bank->load = [folder = Folder(name), files = std::move(file->files), names = std::move(file->names)](size_t i) {
         bool found = false;
-        std::vector<uint8_t> data = CFile::ReadAll(folder + file->files[i], &found);
+        std::string error = "missing";
+        std::vector<uint8_t> data = CFile::ReadAll(folder + files[i], &found);
         std::shared_ptr<audio::WaveData> wave;
-        if (found) wave = audio::WaveData::FromFile(std::move(data), file->names[i], &error);
-        if (!wave) ++missing;
-        bank->waves.push_back(std::move(wave));
-    }
-    if (missing) {
-        Debug_SetChannel("Audio");
-        Debug_Printf("Wave bank '%s': %d of %d waves missing or unreadable", name.c_str(), int(missing), int(file->files.size()));
-    }
+        if (found) wave = audio::WaveData::FromFile(std::move(data), names[i], &error);
+        if (!wave) {
+            Debug_SetChannel("Audio");
+            Debug_Printf("Couldn't load wave '%s': %s", files[i].c_str(), error.c_str());
+        }
+        return wave;
+    };
     Log("Wave Bank data loaded: %s", name.c_str());
     mpEngine->AddWaveBank(bank);
     mWaveBanks.push_back({std::string(path), std::move(bank)});

@@ -17,7 +17,7 @@ replace behaviour with what the original code does.
 | Id | Squabble | Original | Where it came from | Tests |
 | --- | --- | --- | --- | --- |
 | `quarrel-music` | Single-player quarrels play `Quarrel_Ambience` | Asks for `Quarrel_Ambience_01`, which is in no sound bank, so they are silent (0x821dd2ac) | PR 29 | `LevelWorldAndAmbience` |
-| `mouse` | Mouse in the menus, on the map, on the prompts and in word entry | Pad only | DECOMP-145, PR 39 | `PointerWindowToLogical`, `PointerHitTerritory`, `PointerHitCards`, `PointerHitPrompts`, `WordEntryRemoveAt`, `LocalTurnThroughTheHud` |
+| `mouse` | Mouse in the menus, on the map, on the prompts and in word entry | Pad only | DECOMP-145, PR 39 | `PointerWindowToLogical`, `PointerHitTerritory`, `PointerHitCards`, `PointerHitPrompts`, `WordEntryRemoveAt`, `SelectPromptPressesTheChosenOption`, `LocalTurnThroughTheHud` |
 | `unit-portraits` | The player rings, and the ring of the player to beat on a challenge's level panel, show the player's unit type (Pirate, Ninja and so on) with a name. The menus show no rings | Moves the players' Xbox avatars | DECOMP-110, PR 37 | `UnitPortraits` |
 | `automatic-order` | Quick Play decides the order of play without a word quarrel, and "The winner!" clears when a turn starts | The same: 0x82189590 decides the order in every mode, and no mode plays a word quarrel for it. A random order never repeats the one before. "The winner!" clearing when a turn starts is squabble's | DECOMP-140, PR 38 | `FrontEndStartsALocalGame`, `OrderOfPlayIsAutomatic` |
 | `player-name` | The player sets a name in the Settings menu (`NameEntryScene`) or the Windows launcher: up to 15 characters the game's fonts have. It shows wherever the match and the menus name the player; without one that is "Player 1". The texts that say "You" still do | Shows the Xbox gamertag, and has no such option | DECOMP-111 | `PlayerNameCharacters`, `PlayerNameIsSaved`, `SettingsPlayerName`, `NameEntryKeys`, `TypingAName` |
@@ -55,4 +55,5 @@ works on every platform, but do not drop what it is for.
 | A computer player ends its transfers when the one it picked would move nobody (`PlayerArtificial.cpp`) | The original picks the same transfer again until its transfer limit or the turn timer stops it, which with neither is never. The outcome is the same |
 | A ceremony that runs longer than 20 s is abandoned (`MatchCeremony.cpp`) | A script can never hang the match |
 | The players' names either side of "vs" once a cup or challenge level is picked, and the level's map in the middle of the player cup (`MatchSetupScenes.cpp`, `SelectionList.cpp`) | The original shows the players' Xbox avatars there, and squabble has none in the menus |
+| Each sound is read when it is first played (`AudioManager.cpp`, DECOMP-108) | The original reads 13 sound banks at the start. Imported, they are 2,417 files, and a virus scanner checks each one |
 | `--autoplay` and scripted input | Tests |

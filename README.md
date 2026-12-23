@@ -37,7 +37,7 @@ an ordinary fix.
 | Little people and cards | ✅ Done | Matches filmed; every function read twice | — |
 | Quarrel screen and ceremonies | ✅ Done | Quarrels filmed; large functions read twice | — |
 | Front end, play pal and tutorial | ✅ Done | The tutorial played to its end; menus filmed, also going Back; large functions read twice | — |
-| Audio | ✅ Done | Tests | Loading sounds on demand (108) |
+| Audio | ✅ Done | Tests | — |
 | Xbox Live services | ➖ Left out | — | Online play is planned for later |
 
 ### Ports

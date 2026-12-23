@@ -4,6 +4,7 @@
 #include "audio/WaveData.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -134,7 +135,17 @@ struct SoundBankData {
 
 struct WaveBankData {
     std::string name;
-    std::vector<WaveHandle> waves; // null where a file is missing
+    std::vector<WaveHandle> waves; // null where a file is missing or not read yet
+    // When set, reads wave i the first time it is played (it is then kept in
+    // `waves`). Called on the thread that runs Engine::DoWork.
+    std::function<WaveHandle(size_t)> load;
+
+    // Wave i, reading it if need be. Null if there is no such wave or its file
+    // is missing; a failed read is not tried again.
+    WaveHandle RetWave(size_t i);
+
+private:
+    std::vector<bool> tried_;
 };
 
 // Parsers for the importer's JSON. Return nullopt/null and set *error on failure.

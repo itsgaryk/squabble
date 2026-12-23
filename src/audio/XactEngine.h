@@ -136,7 +136,7 @@ public:
     // IXACT3Engine
     void DoWork(double dtSeconds);
     std::shared_ptr<SoundBank> CreateSoundBank(std::shared_ptr<const SoundBankData> data);
-    void AddWaveBank(std::shared_ptr<const WaveBankData> bank);
+    void AddWaveBank(std::shared_ptr<WaveBankData> bank);
     bool HasWaveBank(std::string_view name) const;
     uint16_t GetCategory(std::string_view name) const;
     void SetVolume(uint16_t category, float linear);
@@ -165,7 +165,7 @@ private:
     std::vector<float> globals_;
     std::vector<float> categoryGain_;
     std::vector<bool> categoryPaused_;
-    std::unordered_map<std::string, std::shared_ptr<const WaveBankData>> waveBanks_;
+    std::unordered_map<std::string, std::shared_ptr<WaveBankData>> waveBanks_;
     std::list<std::shared_ptr<Cue>> cues_; // live cues (playing or stopping)
     std::mt19937 rng_;
     uint64_t serial_ = 0;
