@@ -113,6 +113,7 @@ private:
     std::set<int> mHeldKeys;
     bool mMouseRightHeld = false;
     std::deque<SKeystroke> mKeystrokes;
+    bool mEnterWaits = false; // Enter is down but its key stroke is read in a later frame
     int mKeyboardUser = -1;
     int mFallbackWidth = 1280, mFallbackHeight = 720;
 

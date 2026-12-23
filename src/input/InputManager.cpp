@@ -100,6 +100,25 @@ void CInputManager::UpdateKeyboardCaps(int pad) {
     }
 }
 
+namespace {
+// The button flag that a virtual key sets, or -1.
+int KeyFlag(std::uint16_t vk) {
+    switch (vk) {
+    case VKEY_RETURN:
+    case VKEY_SEPARATOR: return INPUT_KEY_ENTER;
+    case VKEY_BACK: return INPUT_KEY_BACKSPACE;
+    case VKEY_DELETE: return INPUT_KEY_DELETE;
+    case VKEY_NEXT: return INPUT_KEY_PAGE_DOWN;
+    case VKEY_END: return INPUT_KEY_END;
+    case VKEY_UP: return INPUT_KEY_UP;
+    case VKEY_DOWN: return INPUT_KEY_DOWN;
+    case VKEY_LEFT: return INPUT_KEY_LEFT;
+    case VKEY_RIGHT: return INPUT_KEY_RIGHT;
+    default: return -1;
+    }
+}
+} // namespace
+
 void CInputManager::UpdateKeystroke(int pad) {
     SKeystroke key;
     if (!mDevices->GetKeystroke(key)) return;
@@ -130,6 +149,14 @@ void CInputManager::UpdateKeystroke(int pad) {
     // HID code).
     b[INPUT_KEY_LEFT] = key.hidCode != 0 && vk == VKEY_LEFT && !up;
     b[INPUT_KEY_RIGHT] = key.hidCode != 0 && vk == VKEY_RIGHT && !up;
+
+    // Squabble only: the key may have gone down in another pad's slot. Left there, its flag would
+    // stay set and hide the next press. One set in this very frame is kept, so that it is seen.
+    if (!up) return;
+    const int flag = KeyFlag(vk);
+    if (flag < 0) return;
+    for (int i = 0; i < kMaxPads; ++i)
+        if (i > pad || (i < pad && mPads[i].previous.buttons[flag])) mPads[i].current.buttons[flag] = false;
 }
 
 void CInputManager::ReadPad(int pad, const SPadRawState& raw) {
