@@ -73,6 +73,11 @@ public:
     // chooses set 0x8284b6d0 as they arrive and clear it as they go.
     virtual bool HoldsPlayPal() const { return false; }
 
+    // Squabble addition: a scene that takes typed text. It gets the text (UTF-8, '\b' and '\n'
+    // among it), and Start as VK_PAD_START instead of A.
+    virtual bool WantsText() const { return false; }
+    virtual void OnText(const std::string& utf8) { (void)utf8; }
+
     // ---- helpers ---------------------------------------------------------
     XBJam::CSprite* RetLogo() const { return mpcLogo; }  // +0x30
     // 0x8213ec28: title strip + one CMenuButton per definition. Focuses the

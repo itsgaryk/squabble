@@ -51,7 +51,7 @@ an ordinary fix.
 | Android | 🟠 APK builds; crashes on first launch on a test phone | 106 |
 | iOS | ⚪ Not started | 107 |
 
-Planned after the port: widescreen, online multiplayer, player name entry (111).
+Planned after the port: widescreen, online multiplayer.
 
 ## Building
 

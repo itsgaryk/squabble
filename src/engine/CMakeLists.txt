@@ -6,6 +6,7 @@ add_library(squabble_engine STATIC
   Entity.cpp
   EntityManager.cpp
   File.cpp
+  PlayerName.cpp
   Globals.cpp
   SceneStack.cpp
   Storage.cpp

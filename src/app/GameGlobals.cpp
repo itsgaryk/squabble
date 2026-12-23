@@ -11,6 +11,7 @@
 #include "app/LevelView.h"
 #include "app/LittlePeople.h"
 #include "app/MatchHost.h"
+#include "app/OwnText.h"
 #include "app/PlayerProfile.h"
 #include "input/TactileFeedback.h"
 #include "app/ScriptRenderer.h"
@@ -559,6 +560,7 @@ void CGameGlobals::StartLoad() {
         if (!ok || !engine::data::LoadStringTable(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
                                                   s.gameText, &error))
             Log("Couldn't load the game text");
+        AddOwnText(s.gameText, s.options.language == "German");
         // 0x821a1650: controller button tags become the font's icon glyphs.
         for (const auto& [key, value] : std::vector(s.gameText.entries()))
             s.gameText.set(key, XBJam::ExpandGameTextTags(value));

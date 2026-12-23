@@ -8,3 +8,4 @@
 #define IDC_RESOLUTION 1006
 #define IDC_NOTE 1007
 #define IDC_PLAY 1008
+#define IDC_NAME 1009

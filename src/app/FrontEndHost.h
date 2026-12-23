@@ -41,6 +41,8 @@ public:
 
     // Sends one keystroke to the front end, as if pad `user` pressed it.
     static bool InjectKey(std::uint16_t vk, int user = 0);
+    // Typed text, for a scene that takes it (the name screen).
+    static void InjectText(const std::string& text);
     // Mouse at a logical (1280x720) point; click = left button (--click).
     static void InjectPointer(float x, float y, bool click);
     static ui::CFrontEnd* RetFrontEnd();

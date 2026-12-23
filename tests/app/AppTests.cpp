@@ -6,10 +6,15 @@
 #include "support/Check.h"
 
 #include <cmath>
+#include <filesystem>
 
 #include "app/LevelView.h"
+#include "app/PlayerProfile.h"
 #include "app/SpoilsMeter.h"
+#include "engine/PlayerName.h"
+#include "engine/TitleStorage.h"
 #include "game/WordList.h"
+#include "render/FontGlyphs.h"
 #include "script/CLuaManager.h"
 #include "script/hosts/CameraData.h"
 #include "script/hosts/GameHosts.h"
@@ -375,3 +380,44 @@ TEST(SpoilsMeterBurst) {
 
 // docs/DIFFERENCES.md, no-logos: unless asked for, start-up goes straight to the main menu.
 TEST(NoOpeningLogos) { CHECK(!app::SStartupOptions{}.intro); }
+
+// ---- the player's name ----
+
+TEST(PlayerNameCharacters) {
+    // Whatever a name may hold, the fonts have.
+    for (char32_t c = 0; c < 0x3000; ++c) {
+        const char32_t shown = XBJam::PlayerNameChar(c);
+        if (shown) CHECK(XBJam::kGameTextGlyphs.find(shown) != std::u32string_view::npos);
+    }
+    CHECK_EQ(XBJam::CleanPlayerName("  Mary   Ann "), std::string("Mary Ann"));
+    CHECK_EQ(XBJam::CleanPlayerName("Zo\xC3\xAB"), std::string("Zo\xC3\xAB"));
+    CHECK_EQ(XBJam::CleanPlayerName("Pe\xC3\xB1" "a O\xE2\x80\x99" "Neil"), std::string("Pena O'Neil"));
+    CHECK_EQ(XBJam::CleanPlayerName("\xE6\x97\xA5\xF0\x9F\x98\x80%s<b>\xFF\n"), std::string("sb"));
+    CHECK_EQ(XBJam::CleanPlayerName("12345678901234567890"), std::string("123456789012345"));
+    CHECK(XBJam::CleanPlayerName(" ").empty());
+}
+
+TEST(PlayerNameIsSaved) {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "squabble_app_test_name";
+    fs::remove_all(folder);
+    app::CPlayerProfile::Install(folder);
+    CHECK_EQ(app::CPlayerProfile::RetPlayerName(0), std::string("Player 1"));
+    ui::SFrontEndState state;
+    app::CPlayerProfile::Apply(state);
+    CHECK(state.playerName.empty());
+    state.playerName = "Zo\xC3\xAB";
+    app::CPlayerProfile::Collect(state);
+    CHECK_EQ(app::CPlayerProfile::RetPlayerName(0), std::string("Zo\xC3\xAB"));
+    // The launcher reads and writes the same file.
+    const XBJam::CTitleStorage launcher(folder);
+    CHECK_EQ(XBJam::LoadPlayerName(launcher), std::string("Zo\xC3\xAB"));
+    CHECK(XBJam::SavePlayerName(launcher, "Ann"));
+    app::CPlayerProfile::Install(folder);
+    CHECK_EQ(app::CPlayerProfile::RetPlayerName(0), std::string("Ann"));
+    CHECK(XBJam::SavePlayerName(launcher, ""));
+    app::CPlayerProfile::Install(folder);
+    CHECK_EQ(app::CPlayerProfile::RetPlayerName(0), std::string("Player 1"));
+    fs::remove_all(folder);
+    app::CGameGlobals::Uninstall();
+}

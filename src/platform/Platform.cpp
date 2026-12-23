@@ -280,6 +280,12 @@ void GLSwapWindow() {
     if (g_window) SDL_GL_SwapWindow(g_window);
 }
 
+void SetTextInput(bool on) {
+    if (!g_window || SDL_TextInputActive(g_window) == on) return;
+    if (on) SDL_StartTextInput(g_window);
+    else SDL_StopTextInput(g_window);
+}
+
 void SetCursorVisible(bool visible) {
     if (visible) SDL_ShowCursor();
     else SDL_HideCursor();

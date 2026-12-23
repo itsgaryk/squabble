@@ -17,7 +17,8 @@
 //                       right, a, b, x, y, lb, rb), one every --press-interval
 //                       frames (default 45) from frame 60: scripted menu runs
 //               In a match (GamePlayScene up) they go to the game instead;
-//               there also start, back, lt, rt and type:WORD (letters).
+//               there also start, back, lt, rt and type:WORD (letters;
+//               on the name screen of the menus too).
 //   --click X,Y@FRAME   left click at a 1280x720 point on that frame (repeatable)
 //   --match NAME        start a local match on Levels/NAME.json straight away
 //                       (player 1 local, the rest computer players)
@@ -115,7 +116,8 @@ void PressKey(const std::string& name) {
         else if (ButtonFromName(name, &button)) app::CMatchHost::InjectButton(button);
         return;
     }
-    if (std::uint16_t vk = KeyFromName(name)) app::CFrontEndHost::InjectKey(vk, 0);
+    if (name.rfind("type:", 0) == 0) app::CFrontEndHost::InjectText(name.substr(5));
+    else if (std::uint16_t vk = KeyFromName(name)) app::CFrontEndHost::InjectKey(vk, 0);
 }
 
 }  // namespace

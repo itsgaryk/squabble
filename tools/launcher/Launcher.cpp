@@ -1,6 +1,7 @@
 // The Windows launcher. The player picks their own copy of Quarrel; it is
 // checked and imported (tools/importer/core/Install.h does both), and then Play
-// starts squabble.exe in the chosen window mode and resolution.
+// starts squabble.exe in the chosen window mode and resolution. The player's
+// name is the one the game's Settings menu changes, in the game's save folder.
 //
 // The assets go to the per-user folder (platform::PrefPath()), so a new build
 // finds them again. A build whose importer has changed imports the same file
@@ -20,6 +21,8 @@
 
 #include "Resource.h"
 #include "core/Install.h"
+#include "engine/PlayerName.h"
+#include "engine/TitleStorage.h"
 #include "platform/Platform.h"
 
 namespace fs = std::filesystem;
@@ -64,12 +67,20 @@ std::atomic<bool> g_cancel{false};
 bool g_closing = false;
 fs::path g_programFolder, g_userFolder, g_assets;
 std::vector<Size> g_listed;  // what the resolution list shows
+std::wstring g_name;         // the saved player name
 Size g_size = kDefaultSize;  // the choice, kept while Borderless hides it
 
 std::wstring Widen(const std::string& utf8) {
     const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
     std::wstring out(size_t(n), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), out.data(), n);
+    return out;
+}
+
+std::string Narrow(const std::wstring& text) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string out(size_t(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), out.data(), n, nullptr, nullptr);
     return out;
 }
 
@@ -101,6 +112,27 @@ void WriteSetting(const wchar_t* key, const std::wstring& value) {
         CloseHandle(f);
     }
     WritePrivateProfileStringW(kIniSection, key, value.c_str(), path.c_str());
+}
+
+// ---- player name ----
+
+XBJam::CTitleStorage SaveFolder() { return XBJam::CTitleStorage(g_userFolder / L"save"); }
+
+// Shows the saved name, which the game may have changed.
+void LoadName() {
+    g_name = Widen(XBJam::LoadPlayerName(SaveFolder()));
+    SetDlgItemTextW(g_dialog, IDC_NAME, g_name.c_str());
+}
+
+// Saves what was typed, without what the game's font can't show, and shows the result.
+void SaveName() {
+    const std::wstring typed = TextOf(IDC_NAME);
+    if (typed == g_name) return;
+    const std::string name = XBJam::CleanPlayerName(Narrow(typed));
+    if (const std::wstring clean = Widen(name); clean != typed) SetDlgItemTextW(g_dialog, IDC_NAME, clean.c_str());
+    if (Widen(name) == g_name) return;
+    if (XBJam::SavePlayerName(SaveFolder(), name)) g_name = Widen(name);
+    else SetStatus(L"Your name could not be saved in\n" + (g_userFolder / L"save").wstring());
 }
 
 // ---- display choices ----
@@ -199,6 +231,7 @@ void SetState(State state) {
     const bool importing = state == State::Importing, idle = state == State::NeedsFile || state == State::Ready;
     EnableWindow(GetDlgItem(g_dialog, IDC_BROWSE), idle);
     EnableWindow(GetDlgItem(g_dialog, IDC_PLAY), state == State::Ready);
+    EnableWindow(GetDlgItem(g_dialog, IDC_NAME), state != State::Playing);
     EnableWindow(GetDlgItem(g_dialog, IDC_MODE), state != State::Playing);
     EnableWindow(GetDlgItem(g_dialog, IDC_RESOLUTION), state != State::Playing && SelectedMode() != kBorderless);
     ShowWindow(GetDlgItem(g_dialog, IDC_PROGRESS), importing ? SW_SHOW : SW_HIDE);
@@ -339,6 +372,7 @@ void Browse() {
 }
 
 void Play() {
+    SaveName();
     SaveDisplay();
     const Size size = SelectedSize();
     const fs::path game = g_programFolder / L"squabble.exe", log = g_userFolder / L"squabble.log";
@@ -383,6 +417,7 @@ void Play() {
 }
 
 void OnGameEnded(DWORD code) {
+    LoadName();
     if (code == 0) {
         SetStatus(L"The game data is imported and checked. Ready to play.");
     } else {
@@ -401,6 +436,7 @@ void Close() {
         EnableWindow(GetDlgItem(g_dialog, IDCANCEL), FALSE);
         return;
     }
+    SaveName();
     SaveDisplay();
     g_closing = true;
     g_cancel = true;
@@ -413,8 +449,15 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
         g_dialog = dialog;
         SendMessageW(dialog, WM_SETICON, ICON_BIG, LPARAM(LoadIconW(nullptr, IDI_APPLICATION)));
         LoadDisplay();
+        SendDlgItemMessageW(dialog, IDC_NAME, EM_LIMITTEXT, XBJam::kMaxPlayerName, 0);
+        SendDlgItemMessageW(dialog, IDC_NAME, EM_SETCUEBANNER, TRUE, LPARAM(L"Player 1"));
+        LoadName();
         CheckInstalled();
         return TRUE;
+    case WM_ACTIVATE:
+        // A game that outlived an earlier launcher may have changed the name.
+        if (LOWORD(wp) != WA_INACTIVE && TextOf(IDC_NAME) == g_name) LoadName();
+        return FALSE;
     case WM_APP_PROGRESS:
         SendDlgItemMessageW(dialog, IDC_PROGRESS, PBM_SETPOS, wp, 0);
         return TRUE;
@@ -440,6 +483,9 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
         case IDC_BROWSE: Browse(); return TRUE;
         case IDC_PLAY: Play(); return TRUE;
         case IDCANCEL: Close(); return TRUE;
+        case IDC_NAME:
+            if (HIWORD(wp) == EN_KILLFOCUS) SaveName();
+            return TRUE;
         case IDC_MODE:
             if (HIWORD(wp) == CBN_SELCHANGE) {
                 FillResolutions();

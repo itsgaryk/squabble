@@ -4,6 +4,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "engine/Storage.h"
@@ -22,6 +23,8 @@ public:
     static void Install(std::filesystem::path folder = {});
     static XBJam::CStorage& RetStorage();
     static bool Save();
+    // KEEP(player-name): the chosen name, or "Player 1" (by slot 0..3).
+    static std::string RetPlayerName(int slot);
 
     // Copies the saved settings into a new front end.
     static void Apply(ui::SFrontEndState& state);

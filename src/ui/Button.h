@@ -151,6 +151,11 @@ public:
     void SetTextScale(float x, float y);
     // 0x8215e248: replaces the label with another GameText key.
     void SetTextKey(const std::string& key);
+    // Squabble additions: a label that is no GameText, made smaller if it is wider than maxWidth
+    // (0 = any width); its drawn width; and a bar whose caps fit inside width x height.
+    void SetText(const std::string& text, float maxWidth = 0.0f);
+    float RetTextWidth(const std::string& text) const;
+    void SetKeySize(float width, float height);
     void SetPlayPal(const std::string& cue) { msPlayPal = cue; }  // 0x8215d420
     void SetIconPressed(bool pressed);                             // 0x8215d4c8
 

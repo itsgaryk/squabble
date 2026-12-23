@@ -693,7 +693,7 @@ int CMatchHost::RetTransferSize() {
 std::string CMatchHost::RetPlayerName(int owner) {
     SHost& h = H();
     if (owner < 0) return std::string();
-    if (owner == h.setup.localOwner) return "Player " + std::to_string(owner + 1);
+    if (owner == h.setup.localOwner) return CPlayerProfile::RetPlayerName(owner);
     if (h.ai)
         if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) 
             return CGameGlobals::RetGameText().get(p->RetData().sName);  // the data names a text, "TheBad"

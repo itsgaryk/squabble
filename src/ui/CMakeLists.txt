@@ -19,6 +19,7 @@ add_library(squabble_ui STATIC
   SlidingPrompt.cpp
   MatchHud.cpp
   MatchSetupScenes.cpp
+  NameEntryScene.cpp
   PointerHit.cpp
   QuarrelHud.cpp
   Scene.cpp

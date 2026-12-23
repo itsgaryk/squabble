@@ -16,6 +16,7 @@
 #include "input/InputManager.h"
 #include "input/PointerInput.h"
 #include "input/SdlInputDevices.h"
+#include "input/TextInput.h"
 #include "input/TactileFeedback.h"
 
 using namespace XBJam;
@@ -463,6 +464,59 @@ struct SdlRig {
     }
 };
 } // namespace
+
+// On the name screen the keyboard types, and no key presses a button on the way in or out.
+TEST(TypingAName) {
+    SdlRig rig;
+    CTextInput& text = CTextInput::Get();
+    const auto send = [&](const SDL_Event& e) {
+        rig.dev->FeedText(e);
+        rig.dev->HandleEvent(e);
+    };
+    const auto typed = [&](const char* s) {
+        SDL_Event e;
+        std::memset(&e, 0, sizeof e);
+        e.type = SDL_EVENT_TEXT_INPUT;
+        e.text.text = s;
+        rig.dev->FeedText(e);
+    };
+    const auto buttons = [&] {
+        rig.dev->BeginFrame();
+        SPadRawState s;
+        CHECK(rig.dev->GetState(0, s));
+        return int(s.buttons);
+    };
+    typed("a");
+    CHECK(text.Take().empty());  // off: nothing is kept
+    send(KeyEvent(true, SDL_SCANCODE_RETURN));
+    CHECK_EQ(buttons(), int(XPAD_A));
+    text.SetActive(true);
+    CHECK_EQ(buttons(), 0);  // the Enter that opened the screen
+    send(KeyEvent(true, SDL_SCANCODE_RETURN, 0, 0, true));
+    send(KeyEvent(true, SDL_SCANCODE_SPACE, SDLK_SPACE));
+    typed(" ");
+    send(KeyEvent(true, SDL_SCANCODE_MINUS, SDLK_MINUS));
+    typed("-");
+    send(KeyEvent(true, SDL_SCANCODE_BACKSPACE));
+    CHECK_EQ(buttons(), 0);
+    CHECK_EQ(text.Take(), std::string(" -\b"));
+    send(KeyEvent(true, SDL_SCANCODE_LEFT));
+    CHECK_EQ(buttons(), int(XPAD_DPAD_LEFT));
+    send(KeyEvent(false, SDL_SCANCODE_LEFT));
+    send(KeyEvent(true, SDL_SCANCODE_ESCAPE));
+    CHECK_EQ(buttons(), int(XPAD_B));
+    send(KeyEvent(false, SDL_SCANCODE_ESCAPE));
+    send(KeyEvent(true, SDL_SCANCODE_KP_ENTER));
+    CHECK_EQ(text.Take(), std::string("\n"));
+    text.SetActive(false);
+    CHECK_EQ(buttons(), 0);  // Enter is still down
+    send(KeyEvent(true, SDL_SCANCODE_KP_ENTER, 0, 0, true));
+    CHECK_EQ(buttons(), 0);
+    SKeystroke key;
+    int kept = 0;
+    while (rig.dev->GetKeystroke(key)) kept += key.virtualKey == 0x20;
+    CHECK_EQ(kept, 0);  // nothing typed there turns up in a quarrel
+}
 
 TEST(TranslateSdlGamepad) {
     SGamepadSnapshot s;

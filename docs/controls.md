@@ -49,6 +49,10 @@ while there is an active pad.
 
 While a word is being made, Enter submits it and Space (or A) takes the letter under the cursor.
 
+On the name screen (Settings, Name) the keyboard types: only the arrows and Escape act as pad
+buttons, Backspace deletes and Enter finishes. A pad or the mouse picks the keys on the screen; X
+deletes, Y is a space, Start finishes and B leaves the name as it was.
+
 F11 switches between the window and full screen. It is not a pad button.
 
 The left mouse button and mouse movement are sent to the UI as pointer events

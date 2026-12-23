@@ -5,6 +5,7 @@
 
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
+#include "engine/PlayerName.h"
 #include "engine/TitleStorage.h"
 #include "ui/FrontEnd.h"
 
@@ -13,6 +14,7 @@ namespace {
 
 struct SProfile {
     XBJam::CStorage storage;
+    std::string name;  // empty = none chosen
     std::unique_ptr<XBJam::CTitleStorage> files;
     const ui::CFrontEnd* frontEnd = nullptr;  // the one the settings were copied into
     bool resultSeen = false;
@@ -58,6 +60,7 @@ void CPlayerProfile::Install(std::filesystem::path folder) {
     p = SProfile{};
     p.files = std::make_unique<XBJam::CTitleStorage>(std::move(folder));
     p.storage.Load(*p.files);
+    p.name = XBJam::LoadPlayerName(*p.files);
     CGameGlobals::AddUpdateStep([](float) { Update(); });
 }
 
@@ -67,9 +70,18 @@ bool CPlayerProfile::Save() { return P().files && P().storage.Save(*P().files); 
 
 void CPlayerProfile::Apply(ui::SFrontEndState& state) {
     state.vibration = P().storage.Get(XBJam::CStorage::kVibration) != 0;
+    state.playerName = P().name;
+}
+
+std::string CPlayerProfile::RetPlayerName(int slot) {
+    return P().name.empty() ? "Player " + std::to_string(slot + 1) : P().name;
 }
 
 void CPlayerProfile::Collect(const ui::SFrontEndState& state) {
+    if (SProfile& p = P(); state.playerName != p.name) {
+        p.name = state.playerName;
+        if (p.files) XBJam::SavePlayerName(*p.files, p.name);
+    }
     const int vibration = state.vibration ? 1 : 0;
     if (P().storage.Get(XBJam::CStorage::kVibration) == vibration) return;
     P().storage.Set(XBJam::CStorage::kVibration, vibration);

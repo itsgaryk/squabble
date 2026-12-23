@@ -27,8 +27,8 @@ extern const SButtonDef kMapSelectButtons[3];       // 0x827e2b98
 extern const SButtonDef kTimerSelectButtons[4];     // 0x827e3948
 extern const SButtonDef kGameReadyButtons[3];       // 0x827e2f10
 extern const SButtonDef kCupSelectButtons[2];       // 0x827e2fb8 (also 0x827e3328, 0x827e35d8)
-extern const SButtonDef kSettingsButtons[3];        // 0x827e21d0
-extern const SButtonDef kSettingsInGameButtons[4];  // 0x827e20f0
+extern const SButtonDef kSettingsButtons[4];        // 0x827e21d0
+extern const SButtonDef kSettingsInGameButtons[5];  // 0x827e20f0
 extern const SButtonDef kBackOnlyButtons[1];        // 0x827e13ec (and the other help pages)
 
 extern const SListEntry kOpponentList[10];     // 0x827e2748
@@ -218,8 +218,10 @@ public:
     const char* RetClassName() const override { return "CSettingsScene"; }
     void OnInit() override;                                                     // 0x82148860
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x821489f8
+    void OnNavReturn(bool* handled) override;
 
 private:
+    void ShowName();
     bool mbVibration = true;  // +0x98
 };
 
