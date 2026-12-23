@@ -1,5 +1,6 @@
 #include "ui/CeremonyHud.h"
 
+#include "engine/Entity.h"
 #include "render/RenderManager.h"
 #include "ui/InfoBar.h"
 
@@ -9,7 +10,10 @@ CCeremonyHud::CCeremonyHud(XBJam::CRenderManager* rm, XBJam::CBitmapFont* barFon
                            XBJam::CBitmapFont* italicFont, XBJam::CBitmapFont* hintFont)
     : mpRM(rm) {
     if (!mpRM) return;
-    mpTree = mpRM->CreateRenderTree();
+    // Among the game's own, behind the players' badges and the letters of a watching player.
+    auto* game = dynamic_cast<XBJam::CRenderTree*>(CEntity::DefaultRenderTree());
+    mpTree = mpRM->CreateRenderTree(game);
+    mpTree->SetDepth(CInfoBar::kDepth);
     mpInfo = std::make_unique<CInfoBar>(mpRM, mpTree, barFont, hintFont);  // 0x821a2188, 0x821a2178
     mpInfo->SetItalicFont(italicFont);
 }

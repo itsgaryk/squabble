@@ -15,6 +15,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "support/Check.h"
+#include "engine/EntityManager.h"
 #include "engine/Globals.h"
 #include "render/BitmapText.h"
 #include "render/FontGlyphs.h"
@@ -1039,6 +1040,30 @@ TEST(EntityTextLayoutAndStates) {
             ++frames;
         }
         CHECK(!alive && frames == 20);
+    }
+    // A text destroyed in the frame that made it goes too, though it is not in the live list yet:
+    // "Not Enough Troops!" stayed up for good when a quick answer's praise came in the same frame.
+    {
+        CHECK(CGlobals::Init());
+        CEntityManager& entities = *CGlobals::RetEntityManager();
+        const size_t before = entities.RetEntities().size() + entities.RetNewEntities().size();
+        ui::CEntityTextHost::SServices services;
+        services.renderManager = [&rm] { return &rm; };
+        services.menuFont = [font] { return font; };
+        ui::CEntityTextHost host(services);
+        const int first = host.CreateText(640, 390, "abc", 0.75f, 3, true);
+        host.DestroyText(first);
+        const int second = host.CreateText(640, 390, "abc", 1.0f, 3, true);
+        for (int i = 0; i < 30; ++i) {
+            entities.Update(1.0f / 60.0f);
+            if (host.Find(first)) CHECK(!host.Find(first)->RetLetters()[0].text->RetVisible());
+        }
+        CHECK(host.Find(first) == nullptr);
+        CHECK(host.Find(second) != nullptr);
+        host.DestroyText(second);  // a live one goes at once
+        CHECK(host.Find(second) == nullptr);
+        CHECK_EQ(entities.RetEntities().size() + entities.RetNewEntities().size(), before);
+        CGlobals::Shutdown();
     }
 }
 

@@ -424,20 +424,13 @@ void UpdateMapPresentation(float dt) {
         }
     }
     if (sideShot && h.moveFrom >= 0 && h.moveTo >= 0) {
-        XBJam::Vec3 a = JoinPoint(objects, h.moveFrom, h.moveTo);
-        XBJam::Vec3 b = JoinPoint(objects, h.moveTo, h.moveFrom);
-        // Six units apart along the axis they differ most on.
-        if (std::abs(a.z - b.z) <= std::abs(a.x - b.x)) {
-            const float side = a.x - b.x < 0.0f ? 6.0f : -6.0f;
-            a.x -= side;
-            b.x += side;
-        } else {
-            const float side = a.z - b.z < 0.0f ? 6.0f : -6.0f;
-            a.z -= side;
-            b.z += side;
-        }
-        view->DetachFlag(h.moveFrom, a);
-        view->DetachFlag(h.moveTo, b);
+        // Seen from the local player's squad, or else the attacker's.
+        const bool swap = IsLocal(h.moveDefender);
+        const int first = swap ? h.moveTo : h.moveFrom, second = swap ? h.moveFrom : h.moveTo;
+        const XBJam::Vec3 a = JoinPoint(objects, first, second), b = JoinPoint(objects, second, first);
+        const XBJam::Vec3 end = QuarrelFlagOffset(a, b);
+        view->DetachFlag(first, a + end);
+        view->DetachFlag(second, b + end);
     }
     float zoom = 1.0f;
     if (camera && h.source >= 0 && h.source < count &&
@@ -500,6 +493,14 @@ void UpdateMapPresentation(float dt) {
         gArrowPicked = source;
     }
     arrow.Show(true);
+}
+
+// 0x821bcea0
+XBJam::Vec3 QuarrelFlagOffset(XBJam::Vec3 first, XBJam::Vec3 second) {
+    constexpr float kBeside = 6.0f;  // 0x82008cac, 0x8200a4d8
+    const float x = first.x - second.x, z = first.z - second.z;
+    if (std::abs(x) < std::abs(z)) return {z >= 0.0f ? -kBeside : kBeside, 0.0f, 0.0f};
+    return {0.0f, 0.0f, x >= 0.0f ? kBeside : -kBeside};
 }
 
 XBJam::Vec3 BorderPoint(int from, int to) {

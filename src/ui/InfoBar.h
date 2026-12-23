@@ -49,9 +49,11 @@ struct SInfoSlide {
 
 class CInfoBar {
 public:
-    // kRaised (the original's 4) is the taller bar with no words behind the quarrel's face-off
-    // (0x821d4c40).
+    // kRaised (the original's 4) is the taller bar of a player who watches a quarrel, with slots
+    // for the letters and the word instead of words (0x821d4c40).
     enum EMode { kHidden = 0, kTitle = 1, kPages = 2, kRaised = 4 };
+
+    static constexpr int kDepth = 0x69;  // of its furthest part; the nearest is at 0x64
 
     // `font` (black) is for the two lines, `hintFont` (the menus') for the hints beside them.
     CInfoBar(XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font,
@@ -89,6 +91,8 @@ private:
     XBJam::CBitmapText* mpNext = nullptr;
     XBJam::CSprite* mapUpper[5] = {};  // strip, left and right ends, left and right caps
     XBJam::CSprite* mapLower[3] = {};  // strip, left and right corners
+    static constexpr int kSlotsInRow = 8, kNumSlots = 2 * kSlotsInRow;
+    XBJam::CSprite* mapSlots[kNumSlots] = {};  // for the rack, then for the word
 
     EMode meMode = kHidden;
     int miColour = -2;

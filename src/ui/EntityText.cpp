@@ -361,6 +361,11 @@ int CEntityTextHost::CreateText(float x, float y, std::string_view textKey, floa
 void CEntityTextHost::DestroyText(int text) {
     if (CEntityText* e = Find(text))
         if (CEntityManager* em = CGlobals::RetEntityManager()) em->RemoveEntity(e, true);
+    // RemoveEntity passes over a text made in this same frame, which would then stay up for good.
+    if (CEntityText* e = Find(text)) {
+        e->SetVisible(false);
+        e->SetState(CEntityText::State_FadeDie);
+    }
 }
 
 // 0x82162960

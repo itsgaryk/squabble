@@ -31,6 +31,12 @@ constexpr int kCorner[] = {167, 152, 172, 157, 162};  // see-through, 341 wide
 constexpr int kEnd[] = {168, 153, 173, 158, 163};
 constexpr int kCap[] = {169, 154, 174, 159, 164};
 constexpr int kLowerStrip[] = {166, 151, 171, 156, 161};
+
+// The slots of the raised bar, under the rack and the word of a watching player: Textures/Cards.
+constexpr int kSlot[] = {0x33, 0x30, 0x34, 0x31, 0x32};
+constexpr float kSlotX = 341.0f, kSlotStep = 55.0f;  // 0x8200df24, 0x820075e4
+constexpr float kSlotLine[] = {44.0f, 115.0f};       // 0x8200df28, 0x82008d28: under the bar's top
+constexpr float kSlotScale = 0.5f;                   // 0x82002528
 }  // namespace
 
 void SInfoLine::Start(const std::string& s, float textWidth, float waitAtEnd) {
@@ -193,6 +199,14 @@ CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::C
     mapLower[0] = sprite(8, 0x66, 1280.0f);
     mapLower[1] = sprite(8, 0x65, 1.0f);
     mapLower[2] = sprite(10, 0x65, -1.0f);
+    XBJam::CTexture* cards = mpRM->TextureManager().LoadTexture("Textures/Cards.xbjampack");
+    for (XBJam::CSprite*& slot : mapSlots) {
+        slot = mpRM->CreateSprite(tree, cards, 0);
+        slot->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
+        slot->SetDepth(0x68);
+        slot->SetScale(XBJam::Vec2{kSlotScale, kSlotScale});
+        slot->SetVisible(false);
+    }
     auto line = [&](XBJam::CBitmapFont* face, float scale, int depth) {
         XBJam::CBitmapText* t = mpRM->CreateBitmapText(tree, face, std::string());
         t->SetScale(XBJam::Vec2{scale, scale});
@@ -211,6 +225,7 @@ CInfoBar::~CInfoBar() {
     if (!mpRM) return;
     for (XBJam::CSprite* s : mapUpper) mpRM->DestroySprite(s);
     for (XBJam::CSprite* s : mapLower) mpRM->DestroySprite(s);
+    for (XBJam::CSprite* s : mapSlots) mpRM->DestroySprite(s);
     for (XBJam::CBitmapText* t : {mpTitle, mpPage, mpPrevious, mpNext}) mpRM->DestroyBitmapText(t);
 }
 
@@ -231,6 +246,7 @@ void CInfoBar::SetColour(int owner) {
     mapLower[0]->SetFrame(kLowerStrip[c]);
     mapLower[1]->SetFrame(kCorner[c]);
     mapLower[2]->SetFrame(kCorner[c]);
+    for (XBJam::CSprite* slot : mapSlots) slot->SetFrame(kSlot[c]);
 }
 
 void CInfoBar::Measure(XBJam::CBitmapText* t, SInfoLine& line, const std::string& s) {
@@ -327,6 +343,11 @@ void CInfoBar::Update(float dt, float stick) {
         for (int i = 0; i < 3; ++i) {
             mapLower[i]->SetPosition(XBJam::Vec2{lx[i], lower});
             mapLower[i]->SetVisible(visible);
+        }
+        for (int i = 0; i < kNumSlots; ++i) {
+            const float along = kSlotX + kSlotStep * static_cast<float>(i % kSlotsInRow);
+            mapSlots[i]->SetPosition(XBJam::Vec2{along, y + kSlotLine[i / kSlotsInRow]});
+            mapSlots[i]->SetVisible(visible && meMode == kRaised);
         }
     }
     Place(mpTitle, mTitle, y + kTitleLine, visible && meMode != kRaised);
