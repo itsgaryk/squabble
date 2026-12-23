@@ -176,7 +176,8 @@ void CMainMenuScene::OnInit() {
         if (Services().RetWordOfTheDay(&word, &meaning)) {
             mpInfo = std::make_unique<CInfoBar>(rm, FrontEnd().RetTree(),
                                                 Services().RetBlackFont() ? Services().RetBlackFont()
-                                                                          : Services().RetMenuFont());
+                                                                          : Services().RetMenuFont(),
+                                                Services().RetMenuFont());
             mpInfo->SetItalicFont(Services().RetBlackFontItalic());
             mpInfo->SetTitle(word);
             mpInfo->SetPages({meaning});

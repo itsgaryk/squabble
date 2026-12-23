@@ -26,7 +26,8 @@ constexpr float kHintY = -55.0f;
 
 // 0x821a92a0: the General frames of each colour, for red, blue, yellow, green and none.
 int ColourIndex(int owner) { return owner >= 0 && owner < 4 ? owner : 4; }
-constexpr int kStrip[] = {167, 152, 172, 157, 162};
+constexpr int kStrip[] = {165, 150, 170, 155, 160};   // solid, one pixel wide
+constexpr int kCorner[] = {167, 152, 172, 157, 162};  // see-through, 341 wide
 constexpr int kEnd[] = {168, 153, 173, 158, 163};
 constexpr int kCap[] = {169, 154, 174, 159, 164};
 constexpr int kLowerStrip[] = {166, 151, 171, 156, 161};
@@ -169,7 +170,9 @@ void SInfoSlide::Update(float dt) {
 float SInfoSlide::RetLowerY() const { return y <= kPagesY ? kLowerY : y + 105.0f; }
 
 // 0x821aab10
-CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font) : mpRM(rm) {
+CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font,
+                   XBJam::CBitmapFont* hintFont)
+    : mpRM(rm) {
     if (!mpRM) return;
     XBJam::CTexture* general = mpRM->TextureManager().LoadTexture("Textures/General.xbjampack");
     auto sprite = [&](int align, int depth, float sx) {
@@ -190,17 +193,17 @@ CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::C
     mapLower[0] = sprite(8, 0x66, 1280.0f);
     mapLower[1] = sprite(8, 0x65, 1.0f);
     mapLower[2] = sprite(10, 0x65, -1.0f);
-    auto line = [&](float scale, int depth) {
-        XBJam::CBitmapText* t = mpRM->CreateBitmapText(tree, font, std::string());
+    auto line = [&](XBJam::CBitmapFont* face, float scale, int depth) {
+        XBJam::CBitmapText* t = mpRM->CreateBitmapText(tree, face, std::string());
         t->SetScale(XBJam::Vec2{scale, scale});
         t->SetDepth(depth);
         t->SetVisible(false);
         return t;
     };
-    mpTitle = line(0.5f, 0x68);  // between the strip and the end caps
-    mpPage = line(0.5f, 0x68);
-    mpPrevious = line(0.23f, 0x64);
-    mpNext = line(0.23f, 0x64);
+    mpTitle = line(font, 0.5f, 0x68);  // between the strip and the end caps
+    mpPage = line(font, 0.5f, 0x68);
+    mpPrevious = line(hintFont, 0.23f, 0x64);
+    mpNext = line(hintFont, 0.23f, 0x64);
     SetColour(-1);
 }
 
@@ -226,8 +229,8 @@ void CInfoBar::SetColour(int owner) {
     mapUpper[3]->SetFrame(kCap[c]);
     mapUpper[4]->SetFrame(kCap[c]);
     mapLower[0]->SetFrame(kLowerStrip[c]);
-    mapLower[1]->SetFrame(kStrip[c]);
-    mapLower[2]->SetFrame(kStrip[c]);
+    mapLower[1]->SetFrame(kCorner[c]);
+    mapLower[2]->SetFrame(kCorner[c]);
 }
 
 void CInfoBar::Measure(XBJam::CBitmapText* t, SInfoLine& line, const std::string& s) {

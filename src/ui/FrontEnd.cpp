@@ -107,6 +107,8 @@ bool CFrontEnd::NavigateFirst(const std::string& sceneFile) {
         e->scene->ProcessMessage(XM_TRANSITION_END, TRANSITION_FROM);
         Destroy(std::move(e));
     }
+    // CGame::CGame (0x8218bbe8) takes the menus' tint off the screen.
+    if (ClassFromFileName(sceneFile) == "CGamePlayScene") SetBackdrop(EBackdrop::None);
     CXuiScene* scene = entry->scene.get();
     entry->pendingTransitionEnd = TRANSITION_TO;
     mChain.push_back(std::move(entry));

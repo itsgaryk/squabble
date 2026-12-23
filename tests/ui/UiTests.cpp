@@ -305,6 +305,20 @@ TEST(SceneClassFromFileName) {
     CHECK_EQ(CFrontEnd::JsonPathFor("PauseScene.xur"), std::string("UI/PauseScene.json"));
 }
 
+// The menus' coloured panel goes away for a match and is back after it.
+TEST(BackdropLeavesForMatch) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    fe.RetCurrentScene()->NavigateForward("GameReadyScene.xur");
+    fe.SetBackdrop(EBackdrop::Green);
+    CHECK(fe.NavigateFirst("GamePlayScene.xur"));
+    CHECK(fe.RetBackdrop() == EBackdrop::None);
+    CHECK(fe.ReturnFromMatch());
+    CHECK(fe.RetBackdrop() == EBackdrop::Green);
+}
+
 // A match returns to the screen that started it, also after a restart.
 TEST(ReturnFromMatch) {
     TestServices sv;

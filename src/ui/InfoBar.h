@@ -53,7 +53,9 @@ public:
     // (0x821d4c40).
     enum EMode { kHidden = 0, kTitle = 1, kPages = 2, kRaised = 4 };
 
-    CInfoBar(XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font);
+    // `font` (black) is for the two lines, `hintFont` (the menus') for the hints beside them.
+    CInfoBar(XBJam::CRenderManager* renderManager, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font,
+             XBJam::CBitmapFont* hintFont);
     ~CInfoBar();
     CInfoBar(const CInfoBar&) = delete;
     CInfoBar& operator=(const CInfoBar&) = delete;
