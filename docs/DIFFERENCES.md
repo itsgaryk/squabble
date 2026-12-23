@@ -54,4 +54,5 @@ works on every platform, but do not drop what it is for.
 | A computer player ends its transfers when the one it picked would move nobody (`PlayerArtificial.cpp`) | The original picks the same transfer again until its transfer limit or the turn timer stops it, which with neither is never. The outcome is the same |
 | A ceremony that runs longer than 20 s is abandoned (`MatchCeremony.cpp`) | A script can never hang the match |
 | The players' names either side of "vs" once a cup or challenge level is picked, and the level's map in the middle of the player cup (`MatchSetupScenes.cpp`, `SelectionList.cpp`) | The original shows the players' Xbox avatars there, and squabble has none in the menus |
+| Each sound is read when it is first played (`AudioManager.cpp`, DECOMP-108) | The original reads 13 sound banks at the start. Imported, they are 2,417 files, and a virus scanner checks each one |
 | `--autoplay` and scripted input | Tests |
