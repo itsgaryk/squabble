@@ -8,6 +8,7 @@
 #include "AppTestHelpers.h"
 #include "../online/OnlinePeople.h"
 #include "app/OnlineMatch.h"
+#include "engine/System.h"
 #include "online/Feed.h"
 #include "online/Referee.h"
 #include "support/Check.h"
@@ -127,6 +128,8 @@ void Play(const SPlan& plan) {
         app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
         for (int i = 0; i <= plan.delay; ++i) table.Step();
         CHECK(app::CMatchHost::StartOnline(table.feed));
+        // Only with a pad chosen do typed letters and Enter reach a quarrel.
+        CHECK_EQ(XBJam::ISystem::Get()->RetInputManager().RetActivePad(), 0);
         const int before = app::CMatchHost::RetMatchesFinished();
         int frames = 0;
         std::size_t returns = 0;

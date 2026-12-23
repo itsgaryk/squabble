@@ -112,6 +112,7 @@ public:
     void OnlineChange(int maps, int players) override { COnlineRoom::ChangeMatch(maps, players); }
     ui::SOnlineLobby RetOnlineLobby() override { return COnlineRoom::RetLobby(); }
     void CopyText(const std::string& text) override { platform::CopyText(text); }
+    std::string PasteText() override { return platform::PasteText(); }
     int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }
     int RetChallengeThreshold(int type, int levelId, int tier) override {
         return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
@@ -310,11 +311,6 @@ void StartLocalGame() {
     if (state.challengeType < 0) h.challengeOverrides.Reset();
     XBJam::Debug_SetChannel("FrontEnd");
     XBJam::Debug_Printf("Start local game: %d players, %s", players, setup.level.c_str());
-    if (XBJam::ISystem* system = XBJam::ISystem::Get()) {
-        XBJam::IInputManager& input = system->RetInputManager();
-        input.SetActivePad(0);  // 0x821525c8
-        input.LockToPad(0, true);
-    }
     h.frontEnd->NavigateFirst("GamePlayScene.xur");
     CMatchHost::Start(setup);
     CGameGlobals::SetNextChallenge(-1, -1);

@@ -79,7 +79,9 @@ constexpr float kKeyWidth = 64.0f, kKeyHeight = 50.0f;
 std::array<SButtonDef, CJoinCodeScene::kNumButtons> MakeKeys() {
     std::array<SButtonDef, CJoinCodeScene::kNumButtons> b{};
     const auto wideKey = [](int column) {
-        return column < kColumns / 2 ? CJoinCodeScene::Key_Delete : CJoinCodeScene::Key_Join;
+        return column < 3   ? CJoinCodeScene::Key_Delete
+               : column < 7 ? CJoinCodeScene::Key_Paste
+                            : CJoinCodeScene::Key_Join;
     };
     for (int i = 0; i < 2 * kColumns; ++i) {
         const int row = i / kColumns, column = i % kColumns;
@@ -89,12 +91,16 @@ std::array<SButtonDef, CJoinCodeScene::kNumButtons> MakeKeys() {
                 row * kColumns + (column + kColumns - 1) % kColumns, row * kColumns + (column + 1) % kColumns,
                 true, 0, nullptr};
     }
-    constexpr float kWide = 5 * kKeyStepX - (kKeyStepX - kKeyWidth);
+    constexpr float kWideStep = kColumns * kKeyStepX / 3, kWide = kWideStep - 14.0f;
+    constexpr float kWideLeft = kKeysLeft + (kWide - kKeyWidth) / 2;
     constexpr float kY = kKeysTop + 2 * kKeyStepY;
-    b[CJoinCodeScene::Key_Delete] = {kKeysLeft + 2 * kKeyStepX, kY, kWide, kKeyHeight, 5, "Squabble_Name_Delete",
-                                     kColumns + 2, 2, CJoinCodeScene::Key_Join, CJoinCodeScene::Key_Join, true, 0, nullptr};
-    b[CJoinCodeScene::Key_Join] = {kKeysLeft + 7 * kKeyStepX, kY, kWide, kKeyHeight, 5, "Squabble_Online_JoinNow",
-                                   kColumns + 7, 7, CJoinCodeScene::Key_Delete, CJoinCodeScene::Key_Delete, true, 0, nullptr};
+    const auto wide = [&](int place, int key, const char* text, int up, int left, int right) {
+        b[key] = {kWideLeft + place * kWideStep, kY, kWide, kKeyHeight, 5, text, kColumns + up, up, left, right,
+                  true, 0, nullptr};
+    };
+    wide(0, CJoinCodeScene::Key_Delete, "Squabble_Name_Delete", 1, CJoinCodeScene::Key_Join, CJoinCodeScene::Key_Paste);
+    wide(1, CJoinCodeScene::Key_Paste, "Squabble_Online_Paste", 4, CJoinCodeScene::Key_Delete, CJoinCodeScene::Key_Join);
+    wide(2, CJoinCodeScene::Key_Join, "Squabble_Online_JoinNow", 8, CJoinCodeScene::Key_Paste, CJoinCodeScene::Key_Delete);
     b[CJoinCodeScene::Footer_Delete] = {150, 662, 150, 48, 4, "Squabble_Name_FooterDelete", CJoinCodeScene::Key_Delete,
                                         -1, -1, -1, false, 0, nullptr};
     b[CJoinCodeScene::Footer_Back] = {390, 662, 108, 48, 4, "Option_Back", CJoinCodeScene::Key_Delete, -1, -1, -1,
@@ -167,6 +173,37 @@ void CJoinCodeScene::Delete() {
     Refresh();
 }
 
+// The code may be alone on the clipboard or in the middle of a friend's message.
+void CJoinCodeScene::Paste() {
+    const std::string code = FindCode(Services().PasteText());
+    if (code.empty()) {
+        Services().PlaySound("Product_Option_Selected_Unselectable");
+        Services().PlayPal("Squabble_Online_NoPaste", false);
+        return;
+    }
+    Services().PlaySound("Product_Option_Selected");
+    msCode = code;
+    SetFocusedButtonAnimated(RetButton(Key_Join));
+    Refresh();
+}
+
+std::string CJoinCodeScene::FindCode(const std::string& text) {
+    const auto letter = [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; };
+    const auto isCode = [](const std::string& s) {
+        return s.size() == kCodeLength && s.find_first_not_of(kLetters) == std::string::npos;
+    };
+    std::string word, all;
+    for (const char raw : text + ' ') {
+        const char c = letter(raw);
+        const bool part = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || static_cast<unsigned char>(c) >= 0x80;
+        if (part) word += c;
+        else if (isCode(word)) return word;
+        else word.clear();
+        if (!std::strchr(" -\t\r\n", c)) all += c;
+    }
+    return isCode(all) ? all : std::string();  // "BCD FGH", as the code may have been written down
+}
+
 void CJoinCodeScene::Join() {
     if (msCode.size() != kCodeLength) {
         Services().PlaySound("Product_Option_Selected_Unselectable");
@@ -181,6 +218,8 @@ void CJoinCodeScene::OnText(const std::string& utf8) {
     for (const char c : utf8) {
         if (mbDone) return;
         if (c == '\b') Delete();
+        else if (c == '\x16') Paste();
+        else if (c == '\n' && msCode.size() != kCodeLength && RetFocusedButton() == RetButton(Key_Paste)) Paste();
         else if (c == '\n') Join();
         else Type(c);
     }
@@ -201,6 +240,7 @@ bool CJoinCodeScene::HandlePress(CButton* button, int) {
     const int key = RetButtonIndex(button);
     if (key == Footer_Back) return false;
     if (key == Key_Delete || key == Footer_Delete) Delete();
+    else if (key == Key_Paste) Paste();
     else if (key == Key_Join) Join();
     else if (key >= 0 && key < Key_Delete) Type(kLetters[key]);
     return true;
@@ -388,11 +428,9 @@ void CGameLobbyScene::Refresh() {
     const float statusScale = std::min(0.4f, kStatusWidth / std::max(mpcStatus->RetTextSize().x, 1.0f));
     mpcStatus->SetScale(XBJam::Vec2{statusScale, statusScale});
     mpcStatus->SetVisible(mbShown);
-    const SListEntry* maps = players == 2 ? kMapList2Player : players == 3 ? kMapList3Player : kMapList4Player;
-    const SListEntry* entry =
-        std::find_if(maps, maps + 4, [&](const SListEntry& e) { return mLobby.levelName + ".txt" == e.textKey; });
-    const bool known = entry != maps + 4;
-    if (known) mpcPreview->SetFrame(entry->frame);
+    const int frame = PreviewFrame(mLobby.levelName, players);
+    const bool known = frame >= 0;
+    if (known) mpcPreview->SetFrame(frame);
     mpcPreview->SetVisible(room && known);
     mpcPreviewName->SetText(map);
     mpcPreviewName->SetVisible(room && known);

@@ -288,6 +288,13 @@ void SetTextInput(bool on) {
 
 void CopyText(const std::string& text) { SDL_SetClipboardText(text.c_str()); }
 
+std::string PasteText() {
+    char* text = SDL_GetClipboardText();
+    std::string result = text ? text : "";
+    SDL_free(text);
+    return result;
+}
+
 void SetCursorVisible(bool visible) {
     if (visible) SDL_ShowCursor();
     else SDL_HideCursor();

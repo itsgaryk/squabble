@@ -35,6 +35,8 @@ bool TakeGamepadLost();
 
 // Puts text on the clipboard.
 void CopyText(const std::string& text);
+// The text on the clipboard, or "".
+std::string PasteText();
 
 // Seconds since Init, monotonic.
 double TimeSeconds();

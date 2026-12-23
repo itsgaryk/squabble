@@ -13,7 +13,7 @@ public:
     // Turning it on or off drops what was typed before.
     void SetActive(bool active);
     bool RetActive() const;
-    // UTF-8. '\b' is Backspace, '\n' is Enter.
+    // UTF-8. '\b' is Backspace, '\n' is Enter, '\x16' is Ctrl+V.
     void Push(std::string_view utf8);
     std::string Take();
 

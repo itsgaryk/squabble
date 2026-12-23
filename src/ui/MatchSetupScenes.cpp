@@ -443,6 +443,7 @@ constexpr float kPromptSlideTime = 0.15f;
 constexpr float kNameOffsetY = -75.0f;   // 0x8200a314
 constexpr float kShufflePromptX = 350.0f;  // the Back prompt home
 constexpr int kPreviewDepth = 0x21;
+}  // namespace
 
 // 0x82156240: the General.xbjampack picture of a level file.
 int PreviewFrame(const std::string& levelName, int players) {
@@ -457,7 +458,6 @@ int PreviewFrame(const std::string& levelName, int players) {
         if (levelName.rfind(map.prefix, 0) == 0) return map.frames[std::clamp(players - 2, 0, 2)];
     return -1;
 }
-}  // namespace
 
 void CGameReadyScene::SSlide::Update(float dt) {
     if (x == toX) return;
