@@ -47,6 +47,8 @@ sends key strokes to the game: the letters A to Z (layout aware), Enter,
 Backspace, Delete, Page Down, End and the arrow keys. Key strokes count only
 while there is an active pad.
 
+F11 switches between the window and full screen. It is not a pad button.
+
 The left mouse button and mouse movement are sent to the UI as pointer events
 (see below).
 

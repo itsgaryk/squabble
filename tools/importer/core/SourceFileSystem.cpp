@@ -43,6 +43,13 @@ std::optional<std::string> SourceFileSystem::readText(std::string_view path) con
     return std::string(bytes->begin(), bytes->end());
 }
 
+std::uint64_t SourceFileSystem::size(std::string_view path) const {
+    auto exact = resolve(path);
+    return exact ? sizeExact(*exact) : 0;
+}
+
+bool SourceFileSystem::verify(const ProgressFunction&, std::string&) const { return true; }
+
 // ---------------------------------------------------------------- folder
 
 namespace {
@@ -79,6 +86,11 @@ protected:
         f.read(reinterpret_cast<char*>(data.data()), size);
         if (!f) return std::nullopt;
         return data;
+    }
+    std::uint64_t sizeExact(const std::string& path) const override {
+        std::error_code ec;
+        auto n = std::filesystem::file_size(root_ / std::filesystem::path(path), ec);
+        return ec ? 0 : static_cast<std::uint64_t>(n);
     }
 
 private:

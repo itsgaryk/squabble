@@ -26,8 +26,9 @@ public:
     ZipArchive& operator=(const ZipArchive&) = delete;
 
     bool open(const std::filesystem::path& path) {
-        // miniz takes a narrow path (fopen); fine for the paths players use.
-        open_ = mz_zip_reader_init_file(&zip_, path.string().c_str(), 0);
+        // miniz takes a UTF-8 path on Windows, and fopen's elsewhere.
+        const std::u8string name = path.u8string();
+        open_ = mz_zip_reader_init_file(&zip_, reinterpret_cast<const char*>(name.c_str()), 0);
         return open_;
     }
     mz_zip_archive* get() { return &zip_; }
@@ -88,6 +89,10 @@ protected:
         if (it == entries_.end()) return std::nullopt;
         std::lock_guard<std::mutex> lock(zip_->mutex());
         return Extract(zip_->get(), it->second.index, it->second.size);
+    }
+    std::uint64_t sizeExact(const std::string& path) const override {
+        auto it = entries_.find(path);
+        return it == entries_.end() ? 0 : it->second.size;
     }
 
 private:

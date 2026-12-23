@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <charconv>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,14 +14,85 @@ SDL_Window* g_window = nullptr;
 SDL_GLContext g_glContext = nullptr;
 Uint64 g_startTicks = 0;
 bool g_gamepadLost = false;
+
+// A window must fit the desktop with its frame, or its edges can't be reached.
+void FitWindowToDesktop() {
+    const char* driver = SDL_GetCurrentVideoDriver();
+    if (!driver || !std::strcmp(driver, "dummy") || !std::strcmp(driver, "offscreen")) return;
+    SDL_Rect desktop;
+    int w = 0, h = 0, top = 0, left = 0, bottom = 0, right = 0;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(g_window), &desktop) || !SDL_GetWindowSize(g_window, &w, &h))
+        return;
+    SDL_GetWindowBordersSize(g_window, &top, &left, &bottom, &right);
+    const int maxW = desktop.w - left - right, maxH = desktop.h - top - bottom;
+    if (maxW <= 0 || maxH <= 0 || (w <= maxW && h <= maxH)) return;
+    FitSize(maxW, maxH, &w, &h);
+    SDL_Log("The window is %dx%d, the largest that fits this desktop", w, h);
+    SDL_SetWindowSize(g_window, w, h);
+    // The position is that of the picture; its frame goes around it.
+    SDL_SetWindowPosition(g_window, desktop.x + left + (maxW - w) / 2, desktop.y + top + (maxH - h) / 2);
+}
+
+void EnterFullScreen(const Config& config) {
+    SDL_DisplayMode mode;
+    const SDL_DisplayMode* use = nullptr;  // null: the desktop's own
+    if (config.mode == DisplayMode::FullScreen) {
+        if (SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(g_window), config.width, config.height, 0.0f,
+                                                false, &mode) &&
+            mode.w == config.width && mode.h == config.height)
+            use = &mode;
+        else
+            SDL_Log("This display has no %dx%d mode; using the desktop's", config.width, config.height);
+    }
+    if (!SDL_SetWindowFullscreenMode(g_window, use) || !SDL_SetWindowFullscreen(g_window, true))
+        SDL_Log("Full screen failed: %s", SDL_GetError());
+}
+
+void ToggleFullScreen() {
+    SDL_SetWindowFullscreen(g_window, !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN));
+}
 } // namespace
+
+bool ParseDisplayMode(std::string_view text, DisplayMode* mode) {
+    if (text == "windowed") *mode = DisplayMode::Windowed;
+    else if (text == "borderless") *mode = DisplayMode::Borderless;
+    else if (text == "fullscreen") *mode = DisplayMode::FullScreen;
+    else return false;
+    return true;
+}
+
+bool ParseResolution(std::string_view text, int* width, int* height) {
+    int w = 0, h = 0;
+    const char* end = text.data() + text.size();
+    const auto a = std::from_chars(text.data(), end, w);
+    if (a.ec != std::errc() || a.ptr == end || *a.ptr != 'x') return false;
+    const auto b = std::from_chars(a.ptr + 1, end, h);
+    if (b.ec != std::errc() || b.ptr != end) return false;
+    if (w < 320 || w > 7680 || h < 180 || h > 4320) return false;
+    *width = w;
+    *height = h;
+    return true;
+}
+
+void FitSize(int maxWidth, int maxHeight, int* width, int* height) {
+    const long long w = *width, h = *height;
+    if (w <= maxWidth && h <= maxHeight) return;
+    if (w * maxHeight > h * maxWidth) {
+        *width = maxWidth;
+        *height = int(h * maxWidth / w);
+    } else {
+        *width = int(w * maxHeight / h);
+        *height = maxHeight;
+    }
+}
 
 bool Init(const Config& config) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    // Hidden until it has its final place and size.
+    SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (config.openGL) flags |= SDL_WINDOW_OPENGL;
     g_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
     if (!g_window && config.openGL) {
@@ -32,6 +105,10 @@ bool Init(const Config& config) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+    if (config.mode == DisplayMode::Windowed) FitWindowToDesktop();
+    else EnterFullScreen(config);
+    SDL_ShowWindow(g_window);
+    SDL_SyncWindow(g_window);
     g_startTicks = SDL_GetTicksNS();
     return true;
 }
@@ -49,6 +126,7 @@ bool PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) ToggleFullScreen();
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED) g_gamepadLost = true;
     }
     return true;

@@ -21,6 +21,7 @@
 #include <fstream>
 #include <mutex>
 
+#include "core/Sha1.h"
 #include "core/SourceFileSystem.h"
 
 namespace squabble::importer {
@@ -177,7 +178,38 @@ public:
         return true;
     }
 
+    // Every 4 KB block a file uses has a SHA-1 in its level-0 hash table.
+    bool verify(const ProgressFunction& progress, std::string& error) const override {
+        std::uint64_t total = 0, done = 0;
+        for (const auto& [path, e] : byPath_) total += e.size;
+        std::uint8_t block[kBlockSize];
+        for (const std::string& path : files()) {
+            const Entry& e = byPath_.at(path);
+            std::uint32_t b = e.firstBlock;
+            for (std::uint32_t at = 0; at < e.size; at += kBlockSize) {
+                if (!readBlock(b, block) || !blockMatchesHash(b, block)) {
+                    error = path + " is damaged";
+                    return false;
+                }
+                if (at + std::uint64_t(kBlockSize) >= e.size) break;
+                auto next = e.consecutive ? std::optional<std::uint32_t>(b + 1) : nextBlock(b);
+                if (!next) {
+                    error = path + " is cut short";
+                    return false;
+                }
+                b = *next;
+            }
+            done += e.size;
+            if (progress && !progress(total ? double(done) / double(total) : 1.0)) return false;
+        }
+        return true;
+    }
+
 protected:
+    std::uint64_t sizeExact(const std::string& path) const override {
+        auto it = byPath_.find(path);
+        return it == byPath_.end() ? 0 : it->second.size;
+    }
     std::optional<Bytes> readExact(const std::string& path) const override {
         auto it = byPath_.find(path);
         if (it == byPath_.end()) return std::nullopt;
@@ -230,6 +262,19 @@ private:
         if (got == 0) return false;
         if (got < kBlockSize) std::memset(dst + got, 0, kBlockSize - got);  // last block may be short
         return true;
+    }
+
+    // Layouts with shift 1 keep two copies of each table; either may be current.
+    bool blockMatchesHash(std::uint32_t b, const std::uint8_t* data) const {
+        const auto digest = Sha1(data, kBlockSize);
+        for (int copy = 0; copy <= shift_; ++copy) {
+            std::uint8_t want[20];
+            const std::uint64_t at = dataStart_ + (level0HashBlock(b) + std::uint64_t(copy)) * kBlockSize +
+                                     (b % kBlocksPerHashTable) * 0x18;
+            if (bytes_->readAt(at, want, sizeof want) == sizeof want && !std::memcmp(want, digest.data(), sizeof want))
+                return true;
+        }
+        return false;
     }
 
     std::optional<std::uint32_t> nextBlock(std::uint32_t b) const {

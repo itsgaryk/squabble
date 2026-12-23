@@ -18,6 +18,7 @@ where they are known from the binary, and swaps only the console services undern
 | `src/game/` | Quarrel game code | Rules, territories, word validation and scoring, turns, AI players, ceremonies, challenge levels, tutorial. |
 | `src/ui/` | XUI (`GameProject.xzp`) | Front-end screens rebuilt from the imported XUI scene data. |
 | `tools/importer/` | — | Reads the original STFS package / zip / folder and writes open formats (PNG/KTX, WAV/OGG, JSON, Lua) to the asset folder. |
+| `tools/launcher/` | — | Windows launcher: checks and imports the game file, then starts the game in the chosen window mode and resolution. `tools/ffmpeg/` builds the sound converter it ships. |
 
 ## Rules
 

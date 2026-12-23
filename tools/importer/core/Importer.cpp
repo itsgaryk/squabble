@@ -7,6 +7,8 @@ namespace squabble::importer {
 
 namespace {
 
+constexpr double kSoundWeight = 20.0;
+
 bool Selected(const ImportOptions& options, const std::string& path) {
     if (options.only.empty()) return true;
     for (const std::string& g : options.only)
@@ -22,16 +24,39 @@ engine::json::Value Strings(const std::vector<std::string>& v) {
 
 }  // namespace
 
+#ifndef SQUABBLE_IMPORTER_ID
+#define SQUABBLE_IMPORTER_ID "unknown"
+#endif
+std::string ImporterId() { return SQUABBLE_IMPORTER_ID; }
+
 ImportReport RunImport(const SourceFileSystem& source, const std::filesystem::path& outRoot,
                        const ImportOptions& options) {
     using engine::json::Value;
     ImportReport report;
     AssetWriter writer(outRoot);
-    ConvertContext ctx{source, writer, options.verbose, {}, {}, {}};
+    ConvertContext ctx{source, writer, options.verbose, {}, {}, {}, {}, options.requireAudio};
     auto& registry = ConverterRegistry::instance();
+
+    // Progress goes by size; decoding sound takes far longer per byte than the rest.
+    auto weight = [&](const std::string& path) {
+        const double size = 4096.0 + double(source.size(path));
+        return HasExtension(path, ".xwb") ? size * kSoundWeight : size;
+    };
+    double total = 0, done = 0, current = 0;
+    if (options.progress) {
+        for (const std::string& path : source.files())
+            if (Selected(options, path)) total += weight(path);
+        ctx.onProgress = [&](double part) {
+            if (!report.cancelled && !options.progress((done + current * part) / total)) report.cancelled = true;
+            return !report.cancelled;
+        };
+    }
 
     for (const std::string& path : source.files()) {
         if (!Selected(options, path)) continue;
+        done += current;
+        current = options.progress ? weight(path) : 0;
+        if (!ctx.progress(0)) return report;
         Converter* conv = registry.find(path);
         if (!conv) {
             report.unhandled.push_back(path);
@@ -48,6 +73,7 @@ ImportReport RunImport(const SourceFileSystem& source, const std::filesystem::pa
         } catch (const std::exception& e) {
             ok = ctx.error(std::string("exception: ") + e.what());
         }
+        if (report.cancelled) return report;
         if (ok) ++report.converted;
         else ++report.failed;
     }
@@ -85,6 +111,7 @@ ImportReport RunImport(const SourceFileSystem& source, const std::filesystem::pa
     Value manifest = Value::MakeObject();
     manifest.set("format", kManifestFormat)
         .set("generator", "squabble-import")
+        .set("importer", ImporterId())
         .set("source", std::move(src))
         .set("converters", std::move(converters))
         .set("files", std::move(files))

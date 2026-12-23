@@ -29,14 +29,18 @@ public:
         const audio::WaveDecoder* decoder = nullptr;
         if (imp::HasExtension(path, ".xwb")) {
             decoder = Decoder(scratch, ctx);
-            if (!decoder) ctx.warn("ffmpeg not usable (" + probeMessage_ + "); wrote wave list only. Install FFmpeg or set SQUABBLE_FFMPEG.");
+            if (!decoder) {
+                if (ctx.requireAudio) return ctx.error("the sound converter (ffmpeg) does not run: " + probeMessage_);
+                ctx.warn("ffmpeg not usable (" + probeMessage_ + "); wrote wave list only. Install FFmpeg or set SQUABBLE_FFMPEG.");
+            }
         }
         audio::ConvertStats stats;
         std::vector<std::string> messages;
         auto log = [&](const std::string& m) { messages.push_back(m); };
         auto sink = [&](const std::string& rel, std::span<const uint8_t> bytes) { return ctx.out.write(rel, bytes); };
         const std::string file(path.substr(path.rfind('/') + 1));
-        const bool ok = audio::ConvertAudioFile(file, *data, sink, decoder, 0, scratch, log, stats);
+        const bool ok = audio::ConvertAudioFile(file, *data, sink, decoder, 0, scratch, log, stats,
+                                                [&](double part) { return ctx.progress(part); });
         std::error_code ec;
         std::filesystem::remove_all(scratch, ec);
         std::filesystem::remove(scratch.parent_path(), ec); // only if empty

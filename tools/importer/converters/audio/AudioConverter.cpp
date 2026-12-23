@@ -333,7 +333,8 @@ std::span<const uint8_t> AsBytes(const std::string& s) {
 
 bool ConvertAudioFile(const std::string& fileName, std::span<const uint8_t> data, const OutputSink& sink,
                       const WaveDecoder* decoder, unsigned threads, const fs::path& scratchDir,
-                      const std::function<void(const std::string&)>& log, ConvertStats& st) {
+                      const std::function<void(const std::string&)>& log, ConvertStats& st,
+                      const std::function<bool(double)>& progress) {
     const fs::path name(fileName);
     const std::string ext = Lower(name.extension().string());
     const std::string json = "Audio/" + fileName + ".json";
@@ -359,6 +360,7 @@ bool ConvertAudioFile(const std::string& fileName, std::span<const uint8_t> data
         std::error_code ec;
         fs::create_directories(scratchDir, ec);
         std::atomic<size_t> next{0};
+        size_t finished = 0;
         std::mutex mutex;
         if (!threads) threads = std::max(1u, std::thread::hardware_concurrency());
         auto worker = [&](unsigned id) {
@@ -377,6 +379,8 @@ bool ConvertAudioFile(const std::string& fileName, std::span<const uint8_t> data
                     if (!ok) err = "decoder wrote no data";
                 }
                 std::lock_guard lock(mutex);
+                // Cancelled: leave nothing for the other threads.
+                if (progress && !progress(double(++finished) / double(wb.entries.size()))) next = wb.entries.size();
                 if (ok) ok = sink("Audio/" + wb.name + "/" + WaveFileName(i, extOut), bytes);
                 if (ok) {
                     st.waves++;

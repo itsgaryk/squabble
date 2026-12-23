@@ -3,13 +3,25 @@
 // kernel/XAM/Direct3D/XAudio2 services the original XBJam engine used.
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace platform {
+
+// How the game takes the screen. Borderless covers it at the desktop's own
+// resolution; FullScreen switches the display to the chosen one.
+enum class DisplayMode { Windowed, Borderless, FullScreen };
+// "windowed", "borderless" or "fullscreen".
+bool ParseDisplayMode(std::string_view text, DisplayMode* mode);
+// "1920x1080", from 320x180 to 7680x4320.
+bool ParseResolution(std::string_view text, int* width, int* height);
+// The largest size of the same shape as width x height that fits maxWidth x maxHeight.
+void FitSize(int maxWidth, int maxHeight, int* width, int* height);
 
 struct Config {
     std::string title = "Squabble";
     int width = 1280;   // original renders 1280x720
     int height = 720;
+    DisplayMode mode = DisplayMode::Windowed;
     bool openGL = true; // create the window for an OpenGL (ES) context (render backend)
 };
 

@@ -81,9 +81,15 @@ struct ConvertContext {
     // Logs an error for the current file and returns false, for `return ctx.error(...)`.
     bool error(std::string_view message);
 
+    // For converters that take long over one file: how much of it is done (0..1).
+    // Returns false when the player cancelled; stop then and return false.
+    bool progress(double part) { return !onProgress || onProgress(part); }
+
     std::string currentPath;  // package path being converted
     std::vector<std::string> warnings;
     std::vector<std::string> errors;
+    ProgressFunction onProgress;
+    bool requireAudio = false;  // no sound decoder is an error, not a warning
 };
 
 class Converter {

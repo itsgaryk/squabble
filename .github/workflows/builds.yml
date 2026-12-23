@@ -1,5 +1,6 @@
 name: Test builds
-# Code-only builds (no game data). Uploaded to a DRAFT release; data is added locally.
+# Builds without game data; players import their own with the launcher. From main they
+# go to a DRAFT release; started by hand on another branch they are only artifacts.
 on:
   workflow_dispatch:
     inputs:
@@ -14,10 +15,35 @@ permissions:
   contents: write
 
 jobs:
+  # The importer's sound converter: a separate, small, LGPL ffmpeg.exe.
+  ffmpeg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: tools-bin
+          key: ffmpeg-${{ hashFiles('tools/ffmpeg/build.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm pkg-config
+          tools/ffmpeg/build.sh tools-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg
+          path: tools-bin
+
   windows:
+    needs: ffmpeg
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg
+          path: tools-bin
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSQUABBLE_BUILD_TESTS=OFF
       - name: Build
@@ -28,16 +54,9 @@ jobs:
           mkdir -p pkg/squabble
           cp build/src/app/Release/squabble.exe pkg/squabble/
           cp build/tools/importer/Release/squabble-import.exe pkg/squabble/
-          cp build/src/app/Release/*.dll pkg/squabble/ 2>/dev/null || true
-          cat > pkg/squabble/README.txt <<'TXT'
-          Squabble test build (Windows x64)
-
-          The game data is NOT included in this zip unless it came with an assets folder.
-          To import it yourself from your own copy of the XBLA release:
-            squabble-import.exe "Quarrel! (World) (XBLA).zip" assets
-          Put the resulting assets folder next to squabble.exe, then run squabble.exe.
-          (Alternatively set SQUABBLE_ASSETS to the folder.)
-          TXT
+          cp "build/tools/launcher/Release/Squabble Launcher.exe" pkg/squabble/
+          cp -r tools-bin pkg/squabble/tools
+          cp tools/launcher/README.txt pkg/squabble/
           cd pkg && 7z a -tzip ../squabble-windows-x64.zip squabble
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +100,7 @@ jobs:
 
   release:
     needs: [windows, android]
-    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.android.result != 'failure' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.windows.result == 'success' && needs.android.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

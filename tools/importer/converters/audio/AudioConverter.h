@@ -46,7 +46,8 @@ using OutputSink = std::function<bool(const std::string& relPath, std::span<cons
 // stats.failures and logged.
 bool ConvertAudioFile(const std::string& fileName, std::span<const uint8_t> data, const OutputSink& sink,
                       const WaveDecoder* decoder, unsigned threads, const std::filesystem::path& scratchDir,
-                      const std::function<void(const std::string&)>& log, ConvertStats& stats);
+                      const std::function<void(const std::string&)>& log, ConvertStats& stats,
+                      const std::function<bool(double)>& progress = {});
 
 // `audioDir` is the game's media/Audio folder; `outRoot` the asset root.
 // Returns false on a fatal error (missing folder, ffmpeg unusable); per-wave
