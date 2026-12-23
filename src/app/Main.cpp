@@ -23,6 +23,11 @@
 //   --match NAME        start a local match on Levels/NAME.json straight away
 //                       (player 1 local, the rest computer players)
 //   --players N         players in the --match (default from the level name)
+//   --online-server URL the room server of online matches, e.g. ws://127.0.0.1:8787
+//   --online-create NAME  open a room for a match on Levels/NAME.json; the code
+//                       is in the log. It starts when --people N (default 2) are
+//                       there, and computer players fill up to --players N
+//   --online-join CODE  join that room
 //   --autoplay          the computer plays the local player too (via the input path)
 //   --seed N            seed the shared random generator for --match
 //   --ceremony NAME     with --level: start the level empty and run the Lua
@@ -47,6 +52,7 @@
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
+#include "app/OnlineRoom.h"
 #include "app/PlayerProfile.h"
 #include "app/Screenshot.h"
 #include "engine/App.h"
@@ -141,6 +147,8 @@ int main(int argc, char** argv) {
     std::string matchLevel;
     int matchPlayers = 0;
     bool autoplay = false;
+    std::string onlineServer, onlineLevel, onlineCode;
+    int onlinePeople = 2;
     unsigned long seed = 0;
     platform::Config display;
     for (int i = 1; i < argc; ++i) {
@@ -162,6 +170,10 @@ int main(int argc, char** argv) {
         }
         else if (std::strcmp(argv[i], "--match") == 0 && i + 1 < argc) matchLevel = argv[++i];
         else if (std::strcmp(argv[i], "--players") == 0 && i + 1 < argc) matchPlayers = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--online-server") == 0 && i + 1 < argc) onlineServer = argv[++i];
+        else if (std::strcmp(argv[i], "--online-create") == 0 && i + 1 < argc) onlineLevel = argv[++i];
+        else if (std::strcmp(argv[i], "--online-join") == 0 && i + 1 < argc) onlineCode = argv[++i];
+        else if (std::strcmp(argv[i], "--people") == 0 && i + 1 < argc) onlinePeople = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--autoplay") == 0) autoplay = true;
         else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
         else if (std::strcmp(argv[i], "--display") == 0 && i + 1 < argc) {
@@ -203,21 +215,31 @@ int main(int argc, char** argv) {
             if (!ceremony.empty()) app::CGameGlobals::StartScriptThread(ceremony);
         });
     }
+    // The level's own number of players, unless --players says otherwise.
+    const auto playersOn = [matchPlayers](const std::string& name) {
+        if (matchPlayers > 0) return matchPlayers;
+        const size_t p = name.find("Player");
+        return p != std::string::npos && p > 0 ? name[p - 1] - '0' : 2;
+    };
+    app::CMatchHost::SetAutoplay(autoplay);
     if (!matchLevel.empty()) {
-        app::CMatchHost::SetAutoplay(autoplay);
-        app::CGameGlobals::AddInitStep([matchLevel, matchPlayers, seed] {
+        app::CGameGlobals::AddInitStep([matchLevel, playersOn, seed] {
             app::SMatchSetup setup;
             setup.level = matchLevel;
-            setup.numPlayers = matchPlayers;
-            if (setup.numPlayers <= 0) {
-                const size_t p = matchLevel.find("Player");
-                setup.numPlayers = p != std::string::npos && p > 0 ? matchLevel[p - 1] - '0' : 2;
-            }
+            setup.numPlayers = playersOn(matchLevel);
             setup.seed = static_cast<std::uint32_t>(seed);
             if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd()) fe->NavigateFirst("GamePlayScene.xur");
             app::CMatchHost::Start(setup);
         });
     }
+    if (!onlineServer.empty() && (!onlineLevel.empty() || !onlineCode.empty())) {
+        app::CGameGlobals::AddInitStep([=] {
+            if (!onlineCode.empty()) app::COnlineRoom::Join(onlineServer, onlineCode);
+            else app::COnlineRoom::Create(onlineServer, onlineLevel, playersOn(onlineLevel), onlinePeople,
+                                          static_cast<std::uint32_t>(seed));
+        });
+    }
+    app::CGameGlobals::AddUpdateStep([](float dt) { app::COnlineRoom::Update(dt); });
     if (!press.empty() && pressInterval > 0) {
         app::CGameGlobals::AddUpdateStep([keys = ParseKeys(press), pressInterval, n = 0L](float) mutable {
             ++n;
@@ -263,6 +285,7 @@ int main(int argc, char** argv) {
         return true;
     });
     const int result = app->Run({}, frames);
+    app::COnlineRoom::Leave();
     app::CFrontEndHost::SetQuitHandler(nullptr);
     app.reset();
     app::CGameGlobals::Uninstall();

@@ -37,6 +37,10 @@ CSession::CSession(std::unique_ptr<IConnection> connection, std::string sName, S
       m_makePlayer(std::move(makePlayer)),
       m_uDictionary(RetDictionaryPrint(words)) {}
 
+CSession::~CSession() {
+    if (m_feed) m_feed->Disconnect();  // the screen may keep it for longer
+}
+
 int CSession::RetNumPeople() const {
     return static_cast<int>(std::count_if(m_lobby.aPlaces.begin(), m_lobby.aPlaces.end(),
                                           [](const SLobby::SPlace& p) { return p.iMember >= 0; }));
@@ -53,6 +57,7 @@ void CSession::End(ESessionEnd eEnd) {
     m_eState = ESessionState::Ended;
     m_eEnd = eEnd;
     m_connection.reset();
+    m_referee.reset();
 }
 
 void CSession::Send(int iTo, std::vector<uint8_t> message) {

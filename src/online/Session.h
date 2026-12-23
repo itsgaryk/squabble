@@ -56,7 +56,7 @@ enum class ESessionEnd {
 
 class CSession {
 public:
-    // sPath is what to connect to: RetCreateUrl or RetJoinUrl.
+    // What to connect to. sServer: "wss://..." without a slash at the end.
     static std::string RetCreateUrl(const std::string& sServer) { return sServer + "/v1/new"; }
     static std::string RetJoinUrl(const std::string& sServer, const std::string& sCode) {
         return sServer + "/v1/join/" + sCode;
@@ -65,6 +65,9 @@ public:
     // `words` is the word list `data` names, for the referee.
     CSession(std::unique_ptr<IConnection> connection, std::string sName, SMatchData data, game::CWordList& words,
              CReferee::PlayerMaker makePlayer);
+    ~CSession();
+    CSession(const CSession&) = delete;
+    CSession& operator=(const CSession&) = delete;
 
     // Every frame.
     void Update(float fDeltaTime);

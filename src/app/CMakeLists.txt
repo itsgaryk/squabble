@@ -26,6 +26,7 @@ add_library(squabble_app STATIC
   MatchTips.cpp
   MatchTurn.cpp
   OnlineMatch.cpp
+  OnlineRoom.cpp
   OwnText.cpp
   PlayerProfile.cpp
   IntroView.cpp

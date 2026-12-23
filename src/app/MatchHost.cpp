@@ -511,7 +511,6 @@ bool CMatchHost::StartOnline(std::shared_ptr<online::CFeed> feed) {
 
 bool CMatchHost::Start(const SMatchSetup& setup) {
     Stop();
-    H().feed.reset();
     return StartMatch(setup);
 }
 
@@ -606,6 +605,7 @@ void CMatchHost::Stop() {
     h.controller.reset();
     h.ai.reset();
     h.autoAi.reset();
+    h.feed.reset();
     XBJam::CGameInput::Get().gameAllowed = false;
     XBJam::CGameInput::Get().allowed = false;
 }
@@ -631,6 +631,10 @@ void CMatchHost::Update(float dt) {
     // Front-end flags set by PauseScene, ConfirmScene and PlayAgainScene.
     if (fe) {
         ui::SFrontEndState& s = fe->State();
+        if (IsOnline() && (s.newMatchRequested || s.restartRequested)) {  // not up to one player
+            s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
+            s.quitGameRequested = true;
+        }
         if (s.newMatchRequested || s.restartRequested) {
             const bool another = s.newMatchRequested && s.rankedMatch && !s.restartFromPause;
             s.newMatchRequested = s.restartRequested = s.restartFromPause = s.quitGameRequested = false;

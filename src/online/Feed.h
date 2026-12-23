@@ -27,6 +27,9 @@ public:
     void Push(const SEvent& event);
     bool RetBroken() const { return m_bBroken; }
 
+    // The way to the referee is gone. Choices go nowhere from now on.
+    void Disconnect() { m_send = [](const SRequest&) {}; }
+
     int RetOwner() const { return m_iOwner; }
     // The match as the referee has it now.
     const CMatchCore& RetMatch() const { return m_core; }

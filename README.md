@@ -38,7 +38,7 @@ an ordinary fix.
 | Quarrel screen and ceremonies | ✅ Done | Quarrels filmed; large functions read twice | — |
 | Front end, play pal and tutorial | ✅ Done | The tutorial played to its end; menus filmed, also going Back; large functions read twice | — |
 | Audio | ✅ Done | Tests | — |
-| Online matches | 🟠 Started | Tests: whole matches between a referee and up to four copies of the game | Connecting it to the game, the room server, the menus |
+| Online matches | 🟠 Started | Tests: whole matches between up to four copies of the game; copies of the finished program played each other through the room server on one machine | The room server online, the menus, players who drop out |
 | Xbox Live services | ➖ Left out | — | — |
 
 ### Ports
