@@ -8,6 +8,8 @@
 #include <memory>
 #include <vector>
 
+#include "app/AchievementPopup.h"
+#include "app/Achievements.h"
 #include "app/GameGlobals.h"
 #include "audio/GameSounds.h"
 #include "audio/SoundBank.h"
@@ -96,6 +98,12 @@ public:
     void SetChallengeLevel(int type, int levelId, ui::SFrontEndState& state) override;
     void SetUpQuickMatch(ui::SFrontEndState& state) override;
     std::string RetPlayerTypeName(int type, int slot) override;
+    std::vector<ui::SAchievement> RetAchievements() override {
+        std::vector<ui::SAchievement> list;
+        for (int i = 1; i <= CAchievements::kNum; ++i)
+            list.push_back(CPlayerProfile::RetAchievements().RetInfo(static_cast<EAchievement>(i)));
+        return list;
+    }
     int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }
     int RetChallengeThreshold(int type, int levelId, int tier) override {
         return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
@@ -185,7 +193,6 @@ void CAppFrontEndServices::OnAction(ui::EFrontEndAction action) {
             if (h.quit) h.quit();
             break;
         case ui::EFrontEndAction::ResumeGame: PlayPalLeave(); break;  // 0x82147aa8
-        case ui::EFrontEndAction::ShowAchievements: Log("Achievements: no local UI yet"); break;
         case ui::EFrontEndAction::ShowMarketplace: Log("Marketplace: not offered (full game)"); break;
     }
 }
@@ -414,12 +421,14 @@ void CFrontEndHost::Update(float dt) {
     CGameGlobals::RetGameHost().RetPlayPalTips().SetHold(scene && scene->HoldsPlayPal());
     UpdatePlayPal(dt, h.frontEnd->State().gamePaused);
     CMatchHost::Update(dt);  // the running match (CGame::Update, HUD)
+    UpdateAchievementPopup(dt);
 }
 
 void CFrontEndHost::Destroy() {
     SHost& h = H();
     // Lua threads are killed before this, so nothing calls the hosts after.
     DestroyPlayPal();
+    DestroyAchievementPopup();
     h.sceneHost.reset();
     h.buttonHost.reset();
     h.frontEnd.reset();

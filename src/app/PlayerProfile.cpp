@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 
+#include "app/Achievements.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "engine/PlayerName.h"
@@ -16,6 +17,7 @@ struct SProfile {
     XBJam::CStorage storage;
     std::string name;  // empty = none chosen
     std::unique_ptr<XBJam::CTitleStorage> files;
+    std::unique_ptr<CAchievements> achievements;
     const ui::CFrontEnd* frontEnd = nullptr;  // the one the settings were copied into
     bool resultSeen = false;
 };
@@ -49,6 +51,10 @@ void Update() {
         const int levelId = game->RetChallengeLevelId();
         const int opponent = CGameGlobals::RetChallengeData().RetData().RetArtificialPlayer(type, levelId, 0);
         CPlayerProfile::RecordResult(game->RetChallengeResult(), type, levelId, state.levelName, opponent);
+        std::array<int, 12> gold{};
+        for (int i = 0; i < static_cast<int>(gold.size()); ++i)
+            gold[i] = CGameGlobals::RetChallengeData().RetData().RetTreshhold(game::EChallengeType::Challenge, i, 2);
+        CPlayerProfile::RetAchievements().OnProgress(gold);
     }
     p.resultSeen = finished;
 }
@@ -61,10 +67,18 @@ void CPlayerProfile::Install(std::filesystem::path folder) {
     p.files = std::make_unique<XBJam::CTitleStorage>(std::move(folder));
     p.storage.Load(*p.files);
     p.name = XBJam::LoadPlayerName(*p.files);
+    p.achievements = std::make_unique<CAchievements>(p.storage, p.files.get());
     CGameGlobals::AddUpdateStep([](float) { Update(); });
 }
 
 XBJam::CStorage& CPlayerProfile::RetStorage() { return P().storage; }
+
+// Without a profile (tests of the match alone) they are kept nowhere.
+CAchievements& CPlayerProfile::RetAchievements() {
+    SProfile& p = P();
+    if (!p.achievements) p.achievements = std::make_unique<CAchievements>(p.storage, nullptr);
+    return *p.achievements;
+}
 
 bool CPlayerProfile::Save() { return P().files && P().storage.Save(*P().files); }
 

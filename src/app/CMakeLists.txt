@@ -1,6 +1,8 @@
 # Game wiring (DECOMP-44/45/51): connects the engine, draw, audio, script and
 # game modules the way CGlobals and the loading steps did, plus the executable.
 add_library(squabble_app STATIC
+  AchievementPopup.cpp
+  Achievements.cpp
   BadgeExtras.cpp
   FrontEndHost.cpp
   GameAudio.cpp

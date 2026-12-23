@@ -231,6 +231,8 @@ public:
     // 0x821ba470 and 0x821b7f48: the colour a territory's people are drawn in, which makes up for the
     // dimmed light of a quarrel.
     void SetTerritoryColour(int territory, XBJam::Colour colour);
+    // 0x821bbb78: how many other players have somebody in the squads of `owner`.
+    int RetPrisonerOwners(int owner) const;
     // World position of a territory's gathering point.
     XBJam::Vec3 RetHome(int territory) const;
     // Current action of a territory's first person, or kNone.

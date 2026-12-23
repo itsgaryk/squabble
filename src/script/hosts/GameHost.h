@@ -119,7 +119,8 @@ public:
     void StartYouWipedOutTransfer() override;                    // 0x821899f0 -> 0x82189928
     void EndYouWipedOutTransfer() override;                      // 0x82187b70
     bool RetWorldSeries() override;                              // 0x82189a70
-    // 0x82187bb0 / 0x8218b8d0: Xbox achievements; squabble has none to unlock.
+    // 0x82187bb0 / 0x8218b8d0: a ceremony for an achievement. The original never
+    // sets the flag it asks for; app/Achievements shows a pop-up instead.
     bool RetAchievementUnlocked() override { return false; }
     void TriggerAchievement() override {}
     // 0x82187188 sets a flag the camera reads; no script calls it.

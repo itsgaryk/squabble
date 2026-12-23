@@ -414,9 +414,31 @@ TEST(MainMenuNavigation) {
     CHECK_EQ(chain.back(), std::string("TimerSelectScene.xur"));
 }
 
-// Achievements opens the console's own screen, which squabble does not have: the menu stays up and
-// goes on working, in the main menu and in the pause menu.
-TEST(AchievementsLeavesTheMenuUp) {
+// Unlock Full Game opens nothing here: the menu stays up and goes on working.
+TEST(UnlockFullGameLeavesTheMenuUp) {
+    for (const bool paused : {false, true}) {
+        TestServices sv;
+        sv.trial = true;
+        CFrontEnd fe(sv);
+        RegisterGameScenes(fe);
+        CHECK(fe.NavigateFirst(paused ? "GamePlayScene.xur" : "MainMenuScene.xur"));
+        if (paused) fe.RetCurrentScene()->NavigateForward("PauseScene.xur");
+        CXuiScene* menu = fe.RetCurrentScene();
+        Frames(fe, 60);
+        menu->SetFocusedButton(menu->RetButton(paused ? 2 : 5));
+        Frames(fe, 1);
+        for (int again = 0; again < 2; ++again) {
+            Press(fe, VK_PAD_A);
+            CHECK_EQ(sv.actions.size(), size_t(again + 1));
+            CHECK(!sv.actions.empty() && sv.actions.back() == EFrontEndAction::ShowMarketplace);
+            CHECK(fe.RetCurrentScene() == menu);
+            for (int i = 0; i < menu->RetNumButtons(); ++i) CHECK(menu->RetButton(i)->RetVisible());
+        }
+    }
+}
+
+// Achievements opens the list from both menus, and Back returns to a menu that works.
+TEST(AchievementsOpensTheList) {
     for (const bool paused : {false, true}) {
         TestServices sv;
         CFrontEnd fe(sv);
@@ -426,19 +448,23 @@ TEST(AchievementsLeavesTheMenuUp) {
         CXuiScene* menu = fe.RetCurrentScene();
         Frames(fe, 60);
         const int achievements = paused ? 4 : 3;
+        std::vector<bool> shown;
+        for (int i = 0; i < menu->RetNumButtons(); ++i) shown.push_back(menu->RetButton(i)->RetVisible());
         menu->SetFocusedButton(menu->RetButton(achievements));
         Frames(fe, 1);
         for (int again = 0; again < 2; ++again) {
             Press(fe, VK_PAD_A);
-            CHECK_EQ(sv.actions.size(), size_t(again + 1));
-            CHECK(!sv.actions.empty() && sv.actions.back() == EFrontEndAction::ShowAchievements);
+            CXuiScene* list = fe.RetCurrentScene();
+            CHECK_EQ(std::string(list->RetClassName()), std::string("CAchievementsScene"));
+            CHECK_EQ(list->RetTitleKey(), std::string("MainMenu_Achievements"));
+            Frames(fe, 60);
+            Press(fe, VK_PAD_B);
+            Frames(fe, 60);
             CHECK(fe.RetCurrentScene() == menu);
-            for (int i = 0; i < menu->RetNumButtons(); ++i) CHECK(menu->RetButton(i)->RetVisible());
+            for (int i = 0; i < menu->RetNumButtons(); ++i) CHECK_EQ(menu->RetButton(i)->RetVisible(), shown[i]);
         }
         Key(fe, VK_PAD_DPAD_DOWN);
         CHECK(menu->RetFocusedButton() == menu->RetButton(achievements + 1));
-        Press(fe, VK_PAD_A);  // Help & Options still slides the others out and opens
-        CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CHelpOptionsScene"));
     }
 }
 
@@ -470,7 +496,7 @@ TEST(NoMenuButtonIsADeadEnd) {
         "GameReadyScene",       "MultiPlayerScene",     "MultiPlayerSelectScene",
         "QuickMatchScene",     "GameListScene",        "GameLobbyScene",       "LeaderboardScene",
         "UpsellScene",         "GameOptionsScene",     "GameTypeScene",        "SettingsCameraScene",
-        "NameEntryScene"};
+        "NameEntryScene",      "AchievementsScene"};
     for (const char* name : kScenes) {
         const std::string file = std::string(name) + ".xur";
         int buttons = 1;
