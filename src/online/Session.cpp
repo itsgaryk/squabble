@@ -235,7 +235,7 @@ void CSession::OnLeft(int iMember, int iHost) {
 
 void CSession::UpdateAway(int iMember) {
     if (m_referee && iMember != m_iMember)
-        m_referee->SetAway(RetSeat(iMember), !m_here.contains(iMember), m_gone.contains(iMember));
+        m_referee->SetAway(RetSeat(iMember), !m_here.contains(iMember));
 }
 
 void CSession::BecomeHost() {
@@ -247,6 +247,7 @@ void CSession::BecomeHost() {
     }
     m_aReturned.clear();
     m_ownRequests.clear();
+    m_referee->SetHost(RetSeat(m_iMember));
     for (const SLobby::SPlace& p : m_lobby.aPlaces) UpdateAway(p.iMember);
     Send(kToEveryone, RetMatchMessage());
     m_feed->Repeat();
@@ -402,6 +403,7 @@ bool CSession::Start(SMatchSettings settings) {
     auto referee = std::make_unique<CReferee>(m_data, m_words, m_makePlayer);
     if (!referee->Start(settings)) return false;
     m_referee = std::move(referee);
+    m_referee->SetHost(RetSeat(m_iMember));
     Send(kToRoom, {kLockRoom});
     m_eState = ESessionState::Playing;
     MakeFeed();

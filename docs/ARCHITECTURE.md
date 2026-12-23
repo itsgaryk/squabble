@@ -48,7 +48,8 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
   `ui/OnlineScenes.h` has its menus: make a match, join with a code, and the lobby.
 * Every copy keeps all the events. When the host is gone the server names another, whose copy goes on as the referee
   from them (`CReferee::GoOn`). Somebody who comes back gets them all, and their screen goes on at the last move
-  (`CFeed::CatchUp`). A computer player takes the seat meanwhile (`SPlayerEvent`).
+  (`CFeed::CatchUp`). The match waits meanwhile (`SPauseEvent`), as it does when a player pauses it: always between two
+  moves, never in a quarrel. The host may have a computer player take the seat instead (`SPlayerEvent`).
 * An offline match does not use any of this.
 
 ## Build layout

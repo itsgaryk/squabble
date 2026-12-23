@@ -22,6 +22,7 @@ void CFeed::CatchUp(std::span<const SEvent> events) {
         m_goOnFrom = m_core.RetGame();
         m_uShown += static_cast<uint32_t>(m_events.size());
         m_events.clear();
+        m_pause = m_core.RetPause();
     }
 }
 
@@ -32,6 +33,7 @@ void CFeed::Repeat() {
 
 void CFeed::Pop() {
     if (m_events.empty()) return;
+    if (const SPauseEvent* pause = RetNext<SPauseEvent>()) m_pause = *pause;
     m_events.pop_front();
     ++m_uShown;
 }

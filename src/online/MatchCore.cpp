@@ -101,7 +101,7 @@ bool CMatchCore::On(const SStartEvent& e) {
 }
 
 bool CMatchCore::RetIsLegal(const SMoveEvent& move) const {
-    if (m_eWait != EWait::Move) return false;
+    if (m_eWait != EWait::Move || m_pause.RetIsPaused()) return false;
     if (move.eType == EPlayerMove::EndTurn) return true;
     const game::CMap& map = m_game.RetMap();
     const auto exists = [&map](int i) { return i >= 0 && i < map.RetNumTerritories(); };
@@ -180,15 +180,15 @@ bool CMatchCore::On(const SWordsEvent& e) {
 }
 
 bool CMatchCore::On(const SVoteEvent& e) {
-    if (m_eWait != EWait::Move || e.iOwner < 0 || e.iOwner >= RetNumPlayers() || m_game.RetIsEliminated(e.iOwner) ||
-        m_game.RetHasVoted(e.iOwner))
+    if (m_eWait != EWait::Move || m_pause.RetIsPaused() || e.iOwner < 0 || e.iOwner >= RetNumPlayers() ||
+        m_game.RetIsEliminated(e.iOwner) || m_game.RetHasVoted(e.iOwner))
         return false;
     m_game.VoteSuddenDeath(e.iOwner);
     return true;
 }
 
 bool CMatchCore::On(const SSuddenDeathEvent&) {
-    if (m_eWait != EWait::Move || !m_game.RetEveryoneVoted()) return false;
+    if (m_eWait != EWait::Move || m_pause.RetIsPaused() || !m_game.RetEveryoneVoted()) return false;
     m_game.BeginSuddenDeath();
     Run();
     return true;
@@ -202,6 +202,17 @@ bool CMatchCore::On(const SPlayerEvent& e) {
         return false;
     m_game.SetPerson(e.iOwner, e.bPerson);
     if (!RetNextWait()) Run();  // a computer player with nothing left to move
+    return true;
+}
+
+bool CMatchCore::On(const SPauseEvent& e) {
+    if (m_eWait != EWait::Move || e == m_pause) return false;
+    for (int i = 0; i < 32; ++i) {
+        if (i != e.iPausedBy && !(e.uAway >> i & 1)) continue;
+        if (i >= RetNumPlayers() || !m_game.RetIsPerson(i) || m_game.RetIsEliminated(i)) return false;
+    }
+    if (e.iPausedBy < -1 || e.iPausedBy >= RetNumPlayers()) return false;
+    m_pause = e;
     return true;
 }
 

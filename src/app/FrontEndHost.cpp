@@ -111,6 +111,9 @@ public:
     void OnlineStart() override { COnlineRoom::StartMatch(); }
     void OnlineChange(int maps, int players) override { COnlineRoom::ChangeMatch(maps, players); }
     ui::SOnlineLobby RetOnlineLobby() override { return COnlineRoom::RetLobby(); }
+    ui::SOnlinePause RetOnlinePause() override { return COnlineRoom::RetPause(); }
+    void OnlineResume() override { COnlineRoom::Resume(); }
+    void OnlineReplace() override { COnlineRoom::Replace(); }
     void CopyText(const std::string& text) override { platform::CopyText(text); }
     std::string PasteText() override { return platform::PasteText(); }
     int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }

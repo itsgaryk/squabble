@@ -111,4 +111,35 @@ private:
     XBJam::CBitmapText* mpcStatus = nullptr;
 };
 
+// Over an online match that is held up: who is waited for, and what this player can do about it. It goes away with
+// the pause. Somebody who is out of the match gets it from Start, while the others play on.
+class COnlinePauseScene : public CXuiScene {
+public:
+    enum { Button_Resume, Button_Replace, Button_Help, Button_Leave, Footer_Select, Footer_Back, kNumButtons };
+
+    using CXuiScene::CXuiScene;
+    ~COnlinePauseScene() override;
+    const char* RetClassName() const override { return "COnlinePauseScene"; }
+    void OnInit() override;
+    void OnDestroy() override;
+    void OnNavReturn(bool* handled) override;
+    void OnTransitionStart(int type) override;
+    void OnTransitionEnd(int type) override;
+    bool HandlePress(CButton* button, int user) override;
+    void OnButtonPressed(CButton* button, int user, bool* handled) override;
+    void Update(float dt) override;
+
+    const std::string& RetMessage(int line) const { return msMessages[line]; }
+
+private:
+    void Refresh();
+    void DestroySprites();
+    void Offer(int button, bool offered);
+
+    SOnlinePause mPause;
+    std::string msMessages[2];
+    bool mbShown = false;
+    XBJam::CBitmapText* mpcMessages[2] = {};
+};
+
 }  // namespace ui

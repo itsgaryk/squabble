@@ -4,11 +4,15 @@
 #include <cmath>
 #include <utility>
 
+#include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
+#include "app/OnlineRoom.h"
 #include "app/QuarrelScreen.h"
 #include "engine/PlayerName.h"
+#include "ui/FrontEnd.h"
+#include "ui/Scene.h"
 
 namespace app {
 
@@ -57,6 +61,7 @@ SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner) {
     }
     setup.positions = start.aiPositions;
     setup.order = start.aiOrder;
+    setup.looks = start.uLooks;
     return setup;
 }
 
@@ -159,10 +164,13 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
         if (state == EGameState::SelectingTerritory && !g.RetIsPerson(current) && g.RetMap().IsTurnOver(current)) return true;
         online::SPlayerEvent player;
         online::SVoteEvent vote;
+        online::SPauseEvent pause;
         if (feed.Take(player)) SetOnlinePlayer(player.iOwner, player.bPerson);
         else if (feed.Take(vote)) g.VoteSuddenDeath(vote.iOwner);
+        else if (feed.Take(pause)) continue;
         else break;
     }
+    if (feed.RetPause().RetIsPaused()) return false;
     if (feed.RetNext<online::SSuddenDeathEvent>()) {
         h.askedMove.reset();
         if (state != EGameState::SelectingTerritory) {
@@ -184,6 +192,43 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
     UpdateTurnTimer(dt);  // only to be seen
     UpdateArtificialTurn(dt);
     return h.pendingMove.has_value();
+}
+
+void UpdateOnlinePause(float dt, bool inGame) {
+    SHost& h = H();
+    ui::CFrontEnd* fe = CFrontEndHost::RetFrontEnd();
+    const bool paused = h.feed->RetPause().RetIsPaused();
+    // The referee was already in a quarrel when it was asked.
+    if (h.askedPause > 0.0f) {
+        h.askedPause -= dt;
+        if (paused) h.askedPause = 0.0f;
+        else if (h.feed->RetMatch().RetWait() != online::EWait::Move) h.askedPause = 0.0f, COnlineRoom::TellNoPause();
+    }
+    if (h.autoplay) {
+        h.waited = h.feed->RetPause().uAway ? h.waited + dt : 0.0f;
+        if (h.waited > 30.0f) COnlineRoom::Replace();  // nobody else is there to choose
+    }
+    if (!fe) return;
+    if (paused && inGame) fe->NavigateForward(fe->RetCurrentScene(), "OnlinePauseScene.xur", 0);
+    if (!paused && h.pausedOnline) {
+        fe->State().gamePaused = false;
+        fe->NavigateFirst("GamePlayScene.xur");
+    }
+    h.pausedOnline = paused;
+}
+
+void PressPause() {
+    SHost& h = H();
+    const int local = h.feed->RetOwner();
+    const game::CGame& now = h.feed->RetMatch().RetGame();
+    if (h.quarrel.active || h.feed->RetMatch().RetWait() != online::EWait::Move) {
+        COnlineRoom::TellNoPause();
+    } else if (now.RetIsPerson(local) && !now.RetIsEliminated(local)) {
+        h.feed->Tell(online::SPauseRequest{true});
+        h.askedPause = 5.0f;
+    } else if (ui::CFrontEnd* fe = CFrontEndHost::RetFrontEnd()) {
+        fe->NavigateForward(fe->RetCurrentScene(), "OnlinePauseScene.xur", 0);  // the others play on
+    }
 }
 
 bool TakeOnlineMove() {

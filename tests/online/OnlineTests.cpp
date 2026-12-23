@@ -215,6 +215,39 @@ TEST(OnePersonOutDoesNotEndTheMatch) {
     CHECK(seen);
 }
 
+TEST(NoPauseDuringAQuarrel) {
+    STable table(3, 3, 5);
+    CReferee& referee = table.referee;
+    const CMatchCore& match = referee.RetMatch();
+    const auto ask = [&](int owner, bool pause) { return referee.Receive(owner, {0, SPauseRequest{pause}}); };
+    while (match.RetWait() != EWait::Quarrel) table.Step();
+    CHECK(!ask(0, true));
+    referee.SetAway(1, true);  // their quarrel is fought to its end first
+    while (match.RetWait() == EWait::Quarrel) {
+        CHECK(!match.RetPause().RetIsPaused());
+        table.Step();
+    }
+    if (match.RetWait() == EWait::Over) return;
+    table.Step();
+    CHECK_EQ(match.RetPause().uAway, 2u);
+    CHECK(!ask(0, true));  // it waits already
+    referee.SetAway(1, false);
+    table.Step();
+    CHECK(!match.RetPause().RetIsPaused());
+    // A move that was under way when the pause came counts afterwards.
+    while (match.RetWait() != EWait::Move) table.Step();
+    const int current = match.RetGame().RetCurrentPlayer();
+    CHECK(ask((current + 1) % 3, true));
+    referee.Update(kStep);
+    const auto seen = static_cast<uint32_t>(referee.RetEvents().size());
+    CHECK(referee.Receive(current, {seen, SMoveRequest{}}));
+    referee.Update(kStep);
+    CHECK_EQ(match.RetGame().RetCurrentPlayer(), current);
+    CHECK(ask((current + 1) % 3, false));
+    referee.Update(kStep);
+    CHECK(match.RetGame().RetCurrentPlayer() != current);
+}
+
 TEST(BadRequestsAreRefused) {
     STable table(2, 2, 4);
     CReferee& referee = table.referee;
@@ -289,6 +322,9 @@ TEST(EventsThatDoNotFitAreRefused) {
     CHECK(!core.Apply(SAnsweredEvent{0}));
     CHECK(!core.Apply(SSuddenDeathEvent{}));  // without the votes
     CHECK(!core.Apply(SVoteEvent{3}));
+    CHECK(!core.Apply(SPauseEvent{}));  // there is none to end
+    CHECK(!core.Apply(SPauseEvent{0, 0}));  // by a computer player
+    CHECK(!core.Apply(SPauseEvent{-1, 8}));
     CHECK(!core.Apply(SCheckEvent{print + 1}));
     CHECK_EQ(core.RetStatePrint(), print);
     CHECK_EQ(core.RetNumEvents(), 1u);
@@ -305,6 +341,8 @@ TEST(RequestsSurviveTheBytes) {
         {8, SWordRequest{}},
         {9, SSurrenderRequest{}},
         {0xffffffffu, SVoteRequest{}},
+        {1, SPauseRequest{true}},
+        {2, SReplaceRequest{3}},
     };
     for (const SRequest& r : requests) {
         std::vector<uint8_t> bytes;

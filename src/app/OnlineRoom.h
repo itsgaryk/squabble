@@ -32,6 +32,14 @@ public:
     static void OnMatchLeft(bool again);
 
     static ui::SOnlineLobby RetLobby();
+
+    // ---- a match that is held up ----
+    static ui::SOnlinePause RetPause();
+    static void Resume();
+    // The host: a computer player goes on for whoever is waited for.
+    static void Replace();
+    // Tells the player that a battle cannot be paused.
+    static void TellNoPause();
     static const online::CSession* RetSession();  // null: in no room
 };
 

@@ -61,6 +61,8 @@ public:
     int RetTo() const { return m_game.RetMoveTo(); }
     // The letters of the quarrel or the sudden death; empty until they are there.
     const std::string& RetRack() const { return m_sRack; }
+    // What holds the match up. Nobody moves or votes meanwhile.
+    const SPauseEvent& RetPause() const { return m_pause; }
     // Who fights: the attacker and the defender, or in the sudden death all the players left.
     std::vector<int> RetFighters() const;
     // Who else makes a word in a quarrel.
@@ -90,6 +92,7 @@ private:
     bool On(const SSuddenDeathEvent& e);
     bool On(const SCheckEvent& e);
     bool On(const SPlayerEvent& e);
+    bool On(const SPauseEvent& e);
 
     // Runs the game until it needs another event.
     void Run();
@@ -111,6 +114,7 @@ private:
     SStartEvent m_start;
     game::CGame m_game;
     std::string m_sRack;
+    SPauseEvent m_pause;
     int m_iAttackerStartTroops = 0, m_iDefenderStartTroops = 0;
     // For the state that waits: the event that ends it.
     SMoveEvent m_move;

@@ -550,6 +550,7 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
         input.LockToPad(0, true);
     }
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
+    CGameGlobals::SetNextLooks(setup.looks);
     CGameGlobals::SetNextStartingPeople(setup.tutorial ? -1 : 0);  // 0x821a2ff0
     // A match that is under way already.
     const game::CGame* goOnFrom = IsOnline() ? h.feed->RetGoOnFrom() : nullptr;
@@ -598,6 +599,8 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     effects::SetGameCreated();
     h.quarrel = SQuarrelUi{};
     h.askedMove.reset();
+    h.askedPause = h.waited = 0.0f;
+    h.pausedOnline = false;
     h.turnTimeUp = false;
     h.playAgainOpened = false;
     h.delay = 0.0f;
@@ -701,6 +704,7 @@ void CMatchHost::Update(float dt) {
             return;
         }
     }
+    if (IsOnline()) UpdateOnlinePause(dt, InGameScene());
     const bool padLost = platform::TakeGamepadLost();
     const bool menu = !InGameScene();
     const bool paused = menu && !IsOnline();  // the others play on
@@ -736,6 +740,10 @@ void CMatchHost::Update(float dt) {
     }
     // 0x821371f0: a match also pauses when the player's pad is gone.
     if ((in.start || (padLost && !menu)) && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
+        if (IsOnline()) {
+            PressPause();
+            return;
+        }
         fe->NavigateForward(fe->RetCurrentScene(), "PauseScene.xur", 0);
         return;
     }

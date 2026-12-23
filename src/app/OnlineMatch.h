@@ -32,6 +32,10 @@ void SetOnlinePlayer(int owner, bool person);
 
 // One frame of a selecting state. True when CGame can go on: SHost::pendingMove is the move, if any.
 bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt);
+// The menu of a match that is held up, which comes and goes with the pause. inGame: no menu is up.
+void UpdateOnlinePause(float dt, bool inGame);
+// The player has pressed Start.
+void PressPause();
 // The next move of the current player, if it has arrived: for UpdateArtificialTurn, which shows it.
 bool TakeOnlineMove();
 

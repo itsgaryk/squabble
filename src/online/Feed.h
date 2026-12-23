@@ -68,6 +68,13 @@ public:
         m_chosen.push_back({m_uShown, std::move(choice)});
         m_send(m_chosen.back());
     }
+    // What is no choice in the match: it counts now or never.
+    template <typename TChoice>
+    void Tell(TChoice choice) {
+        m_send({m_uShown, std::move(choice)});
+    }
+    // What holds the match up, as far as the screen has shown it.
+    const SPauseEvent& RetPause() const { return m_pause; }
     // Another referee has taken over, or the way to the referee was gone for a while: tells it again what it may
     // have missed.
     void Repeat();
@@ -85,6 +92,7 @@ private:
     uint32_t m_uShown = 0;
     uint32_t m_uReady = 0;  // what the referee was last told
     std::vector<SRequest> m_chosen;  // since then
+    SPauseEvent m_pause;
     std::optional<game::CGame> m_goOnFrom;
     bool m_bBroken = false;
 };

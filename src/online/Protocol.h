@@ -20,7 +20,7 @@
 namespace online {
 
 // Copies with another number cannot play together. Goes up when an event, a request or a rule changes.
-inline constexpr int kProtocolVersion = 1;
+inline constexpr int kProtocolVersion = 2;
 
 inline constexpr size_t kMaxNameBytes = 60;  // 15 characters of up to four bytes
 inline constexpr size_t kMaxLevelBytes = 64;
@@ -44,6 +44,7 @@ struct SStartEvent {
     std::vector<SSeat> aSeats;
     std::vector<int> aiPositions;  // game::SetStartingPositions
     std::vector<int> aiOrder;      // the owners in the order they take turns
+    uint32_t uLooks = 0;           // decides what everybody's units look like
     bool operator==(const SStartEvent&) const = default;
 };
 
@@ -114,8 +115,16 @@ struct SPlayerEvent {
     bool operator==(const SPlayerEvent&) const = default;
 };
 
+// The match is held up between two moves, or goes on: this is all that holds it up from now on.
+struct SPauseEvent {
+    int iPausedBy = -1;  // the player who asked for a pause
+    uint32_t uAway = 0;  // people without a connection: a bit for each owner
+    bool RetIsPaused() const { return iPausedBy >= 0 || uAway != 0; }
+    bool operator==(const SPauseEvent&) const = default;
+};
+
 using SEvent = std::variant<SStartEvent, SMoveEvent, SBackupEvent, SRackEvent, SAnsweredEvent, SWordsEvent,
-                            SVoteEvent, SSuddenDeathEvent, SCheckEvent, SPlayerEvent>;
+                            SVoteEvent, SSuddenDeathEvent, SCheckEvent, SPlayerEvent, SPauseEvent>;
 
 // ---- requests ----
 
@@ -144,10 +153,23 @@ struct SReadyRequest {
     bool operator==(const SReadyRequest&) const = default;
 };
 
+// Not while a word is due. The one who paused and the host may let the match go on.
+struct SPauseRequest {
+    bool bPause = false;
+    bool operator==(const SPauseRequest&) const = default;
+};
+// From the host: a computer player is to go on for somebody without a connection.
+struct SReplaceRequest {
+    int iOwner = -1;
+    bool operator==(const SReplaceRequest&) const = default;
+};
+
 struct SRequest {
     // How many events the copy had applied. A choice made before the last decision comes too late.
     uint32_t uSeen = 0;
-    std::variant<SReadyRequest, SMoveRequest, SBackupRequest, SWordRequest, SSurrenderRequest, SVoteRequest> choice;
+    std::variant<SReadyRequest, SMoveRequest, SBackupRequest, SWordRequest, SSurrenderRequest, SVoteRequest,
+                 SPauseRequest, SReplaceRequest>
+        choice;
     bool operator==(const SRequest&) const = default;
 };
 

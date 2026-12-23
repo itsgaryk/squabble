@@ -90,6 +90,9 @@ struct SHost {
     // An online match (OnlineMatch.h); null in a local one.
     std::shared_ptr<online::CFeed> feed;
     std::optional<game::SPlayerMove> askedMove;  // the local player's, with the referee
+    float askedPause = 0.0f;                     // how long the answer may still take
+    float waited = 0.0f;                         // for somebody without a connection
+    bool pausedOnline = false;                   // the pause has its menu
     bool turnTimeUp = false;                     // ... whose turn is over as soon as the map is free
     std::vector<game::SSuddenDeathEntry> lastWords;
 

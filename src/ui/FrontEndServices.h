@@ -60,6 +60,17 @@ struct SOnlineLobby {
     bool operator==(const SOnlineLobby&) const = default;
 };
 
+// What holds an online match up.
+struct SOnlinePause {
+    bool paused = false;    // false: the match goes on behind the menu
+    std::string away;       // who has lost the connection
+    std::string pausedBy;   // who asked for the pause
+    bool mine = false;      // this player did
+    bool canResume = true;
+    bool canReplace = false;  // the one who is away, by a computer player
+    bool operator==(const SOnlinePause&) const = default;
+};
+
 class IFrontEndServices {
 public:
     virtual ~IFrontEndServices() = default;
@@ -158,6 +169,9 @@ public:
     virtual void OnlineStart() {}
     virtual void OnlineChange(int maps, int players) { (void)maps; (void)players; }
     virtual SOnlineLobby RetOnlineLobby() { return {}; }
+    virtual SOnlinePause RetOnlinePause() { return {}; }
+    virtual void OnlineResume() {}
+    virtual void OnlineReplace() {}
     virtual void CopyText(const std::string& text) { (void)text; }  // to the clipboard
     virtual std::string PasteText() { return {}; }                  // from the clipboard
     virtual void OnAction(EFrontEndAction action) { (void)action; }

@@ -65,7 +65,7 @@ struct SPerson {
 
     void Play(int now) {
         const CGame& game = core.RetGame();
-        if (silent) return;
+        if (silent || core.RetPause().RetIsPaused()) return;
         if (core.RetWait() == EWait::Move && votes && !game.RetHasVoted(owner) && !game.RetIsEliminated(owner))
             Send(SVoteRequest{}, now);
         if (core.RetWait() == EWait::Move && moveDue && !votes && game.RetCurrentPlayer() == owner) {
