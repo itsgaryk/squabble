@@ -234,6 +234,13 @@ void CXuiScene::OnTransitionEnd(int type) {
     mbTransitionActive = false;
 }
 
+// "A Select" under a menu's options: a footer prompt, other than Back, below buttons with bars or a
+// list. Footers that are a scene's only buttons (GameReadyScene, the cups) are its options.
+bool CXuiScene::RetIsSelectPrompt(const CMenuButton& button) const {
+    if (button.RetHasBar() || &button == mpcBackButton || &button == mButtons.front().get()) return false;
+    return mButtons.front()->RetHasBar() || mButtons.front()->RetWidth() <= 0.0f;
+}
+
 // 0x8213f1e8
 bool CXuiScene::OnPointer(float x, float y, bool click) {
     if (mbBackPending || mbPressPending) return false;
@@ -253,6 +260,11 @@ bool CXuiScene::OnPointer(float x, float y, bool click) {
     for (auto& b : mButtons) {
         if (!b->RetVisible() || !b->RetIsActive() || b->RetWidth() <= 0.0f) continue;
         if (std::fabs(x - b->RetX()) > 0.5f * b->RetWidth() || std::fabs(y - b->RetY()) > 0.5f * b->RetHeight()) continue;
+        if (RetIsSelectPrompt(*b)) {
+            // It names the A button, so a click is A on the chosen option. It is no option itself:
+            // chosen and pressed, it would slide the others out and open nothing.
+            return !click || mpcFocused == mpcBackButton || ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
+        }
         if (b.get() != mpcFocused) SetFocusedButtonAnimated(b.get());
         if (click) return ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
         return true;

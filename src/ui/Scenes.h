@@ -35,6 +35,7 @@ public:
     const char* RetClassName() const override { return "CMainMenuScene"; }
     void OnInit() override;                                        // 0x82151f98
     void OnDestroy() override;
+    bool HandlePress(CButton* button, int user) override;              // 0x82146f20
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x821525c8
     void OnTransitionStart(int type) override;                     // 0x821470c8
     void OnTransitionEnd(int type) override;                       // 0x821473a8
@@ -83,6 +84,7 @@ public:
     void OnInit() override;                                        // 0x82147818
     void OnNavReturn(bool* handled) override;                      // 0x82141fb8
     void OnTransitionStart(int type) override;                     // 0x82147c80
+    bool HandlePress(CButton* button, int user) override;              // 0x821533c8
     void OnButtonPressed(CButton* button, int user, bool* handled) override;  // 0x82147aa8
 
 private:
