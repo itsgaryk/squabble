@@ -31,6 +31,7 @@ add_library(squabble_app STATIC
   PlayerProfile.cpp
   IntroView.cpp
   PlayPalView.cpp
+  Popup.cpp
   QuarrelCeremony.cpp
   QuarrelResult.cpp
   QuarrelScreen.cpp

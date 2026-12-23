@@ -22,6 +22,8 @@ struct SProfile {
     bool resultSeen = false;
 };
 
+constexpr int kOnlineRoomSlot = 2;  // TITLE_SPECIFIC3
+
 SProfile& P() {
     static SProfile profile;
     return profile;
@@ -92,6 +94,15 @@ std::string CPlayerProfile::RetPlayerName(int slot) {
 }
 
 const std::string& CPlayerProfile::RetChosenName() { return P().name; }
+
+std::string CPlayerProfile::RetOnlineRoom() {
+    const auto data = P().files ? P().files->Read(0, kOnlineRoomSlot) : std::nullopt;
+    return data ? std::string(data->begin(), data->end()) : std::string();
+}
+
+void CPlayerProfile::SetOnlineRoom(const std::string& room) {
+    if (P().files) P().files->Write(0, kOnlineRoomSlot, std::vector<std::uint8_t>(room.begin(), room.end()));
+}
 
 void CPlayerProfile::Collect(const ui::SFrontEndState& state) {
     if (SProfile& p = P(); state.playerName != p.name) {

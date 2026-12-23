@@ -47,4 +47,5 @@ Binary messages from the server:
 | 4, member, host | left; and who is the host now |
 
 A member whose connection broke comes back with `/v1/join/<code>?token=<token>`. The text `ping` is answered with
-`pong`. A member who sends more than 60 messages in a second, or one over 64 KB, is disconnected.
+`pong`. A member who sends more than 60 messages in a second, or one over 256 KB, is disconnected. So
+is one that sends nothing and does not ping for 25 seconds: its network may be gone.

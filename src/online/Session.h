@@ -5,10 +5,16 @@
 // The server (server/README.md) only passes messages on. One member is the host: the creator. The host's
 // copy says who has which seat, runs the referee, and sends its events to everybody; the others send it
 // their requests. The host's own player goes through a CFeed like everybody else.
+//
+// Everybody keeps the events. When the host's connection breaks during a match, the server names another
+// host, whose copy goes on as the referee. A copy that lost its connection connects again by itself, and one
+// that was closed can come back with the code and the token: the host sends it the whole match so far.
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
@@ -26,7 +32,7 @@ struct SLobby {
     struct SPlace {
         int iMember = -1;  // of the room; -1: a computer player
         std::string sName;
-        int iPersona = 0;  // of a computer player
+        int iPersona = 0;  // SSeat::iPersona
         bool operator==(const SPlace&) const = default;
     };
     std::string sLevel;
@@ -56,14 +62,15 @@ enum class ESessionEnd {
 
 class CSession {
 public:
-    // What to connect to. sServer: "wss://..." without a slash at the end.
-    static std::string RetCreateUrl(const std::string& sServer) { return sServer + "/v1/new"; }
-    static std::string RetJoinUrl(const std::string& sServer, const std::string& sCode) {
-        return sServer + "/v1/join/" + sCode;
-    }
+    // Connects to a path on the server.
+    using Connector = std::function<std::unique_ptr<IConnection>(const std::string& sPath)>;
+    // Which room: a new one without a code. With the token of somebody who was in it (RetToken), as them.
+    struct SRoomKey {
+        std::string sCode, sToken;
+    };
 
     // `words` is the word list `data` names, for the referee.
-    CSession(std::unique_ptr<IConnection> connection, std::string sName, SMatchData data, game::CWordList& words,
+    CSession(Connector connect, SRoomKey room, std::string sName, SMatchData data, game::CWordList& words,
              CReferee::PlayerMaker makePlayer);
     ~CSession();
     CSession(const CSession&) = delete;
@@ -74,7 +81,8 @@ public:
 
     ESessionState RetState() const { return m_eState; }
     ESessionEnd RetEnd() const { return m_eEnd; }
-    const std::string& RetCode() const { return m_sCode; }  // once in the lobby
+    const std::string& RetCode() const { return m_room.sCode; }  // once in the lobby
+    const std::string& RetToken() const { return m_room.sToken; }
     bool RetIsHost() const { return m_iMember >= 0 && m_iMember == m_iHost; }
     int RetHost() const { return m_iHost; }  // a member
     const SLobby& RetLobby() const { return m_lobby; }
@@ -93,8 +101,19 @@ public:
     bool RetMatchOver() const;
     bool ReturnToLobby();
 
-    // For the screen, from Playing on.
+    // For the screen, from Playing on. It is another one after the match has gone on for long without this copy:
+    // the screen then begins again, with CFeed::RetGoOnFrom.
     const std::shared_ptr<CFeed>& RetFeed() const { return m_feed; }
+    // During a match: whether the connection is gone, and being tried again.
+    bool RetIsReconnecting() const { return m_eState == ESessionState::Playing && (!m_bConnected || m_bReturning); }
+    // The match so far.
+    const std::vector<SEvent>& RetEvents() const { return m_aEvents; }
+    // Whether the person in that seat has a connection. True for a computer player.
+    bool RetIsHere(int iSeat) const;
+    // Whether they meant to leave.
+    bool RetHasLeft(int iSeat) const;
+
+    static constexpr float kKeepTrying = 180.0f;  // before giving up the connection
 
 private:
     struct SMember {
@@ -111,14 +130,27 @@ private:
     void OnHello(int iFrom, std::span<const uint8_t> bytes);
     void OnLobby(std::span<const uint8_t> bytes);
     void OnEvents(std::span<const uint8_t> bytes);
+    void OnMatch(std::span<const uint8_t> bytes);
     void SendHello();
+    void SendRequest(const SRequest& request);
+    void Reconnect(float fDeltaTime);
+    void BecomeHost();
+    std::vector<uint8_t> RetMatchMessage() const;
+    // A feed with the whole match so far.
+    void MakeFeed();
+    void UpdateAway(int iMember);
     void Forget(int iMember);
     // The host: puts the people that are here in the seats and tells everybody.
     void ArrangeSeats();
     void UpdateReferee(float fDeltaTime);
     int RetSeat(int iMember) const;
 
+    Connector m_connect;
+    SRoomKey m_room;
     std::unique_ptr<IConnection> m_connection;
+    bool m_bConnected = false;  // welcomed by the server
+    bool m_bReturning = false;  // to a match: waiting for what the host has of it
+    float m_fLost = 0.0f, m_fTried = 0.0f;  // since the connection broke; since the last attempt
     std::string m_sName;
     SMatchData m_data;
     game::CWordList& m_words;
@@ -127,8 +159,8 @@ private:
 
     ESessionState m_eState = ESessionState::Connecting;
     ESessionEnd m_eEnd = ESessionEnd::None;
-    std::string m_sCode, m_sToken;
     int m_iMember = -1, m_iHost = -1;
+    std::set<int> m_here, m_gone;  // members; who left for good
     SLobby m_lobby;
 
     // The host's.
@@ -138,10 +170,9 @@ private:
     int m_iPlayers = 2;
     std::unique_ptr<CReferee> m_referee;
     std::deque<SRequest> m_ownRequests;
-    size_t m_uSent = 0;  // events
 
+    std::vector<SEvent> m_aEvents;  // the match so far
     std::shared_ptr<CFeed> m_feed;
-    size_t m_uReceived = 0;  // events
 };
 
 }  // namespace online

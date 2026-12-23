@@ -8,8 +8,11 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <optional>
+#include <span>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "online/MatchCore.h"
 #include "online/Protocol.h"
@@ -26,6 +29,11 @@ public:
     // The next event from the referee. After one that does not fit the feed is broken and takes no more.
     void Push(const SEvent& event);
     bool RetBroken() const { return m_bBroken; }
+    // Instead of Push, for a match that may be under way: the screen goes on from the last time the match waited
+    // for a move, and RetGoOnFrom is the game as it was then. Null if the match is only beginning.
+    void CatchUp(std::span<const SEvent> events);
+    uint32_t RetNumShown() const { return m_uShown; }  // events
+    const game::CGame* RetGoOnFrom() const { return m_goOnFrom ? &*m_goOnFrom : nullptr; }
 
     // The way to the referee is gone. Choices go nowhere from now on.
     void Disconnect() { m_send = [](const SRequest&) {}; }
@@ -57,8 +65,12 @@ public:
     // The player's choice, about what the screen has shown.
     template <typename TChoice>
     void Choose(TChoice choice) {
-        m_send({m_uShown, std::move(choice)});
+        m_chosen.push_back({m_uShown, std::move(choice)});
+        m_send(m_chosen.back());
     }
+    // Another referee has taken over, or the way to the referee was gone for a while: tells it again what it may
+    // have missed.
+    void Repeat();
 
 private:
     struct SItem {
@@ -72,6 +84,8 @@ private:
     std::deque<SItem> m_events;
     uint32_t m_uShown = 0;
     uint32_t m_uReady = 0;  // what the referee was last told
+    std::vector<SRequest> m_chosen;  // since then
+    std::optional<game::CGame> m_goOnFrom;
     bool m_bBroken = false;
 };
 

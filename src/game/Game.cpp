@@ -176,6 +176,16 @@ void CGame::ClearVotes() {
     m_fVotedTime = 0.0f;
 }
 
+void CGame::GoOnFrom(const CGame& other) {
+    StateListener stateListener = std::move(m_stateListener);
+    PeopleListener peopleListener = std::move(m_peopleListener);
+    CRandom* pRandom = m_pRandom;
+    *this = other;
+    m_stateListener = std::move(stateListener);
+    m_peopleListener = std::move(peopleListener);
+    m_pRandom = pRandom;
+}
+
 bool CGame::RetIsPerson(int iOwner) const {
     if (iOwner < 0 || iOwner >= kMaxOwners) return false;
     if (m_options.bOnline) return m_options.abPeople[iOwner];

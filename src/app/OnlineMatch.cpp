@@ -77,7 +77,8 @@ bool UpdateLocalTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, f
             h.pendingMove = game::SPlayerMove{EPlayerMove::Cancel, -1, -1, 0};
             return true;
         }
-        h.pendingMove = asked ? *h.askedMove : game::SPlayerMove{};
+        // Not asked for: the turn has ended, or this screen has just come back into a match where it had been.
+        h.pendingMove = asked ? *h.askedMove : game::SPlayerMove{move->eType, move->iFrom, move->iTo, move->iTroops};
         if (h.pendingMove->eType == EPlayerMove::EndTurn) h.turnTimeUp = false;
         h.askedMove.reset();
         feed.Pop();
@@ -136,15 +137,32 @@ void TakeWords(const online::SWordsEvent& words) {
 
 }  // namespace
 
+void SetOnlinePlayer(int owner, bool person) {
+    SHost& h = H();
+    const size_t seat = static_cast<size_t>(owner);
+    Game()->SetPerson(owner, person);
+    h.setup.people[seat] = person;
+    h.setup.personas[seat] = person ? game::kPersonaHuman : h.feed->RetMatch().RetStart().aSeats[seat].iPersona;
+    if (IsLocal(owner)) return;
+    if (person) h.ai->RemovePlayer(owner);
+    else h.ai->SetPlayer(owner, MakeArtificialPlayer(owner, h.setup.personas[seat]));
+}
+
 bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     SHost& h = H();
     game::CGame& g = *Game();
     online::CFeed& feed = *h.feed;
     const EGameState state = g.RetState();
     const int current = g.RetCurrentPlayer();
-    // A computer player with nothing left to move ends its turn by itself.
-    if (state == EGameState::SelectingTerritory && !g.RetIsPerson(current) && g.RetMap().IsTurnOver(current)) return true;
-    for (online::SVoteEvent vote; feed.Take(vote);) g.VoteSuddenDeath(vote.iOwner);
+    for (;;) {
+        // A computer player with nothing left to move ends its turn by itself, before anything else.
+        if (state == EGameState::SelectingTerritory && !g.RetIsPerson(current) && g.RetMap().IsTurnOver(current)) return true;
+        online::SPlayerEvent player;
+        online::SVoteEvent vote;
+        if (feed.Take(player)) SetOnlinePlayer(player.iOwner, player.bPerson);
+        else if (feed.Take(vote)) g.VoteSuddenDeath(vote.iOwner);
+        else break;
+    }
     if (feed.RetNext<online::SSuddenDeathEvent>()) {
         h.askedMove.reset();
         if (state != EGameState::SelectingTerritory) {
@@ -156,7 +174,13 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
         return true;
     }
     FollowSelection();
-    if (IsLocal(current)) return UpdateLocalTurn(in, screen, dt);
+    if (IsLocal(current) && g.RetIsPerson(current)) return UpdateLocalTurn(in, screen, dt);
+    if (IsLocal(current) && state != EGameState::SelectingTerritory && !h.aiMove) {
+        // A computer player goes on for the one at this screen, who was thought to be gone.
+        h.askedMove.reset();
+        h.pendingMove = game::SPlayerMove{EPlayerMove::Cancel, -1, -1, 0};
+        return true;
+    }
     UpdateTurnTimer(dt);  // only to be seen
     UpdateArtificialTurn(dt);
     return h.pendingMove.has_value();

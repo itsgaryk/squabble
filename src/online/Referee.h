@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -42,6 +43,12 @@ public:
 
     // Draws the positions and the order of play. False if there is no such match.
     bool Start(const SMatchSettings& settings);
+    // Goes on with a match that another referee began, from its events. What that one had not told anybody, such as
+    // words that were in, is lost, unless the players' copies send it again (CFeed::Repeat).
+    bool GoOn(std::span<const SEvent> events, uint32_t uSeed);
+    // The person in that seat is gone, or back. After a while a computer player goes on for them; at once if they
+    // left for good.
+    void SetAway(int iOwner, bool bAway, bool bForGood = false);
     // A request from the player in that seat. False if it was turned down.
     bool Receive(int iOwner, const SRequest& request);
     // Makes the next decision, if it is time.
@@ -54,6 +61,7 @@ public:
     static constexpr float kTurnTime = 30.99f;     // 0x821c4538, 0x8200ed98: a turn's time, and a quarrel's
     static constexpr float kLongestShow = 25.0f;   // for what comes before a decision to be shown
     static constexpr float kNetworkTime = 5.0f;    // on top of a player's own clock
+    static constexpr float kAwayTime = 60.0f;      // before a computer player goes on for somebody
 
 private:
     // Someone who makes a word.
@@ -76,9 +84,12 @@ private:
     void Emit(SEvent event);
     // An event after which the players have something to see before the next decision.
     void Decide(SEvent event);
-    bool IsPerson(int iOwner) const { return m_core.RetStart().aSeats[iOwner].bPerson; }
+    void Check();
+    bool IsPerson(int iOwner) const { return m_core.RetGame().RetIsPerson(iOwner); }
     bool RetEveryoneReady() const;
 
+    void SetUpPlayers();
+    void UpdatePlayers();
     void UpdateTurn();
     void UpdateVotes(float fDeltaTime);
     void MoveArtificialPlayer();
@@ -86,6 +97,7 @@ private:
     void OpenBackups();
     void UpdateBackups(float fDeltaTime);
     void DealLetters();
+    void BeginWords();
     void UpdateWords(float fDeltaTime);
     void Answer(SWriter& writer, std::string sWord, int iMilliseconds);
     void HurryArtificialPlayers();
@@ -111,6 +123,8 @@ private:
     std::array<float, game::kMaxOwners> m_afVoteDelay{};  // the computer players', once the people have voted
     bool m_bVoteDelays = false;
     float m_fVoted = 0.0f;
+    std::array<bool, game::kMaxOwners> m_abAway{};
+    std::array<float, game::kMaxOwners> m_afAway{};  // for how long
 
     EPhase m_ePhase = EPhase::None;
     float m_fBackups = 0.0f;  // left of the window

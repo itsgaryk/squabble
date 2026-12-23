@@ -397,7 +397,7 @@ void RecordStatistics() {
     }
     for (const SQuarrelSideUi& s : q.sides) {
         const int score = game::CWordList::RetScoreForWord(s.word);
-        if (IsLocal(s.owner)) CPlayerProfile::RetAchievements().OnWord(s.word);
+        if (IsLocal(s.owner) && !IsOnline()) CPlayerProfile::RetAchievements().OnWord(s.word);
         RecordWord(s.owner, s.word);
         data.SetGameReviewStat(E::AverageAnswerTime, s.owner, static_cast<int>(s.time * kReviewTimeScale));
         if (q.multi) data.AddWordIQSample(s.owner, best, score);
@@ -406,7 +406,7 @@ void RecordStatistics() {
     if (q.multi) return;
     for (const game::SOnlookerWord& w : q.result.aOnlookers) {
         if (w.sWord.empty()) continue;
-        if (IsLocal(w.iOwner)) CPlayerProfile::RetAchievements().OnWord(w.sWord);
+        if (IsLocal(w.iOwner) && !IsOnline()) CPlayerProfile::RetAchievements().OnWord(w.sWord);
         data.SetGameReviewStat(E::QuarrelPoints, w.iOwner, static_cast<int>(static_cast<float>(w.iScore) * kOnlookerShare));
         if (w.sWord.size() < 2) continue;
         if (map.HasTerritories(w.iOwner)) {
@@ -798,7 +798,7 @@ void ApplyQuarrelResult() {
 
     // Troops beyond the winner's number change sides.
     const int prisoners = loser.troops - winner.troops;
-    if (IsLocal(winner.owner)) CPlayerProfile::RetAchievements().OnPrisoners(prisoners);
+    if (IsLocal(winner.owner) && !IsOnline()) CPlayerProfile::RetAchievements().OnPrisoners(prisoners);
     if (IsLocal(winner.owner) || IsLocal(loser.owner)) h.countPrisoners = true;
     cs.ceremonyName = RetNameInQuarrel(winner.owner);
     if (prisoners <= 0) RunCeremony("Ceremony_Transfer");

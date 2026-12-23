@@ -27,7 +27,7 @@ constexpr long kConnectTime = 15;  // seconds
 constexpr auto kPingEvery = std::chrono::seconds(10);
 constexpr auto kLongestQuiet = std::chrono::seconds(25);
 constexpr int kWaitMs = 5;  // for something to arrive, before looking for something to send
-constexpr size_t kMaxMessage = 64 * 1024;
+constexpr size_t kMaxMessage = 256 * 1024;
 constexpr char kPing[] = "ping";  // the server answers it without waking the room (server/src/room.ts)
 
 struct SMessage {

@@ -75,6 +75,7 @@ public:
     // Sets the computer opponent playing iOwner.
     void SetPlayer(int iOwner, const CPlayerArtificial& player);
     CPlayerArtificial* RetPlayer(int iOwner);
+    void RemovePlayer(int iOwner);
     // Anagram options for every quarrel (challenge minimum score, ...).
     void SetAnagramOptions(const SAnagramOptions& options) { m_anagramOptions = options; }
 

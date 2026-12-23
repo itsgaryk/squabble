@@ -27,6 +27,9 @@ bool IsOnline();
 // The setup of the match that a feed is about to start.
 SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner);
 
+// Whether a person or a computer player has that seat from now on.
+void SetOnlinePlayer(int owner, bool person);
+
 // One frame of a selecting state. True when CGame can go on: SHost::pendingMove is the move, if any.
 bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt);
 // The next move of the current player, if it has arrived: for UpdateArtificialTurn, which shows it.

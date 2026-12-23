@@ -31,7 +31,8 @@ inline constexpr size_t kMaxLooks = 64;
 struct SSeat {
     std::string sName;
     bool bPerson = false;
-    int iPersona = 0;  // of a computer player (game::EArtificialPersona)
+    // Of the computer player, or of the one who plays on when this person is gone (game::EArtificialPersona).
+    int iPersona = 0;
     bool operator==(const SSeat&) const = default;
 };
 
@@ -106,8 +107,15 @@ struct SCheckEvent {
     bool operator==(const SCheckEvent&) const = default;
 };
 
+// A computer player goes on for somebody who is gone, or the person is back.
+struct SPlayerEvent {
+    int iOwner = -1;
+    bool bPerson = false;  // who plays from now on
+    bool operator==(const SPlayerEvent&) const = default;
+};
+
 using SEvent = std::variant<SStartEvent, SMoveEvent, SBackupEvent, SRackEvent, SAnsweredEvent, SWordsEvent,
-                            SVoteEvent, SSuddenDeathEvent, SCheckEvent>;
+                            SVoteEvent, SSuddenDeathEvent, SCheckEvent, SPlayerEvent>;
 
 // ---- requests ----
 

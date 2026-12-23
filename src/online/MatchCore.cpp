@@ -196,6 +196,15 @@ bool CMatchCore::On(const SSuddenDeathEvent&) {
 
 bool CMatchCore::On(const SCheckEvent& e) { return m_eWait != EWait::Start && e.uState == RetStatePrint(); }
 
+bool CMatchCore::On(const SPlayerEvent& e) {
+    if (m_eWait != EWait::Move || e.iOwner < 0 || e.iOwner >= RetNumPlayers() || !m_start.aSeats[e.iOwner].bPerson ||
+        m_game.RetIsEliminated(e.iOwner) || m_game.RetIsPerson(e.iOwner) == e.bPerson)
+        return false;
+    m_game.SetPerson(e.iOwner, e.bPerson);
+    if (!RetNextWait()) Run();  // a computer player with nothing left to move
+    return true;
+}
+
 // ---- the game ----
 
 std::optional<EWait> CMatchCore::RetNextWait() const {
@@ -307,6 +316,7 @@ uint32_t RetGamePrint(const game::CGame& game) {
         print.Number(data.RetSpoilsOfWar(i));
         print.Byte(data.RetPowerupUsed(i) ? 1 : 0);
         print.Byte(game.RetHasVoted(i) ? 1 : 0);
+        print.Byte(game.RetIsPerson(i) ? 1 : 0);
     }
     return print.Ret();
 }

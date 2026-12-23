@@ -89,6 +89,7 @@ private:
     bool On(const SVoteEvent& e);
     bool On(const SSuddenDeathEvent& e);
     bool On(const SCheckEvent& e);
+    bool On(const SPlayerEvent& e);
 
     // Runs the game until it needs another event.
     void Run();

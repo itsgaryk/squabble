@@ -148,6 +148,20 @@ test("another member becomes the host when the host leaves", async () => {
   assert.deepEqual(await players[2].next(), [4, 0, 1]);
 });
 
+// Takes as long as the room gives them.
+test("a member that has gone quiet is out, and one that pings stays", { timeout: 60000 }, async () => {
+  const { players } = await open(2);
+  const pings = setInterval(() => players[1].socket.send("ping"), 5000);
+  const messages = [];
+  while (messages.at(-1)?.[0] !== 4) {
+    await new Promise((r) => setTimeout(r, 200));
+    messages.push(...players[1].messages.splice(0).filter((m) => m !== "pong"));
+  }
+  clearInterval(pings);
+  assert.deepEqual(messages, [[4, 0, 1]]);
+  assert.equal(await players[0].closed, 4002);
+});
+
 test("only the host can start the match", async () => {
   const { code, players } = await open(2);
   players[1].send(0xfe, 1);

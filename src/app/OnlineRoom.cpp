@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
+#include <deque>
 #include <memory>
 #include <random>
 #include <utility>
@@ -12,6 +12,7 @@
 #include "app/MatchHost.h"
 #include "app/OnlineMatch.h"
 #include "app/PlayerProfile.h"
+#include "app/Popup.h"
 #include "engine/Debug.h"
 #include "engine/PlayerName.h"
 #include "game/AIData.h"
@@ -26,14 +27,24 @@ namespace {
 // Where server/ runs.
 constexpr char kServer[] = "";
 
+// What the player has been told of the others during a match.
+struct SNews {
+    size_t events = 0;  // seen
+    std::array<bool, game::kMaxOwners> away{};
+    bool reconnecting = false;
+    std::deque<std::array<std::string, 2>> waiting;  // lines of a CPopup
+    std::unique_ptr<CPopup> popup;
+};
+
 struct SRoom {
     std::unique_ptr<online::CSession> session;
     int startWith = 0;  // people; 0: when the host says so
     std::uint32_t seed = 0;
-    bool onScreen = false;  // the match has been started here
+    std::shared_ptr<online::CFeed> onScreen;  // the match that has been started here
+    SNews news;
     bool codeShown = false;
     bool matchSet = false;
-    std::vector<online::SLobby::SPlace> computerPlayers;  // three, for as many seats as nobody takes
+    std::vector<online::SLobby::SPlace> computerPlayers;  // four: for the seats nobody takes, and for who leaves
     const char* problem = nullptr;  // why the session ended: a text's key
 };
 
@@ -76,21 +87,32 @@ const char* ProblemText(online::ESessionEnd end) {
     return "Squabble_Online_ConnectionLost";
 }
 
-// Three of the nine, by chance: the cast of a quick match. Nothing a match depends on is drawn here.
+// Four of the nine, by chance: the cast of a quick match. Nothing a match depends on is drawn here.
 std::vector<online::SLobby::SPlace> DrawComputerPlayers() {
     std::array<int, 9> personas{};
     for (int i = 0; i < 9; ++i) personas[static_cast<size_t>(i)] = i + 1;
     std::shuffle(personas.begin(), personas.end(), std::mt19937(std::random_device{}()));
     std::vector<online::SLobby::SPlace> places;
-    for (int i = 0; i < 3; ++i) places.push_back({-1, "", personas[static_cast<size_t>(i)]});
+    for (int i = 0; i < 4; ++i) places.push_back({-1, "", personas[static_cast<size_t>(i)]});
     return places;
 }
 
-void Enter(const std::string& url) {
+// The room of the last match, with this copy's token. With them the player gets back in.
+online::CSession::SRoomKey RetLastRoom() {
+    const std::string saved = CPlayerProfile::RetOnlineRoom();
+    const size_t space = saved.find(' ');
+    if (space == saved.npos) return {};
+    return {saved.substr(0, space), saved.substr(space + 1)};
+}
+
+void Enter(online::CSession::SRoomKey room) {
     COnlineRoom::Leave();
     SRoom& r = R();
     r.computerPlayers = DrawComputerPlayers();
-    r.session = std::make_unique<online::CSession>(std::make_unique<online::CWebSocket>(url),
+    const auto connect = [server = Choice().server](const std::string& path) -> std::unique_ptr<online::IConnection> {
+        return std::make_unique<online::CWebSocket>(server + path);
+    };
+    r.session = std::make_unique<online::CSession>(connect, std::move(room),
                                                    CPlayerProfile::RetChosenName(), RetOnlineMatchData(),
                                                    CGameGlobals::RetWordList(), MakeArtificialPlayer);
 }
@@ -101,9 +123,55 @@ bool SetMatch() {
                                  R().computerPlayers, c.players);
 }
 
+void Tell(const char* title, const char* text, const std::string& name) {
+    const auto& texts = CGameGlobals::RetGameText();
+    std::string line = texts.get(title);
+    if (const size_t at = line.find("%s"); at != line.npos) line.replace(at, 2, name);
+    Log(line);
+    R().news.waiting.push_back({line, texts.get(text)});
+}
+
+// Who has gone, who is back, and this copy's own connection.
+void UpdateNews(float dt) {
+    SNews& n = R().news;
+    const online::CSession& s = *R().session;
+    if (n.popup && !n.popup->Update(dt)) n.popup.reset();
+    if (std::exchange(n.reconnecting, s.RetIsReconnecting()) != s.RetIsReconnecting()) {
+        n.waiting.clear();
+        if (n.popup) n.popup->Close();
+        if (n.reconnecting) Tell("Squabble_Online_Reconnecting", "Squabble_Online_Reconnecting2", "");
+        else Tell("Squabble_Online_Connected", "Squabble_Online_Connected2", "");
+    }
+    const int local = R().onScreen->RetOwner();
+    const auto name = [&](int seat) {
+        return RetSeatName(s.RetLobby().aPlaces[static_cast<size_t>(seat)].sName, seat);
+    };
+    const std::vector<online::SEvent>& events = s.RetEvents();
+    n.events = std::min(n.events, events.size());
+    for (; n.events < events.size(); ++n.events) {
+        const auto* player = std::get_if<online::SPlayerEvent>(&events[n.events]);
+        if (!player || player->iOwner == local || s.RetMatchOver()) continue;
+        if (player->bPerson) Tell("Squabble_Online_Back", "Squabble_Online_Back2", name(player->iOwner));
+        else Tell("Squabble_Online_Left", "Squabble_Online_Left2", name(player->iOwner));
+    }
+    for (int seat = 0; seat < static_cast<int>(s.RetLobby().aPlaces.size()) && !n.reconnecting; ++seat) {
+        const bool away = !s.RetIsHere(seat);
+        if (std::exchange(n.away[static_cast<size_t>(seat)], away) == away || s.RetMatchOver()) continue;
+        if (away && !s.RetHasLeft(seat)) Tell("Squabble_Online_Away", "Squabble_Online_Away2", name(seat));
+        else if (!away && s.RetFeed()->RetMatch().RetGame().RetIsPerson(seat))
+            Tell("Squabble_Online_Back", "Squabble_Online_Back2", name(seat));
+    }
+    XBJam::CRenderManager* rm = CGameGlobals::RetRenderManager();
+    if (n.popup || n.waiting.empty() || !rm || !CGameGlobals::RetMenuFont()) return;
+    n.popup = std::make_unique<CPopup>(*rm, n.waiting.front()[0], n.waiting.front()[1]);
+    if (n.reconnecting) n.popup->SetShowTime(online::CSession::kKeepTrying);  // until it is closed
+    n.waiting.pop_front();
+}
+
 void ShowMatch() {
     SRoom& r = R();
-    r.onScreen = true;
+    r.onScreen = r.session->RetFeed();
+    CPlayerProfile::SetOnlineRoom(r.session->RetCode() + " " + r.session->RetToken());
     if (ui::CFrontEnd* fe = CFrontEndHost::RetFrontEnd()) {
         ui::SFrontEndState& s = fe->State();
         s.rankedMatch = false;
@@ -121,7 +189,7 @@ void ShowMatch() {
 void COnlineRoom::SetServer(const std::string& url) { Choice().server = url; }
 
 void COnlineRoom::Create(const std::string& level, int players, int people, std::uint32_t seed) {
-    Enter(online::CSession::RetCreateUrl(Choice().server));
+    Enter({});
     SChoice& c = Choice();
     c.level = level;
     if (players > 0) c.players = players;
@@ -129,10 +197,13 @@ void COnlineRoom::Create(const std::string& level, int players, int people, std:
     R().seed = seed;
 }
 
-void COnlineRoom::Join(const std::string& code) { Enter(online::CSession::RetJoinUrl(Choice().server, code)); }
+void COnlineRoom::Join(const std::string& code) {
+    const online::CSession::SRoomKey last = RetLastRoom();
+    Enter({code, code == last.sCode ? last.sToken : std::string()});
+}
 
 void COnlineRoom::Leave() {
-    const bool onScreen = R().onScreen;
+    const bool onScreen = R().onScreen != nullptr;
     R() = SRoom{};
     if (onScreen && match::IsOnline()) CMatchHost::Stop();
 }
@@ -178,24 +249,30 @@ void COnlineRoom::Update(float dt) {
             if (r.startWith > 0 && r.session->RetNumPeople() >= r.startWith) StartMatch();
             return;
         case online::ESessionState::Playing:
-            if (!r.onScreen) ShowMatch();
+            // It is another feed when the match has gone on for long without this copy.
+            if (r.onScreen != r.session->RetFeed()) ShowMatch();
+            if (r.session) UpdateNews(dt);
             return;
-        case online::ESessionState::Ended:
+        case online::ESessionState::Ended: {
             r.problem = ProblemText(r.session->RetEnd());
             Log("Out of the room: " + CGameGlobals::RetGameText().get(r.problem));
+            // The screen may still be on its way to the end of a match that is over.
+            const bool over = r.session->RetMatchOver();
             r.session.reset();
-            // A match that is over keeps its last screen.
-            if (r.onScreen && match::IsOnline() && CMatchHost::RetPhase() == EMatchPhase::Playing) {
+            r.news = SNews{};
+            if (!over && r.onScreen && match::IsOnline()) {
                 CMatchHost::Stop();
                 OnMatchLeft(true);
             }
             return;
+        }
     }
 }
 
 void COnlineRoom::OnMatchLeft(bool again) {
     SRoom& r = R();
-    r.onScreen = false;
+    r.onScreen.reset();
+    r.news = SNews{};
     ui::CFrontEnd* fe = CFrontEndHost::RetFrontEnd();
     if (again && (r.problem || (r.session && r.session->ReturnToLobby()))) {
         if (fe) fe->ReturnFromMatch();
