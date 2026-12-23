@@ -259,6 +259,16 @@ void CMainMenuScene::OnTransitionEnd(int type) {
     }
 }
 
+// 0x82146f20. Achievements and Unlock Full Game open a screen of the console's over the menu, so the
+// other buttons stay where they are: nothing would bring them back. The rest of the original's
+// function checks who is signed in to Xbox Live.
+bool CMainMenuScene::HandlePress(CButton* button, int user) {
+    (void)user;
+    const int pressed = RetButtonIndex(button);
+    SetDisassembleOnPress(pressed != 3 && pressed != 5);
+    return false;
+}
+
 // 0x821525c8
 void CMainMenuScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
@@ -444,6 +454,14 @@ void CPauseScene::OnTransitionStart(int type) {
         mbSlideTitle = false;
         StartSlideIn();
     }
+}
+
+// 0x821533c8, as the main menu's: Unlock Full Game and Achievements leave the menu up.
+bool CPauseScene::HandlePress(CButton* button, int user) {
+    (void)user;
+    const int pressed = RetButtonIndex(button);
+    SetDisassembleOnPress(pressed != 2 && pressed != 4);
+    return false;
 }
 
 // 0x82147aa8
