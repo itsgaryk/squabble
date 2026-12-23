@@ -18,6 +18,7 @@
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
+#include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
 #include "engine/Globals.h"
 #include "engine/System.h"
@@ -527,6 +528,16 @@ TEST(WordsMarkedOffensiveCount) {
     Type("rube");
     CHECK(q.submitted);
     CHECK_EQ(q.sides[0].word, std::string("rube"));
+    Shutdown();
+}
+
+// The info bar names the words that the letters make, also for the tutorial's sorted letters.
+TEST(AnagramLineNamesTheWords) {
+    if (!HaveAssets("AnagramLineNamesTheWords")) return;
+    CHECK(Boot());
+    CHECK_EQ(app::match::RetAnagramLine("aemnpsty"), std::string("The anagram was PAYMENTS."));
+    CHECK_EQ(app::match::RetAnagramLine("stragint"), std::string("The anagrams were RATTINGS and STARTING."));
+    CHECK_EQ(app::match::RetAnagramLine("adeegnrs"), std::string("The anagrams were DERANGES, GRANDEES and GRENADES."));
     Shutdown();
 }
 
