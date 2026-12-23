@@ -427,7 +427,7 @@ float RunQuarrelTo(EQuarrelState state) {
 void Type(const std::string& word) {
     SInput in;
     in.typed = word;
-    in.enter = true;
+    in.a = in.enter = true;  // the Enter key is the pad's A as well
     app::match::UpdateQuarrel(in, 1.0f / 60);
 }
 
@@ -496,6 +496,38 @@ TEST(QuarrelFlagsStandBesideTheRows) {
     CHECK(is(QuarrelFlagOffset({1, 0, 2}, {0, 0, 5}), 6.0f, 0.0f));
     CHECK(is(QuarrelFlagOffset({5, 0, 0}, {2, 0, 1}), 0.0f, 6.0f));
     CHECK(is(QuarrelFlagOffset({2, 0, 1}, {5, 0, 0}), 0.0f, -6.0f));
+}
+
+// Enter submits the word as it is, with troops and letters to spare and the cursor on one of them.
+TEST(EnterAddsNoLetter) {
+    if (!HaveAssets("EnterAddsNoLetter")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    SQuarrelUi& q = Quarrel();
+    q.rack = "tacsoner";
+    q.entry.Reset(q.rack, game::kMaxTroops);
+    q.entry.SetCursor(7);
+    Type("cat");
+    CHECK(q.submitted);
+    CHECK_EQ(q.sides[0].word, std::string("cat"));
+    Shutdown();
+}
+
+// The original takes every word of its list, also those marked as offensive.
+TEST(WordsMarkedOffensiveCount) {
+    if (!HaveAssets("WordsMarkedOffensiveCount")) return;
+    CHECK(Boot());
+    CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    SQuarrelUi& q = Quarrel();
+    q.rack = "rbutseon";
+    q.entry.Reset(q.rack, game::kMaxTroops);
+    CHECK(app::CGameGlobals::RetWordList().IsOffensive("rube"));
+    Type("rube");
+    CHECK(q.submitted);
+    CHECK_EQ(q.sides[0].word, std::string("rube"));
+    Shutdown();
 }
 
 // Holding B takes out a letter, half a second later the next, and then twenty a second.

@@ -533,6 +533,40 @@ TEST(SdlTypedLettersReachTheManager) {
     CHECK_EQ(int(VirtualKeyFor(SDL_SCANCODE_F7, SDLK_F7)), 0);
 }
 
+// Enter is the A button and a key stroke of its own. The game has to see both in one frame, also
+// when a slow frame has left more key strokes than one frame reads.
+TEST(SdlEnterArrivesWithItsButton) {
+    SdlRig r;
+    r.input->SetActivePad(0);
+    for (SDL_Keycode key : {SDLK_C, SDLK_A, SDLK_T}) {
+        r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_C, key));
+        r.dev->HandleEvent(KeyEvent(false, SDL_SCANCODE_C, key));
+    }
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_RETURN));
+    r.input->Update();
+    CHECK(!r.input->IsButtonDown(INPUT_BUTTON_A));
+    CHECK(!r.input->IsButtonDown(INPUT_KEY_ENTER));
+    r.input->Update();
+    CHECK(r.input->IsButtonPressed(INPUT_BUTTON_A));
+    CHECK(r.input->IsButtonPressed(INPUT_KEY_ENTER));
+}
+
+// The key goes down as the second key stroke of a frame and comes up as the first of another.
+TEST(SdlEnterCanBePressedAgain) {
+    SdlRig r;
+    r.input->SetActivePad(0);
+    for (int press = 0; press < 3; ++press) {
+        r.dev->HandleEvent(KeyEvent(false, SDL_SCANCODE_T, SDLK_T));
+        r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_RETURN));
+        r.input->Update();
+        CHECK(r.input->IsButtonPressed(INPUT_KEY_ENTER));
+        r.input->Update();
+        r.dev->HandleEvent(KeyEvent(false, SDL_SCANCODE_RETURN));
+        r.input->Update();
+        CHECK(!r.input->IsButtonDown(INPUT_KEY_ENTER));
+    }
+}
+
 TEST(SdlFakeGamepadMergesWithKeyboard) {
     SdlRig r;
     SGamepadSnapshot s;

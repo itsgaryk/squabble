@@ -177,6 +177,12 @@ void CSdlInputDevices::BeginFrame() {
         events.swap(mQueue);
     }
     for (const auto& e : events) HandleEvent(*e);
+
+    // One key stroke is read per pad and frame. After a slow frame Enter may have to wait its turn,
+    // and its pad button waits with it: the game must see both at once to know it is Enter.
+    mEnterWaits = false;
+    for (std::size_t i = kMaxPads; i < mKeystrokes.size(); ++i)
+        mEnterWaits |= mKeystrokes[i].virtualKey == VKEY_RETURN && mKeystrokes[i].flags == KEYSTROKE_KEYDOWN;
 }
 
 void CSdlInputDevices::OpenGamepad(std::uint32_t joystickId) {
@@ -322,6 +328,7 @@ void CSdlInputDevices::HandleEvent(const SDL_Event& event) {
 void CSdlInputDevices::ApplyKeyboard(SPadRawState& state) const {
     for (const SKeyBinding& b : DefaultKeyBindings()) {
         if (!mHeldKeys.count(b.scancode)) continue;
+        if (mEnterWaits && (b.scancode == SDL_SCANCODE_RETURN || b.scancode == SDL_SCANCODE_KP_ENTER)) continue;
         state.buttons |= b.xinputButton;
         if (b.trigger == 1) state.leftTrigger = 255;
         if (b.trigger == 2) state.rightTrigger = 255;

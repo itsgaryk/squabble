@@ -263,9 +263,10 @@ void UpdateBackupWindow(SInput& in, float dt) {
 
 // ---- the words ----
 
+// 0x821e6590, 0x821e6c04: any word of the list, the rude ones too. Those are only kept off the
+// rack and out of the computer players' words.
 bool ValidWord(const std::string& word) {
-    game::CWordList& list = CGameGlobals::RetWordList();
-    return !word.empty() && list.IsValidWord(word) && !list.IsOffensive(word);
+    return !word.empty() && CGameGlobals::RetWordList().IsValidWord(word);
 }
 
 // The word that the tutorial has its player make (0x8284811c).
@@ -585,6 +586,9 @@ void HandleWordEntry(SInput& in, float dt) {
         else in.ltHeld = in.rtHeld = true;  // nothing to say: concede
     }
     ui::CWordEntry& e = q.entry;
+    // The Enter key is also the pad's A. Here it submits the word (0x821e630c) and must not add the
+    // letter under the cursor to it first.
+    if (in.enter) in.a = false;
     for (char c : in.typed) AddLetter(e.AddLetter(c));
     HandlePointer(in);
     if (HeldAgain(q.cursorRepeat, in.dx != 0, in.heldX != 0, kCursorDelay, kCursorRate, dt)) {
