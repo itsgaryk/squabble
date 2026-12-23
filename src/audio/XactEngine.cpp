@@ -387,7 +387,7 @@ std::shared_ptr<SoundBank> Engine::CreateSoundBank(std::shared_ptr<const SoundBa
     return std::shared_ptr<SoundBank>(new SoundBank(*this, std::move(data)));
 }
 
-void Engine::AddWaveBank(std::shared_ptr<const WaveBankData> bank) {
+void Engine::AddWaveBank(std::shared_ptr<WaveBankData> bank) {
     if (bank) waveBanks_[bank->name] = std::move(bank);
 }
 
@@ -442,8 +442,8 @@ float Engine::GetGlobalVariable(uint16_t index) const { return index < globals_.
 WaveHandle Engine::FindWave(const SoundBankData& bank, const WaveRef& ref) const {
     if (ref.bank < 0 || size_t(ref.bank) >= bank.waveBanks.size()) return nullptr;
     auto it = waveBanks_.find(bank.waveBanks[size_t(ref.bank)]);
-    if (it == waveBanks_.end() || ref.index < 0 || size_t(ref.index) >= it->second->waves.size()) return nullptr;
-    return it->second->waves[size_t(ref.index)];
+    if (it == waveBanks_.end() || ref.index < 0) return nullptr;
+    return it->second->RetWave(size_t(ref.index));
 }
 
 float Engine::CategoryVolumeDb(int category) const {

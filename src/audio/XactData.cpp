@@ -251,6 +251,18 @@ std::shared_ptr<SoundBankData> ParseSoundBank(std::string_view text, std::string
     return sb;
 }
 
+WaveHandle WaveBankData::RetWave(size_t i) {
+    if (i >= waves.size()) return nullptr;
+    if (!waves[i] && load) {
+        tried_.resize(waves.size());
+        if (!tried_[i]) {
+            tried_[i] = true;
+            waves[i] = load(i);
+        }
+    }
+    return waves[i];
+}
+
 std::optional<WaveBankFile> ParseWaveBank(std::string_view text, std::string* error) {
     auto root = Load(text, "squabble-xact-wavebank", error);
     if (!root) return std::nullopt;
