@@ -15,6 +15,7 @@
 #include "app/Popup.h"
 #include "engine/Debug.h"
 #include "engine/PlayerName.h"
+#include "engine/ServerAddress.h"
 #include "game/AIData.h"
 #include "game/ChallengeData.h"
 #include "ui/FrontEnd.h"
@@ -23,9 +24,6 @@
 namespace app {
 
 namespace {
-
-// Where server/ runs.
-constexpr char kServer[] = "";
 
 // What the player has been told of the others during a match.
 struct SNews {
@@ -50,7 +48,7 @@ struct SRoom {
 
 // What the host chose, kept from room to room.
 struct SChoice {
-    std::string server = kServer;
+    std::string server = XBJam::kDefaultServer;
     int map = 0;  // ui::LevelNameForMap
     int players = 2;
     std::string level;  // named on the command line
@@ -186,7 +184,11 @@ void ShowMatch() {
 
 }  // namespace
 
-void COnlineRoom::SetServer(const std::string& url) { Choice().server = url; }
+void COnlineRoom::SetServer(const std::string& url) {
+    const std::string address = XBJam::CleanServerAddress(url);
+    if (address.empty()) Log("Not a server's address: " + url);
+    else Choice().server = address;
+}
 
 void COnlineRoom::Create(const std::string& level, int players, int people, std::uint32_t seed) {
     Enter({});

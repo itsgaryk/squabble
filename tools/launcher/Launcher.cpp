@@ -22,6 +22,7 @@
 #include "Resource.h"
 #include "core/Install.h"
 #include "engine/PlayerName.h"
+#include "engine/ServerAddress.h"
 #include "engine/TitleStorage.h"
 #include "platform/Platform.h"
 
@@ -135,6 +136,28 @@ void SaveName() {
     else SetStatus(L"Your name could not be saved in\n" + (g_userFolder / L"save").wstring());
 }
 
+// ---- the server for online matches ----
+
+void ShowServer(const std::string& address) {
+    SetDlgItemTextW(g_dialog, IDC_SERVER, Widen(XBJam::ShownServerAddress(address)).c_str());
+}
+
+// Only another one than the default is saved, so that a later build can move the default.
+std::string LoadServer() {
+    const std::string address = XBJam::CleanServerAddress(Narrow(ReadSetting(L"Server")));
+    return address.empty() ? XBJam::kDefaultServer : address;
+}
+
+// Saves what was typed and shows it cleaned up. What can't be an address is put back as it was.
+void SaveServer() {
+    const std::string address = XBJam::CleanServerAddress(Narrow(TextOf(IDC_SERVER)));
+    const std::string saved = LoadServer();
+    if (!address.empty() && address != saved)
+        WriteSetting(L"Server", address == XBJam::kDefaultServer ? std::wstring() : Widen(address));
+    if (address.empty()) MessageBeep(MB_ICONWARNING);
+    ShowServer(address.empty() ? saved : address);
+}
+
 // ---- display choices ----
 
 int SelectedMode() { return int(SendDlgItemMessageW(g_dialog, IDC_MODE, CB_GETCURSEL, 0, 0)); }
@@ -232,6 +255,8 @@ void SetState(State state) {
     EnableWindow(GetDlgItem(g_dialog, IDC_BROWSE), idle);
     EnableWindow(GetDlgItem(g_dialog, IDC_PLAY), state == State::Ready);
     EnableWindow(GetDlgItem(g_dialog, IDC_NAME), state != State::Playing);
+    EnableWindow(GetDlgItem(g_dialog, IDC_SERVER), state != State::Playing);
+    EnableWindow(GetDlgItem(g_dialog, IDC_SERVER_DEFAULT), state != State::Playing);
     EnableWindow(GetDlgItem(g_dialog, IDC_MODE), state != State::Playing);
     EnableWindow(GetDlgItem(g_dialog, IDC_RESOLUTION), state != State::Playing && SelectedMode() != kBorderless);
     ShowWindow(GetDlgItem(g_dialog, IDC_PROGRESS), importing ? SW_SHOW : SW_HIDE);
@@ -373,11 +398,13 @@ void Browse() {
 
 void Play() {
     SaveName();
+    SaveServer();
     SaveDisplay();
     const Size size = SelectedSize();
     const fs::path game = g_programFolder / L"squabble.exe", log = g_userFolder / L"squabble.log";
     std::wstring command = L"\"" + game.wstring() + L"\" --display " + kModes[SelectedMode()].name +
-                           L" --resolution " + std::to_wstring(size.w) + L"x" + std::to_wstring(size.h);
+                           L" --resolution " + std::to_wstring(size.w) + L"x" + std::to_wstring(size.h) +
+                           L" --online-server " + Widen(LoadServer());
     _wputenv_s(L"SQUABBLE_ASSETS", g_assets.c_str());
 
     SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
@@ -437,6 +464,7 @@ void Close() {
         return;
     }
     SaveName();
+    SaveServer();
     SaveDisplay();
     g_closing = true;
     g_cancel = true;
@@ -452,6 +480,8 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
         SendDlgItemMessageW(dialog, IDC_NAME, EM_LIMITTEXT, XBJam::kMaxPlayerName, 0);
         SendDlgItemMessageW(dialog, IDC_NAME, EM_SETCUEBANNER, TRUE, LPARAM(L"Player 1"));
         LoadName();
+        SendDlgItemMessageW(dialog, IDC_SERVER, EM_LIMITTEXT, 200, 0);
+        ShowServer(LoadServer());
         CheckInstalled();
         return TRUE;
     case WM_ACTIVATE:
@@ -485,6 +515,13 @@ INT_PTR CALLBACK DialogProc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
         case IDCANCEL: Close(); return TRUE;
         case IDC_NAME:
             if (HIWORD(wp) == EN_KILLFOCUS) SaveName();
+            return TRUE;
+        case IDC_SERVER:
+            if (HIWORD(wp) == EN_KILLFOCUS) SaveServer();
+            return TRUE;
+        case IDC_SERVER_DEFAULT:
+            ShowServer(XBJam::kDefaultServer);
+            SaveServer();
             return TRUE;
         case IDC_MODE:
             if (HIWORD(wp) == CBN_SELCHANGE) {
