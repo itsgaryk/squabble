@@ -9,7 +9,9 @@ No game data is included. You need your own copy of Quarrel for Xbox 360.
    later builds find the converted data again.
 3. Type the name you want in the game, if you like. The Settings menu in the
    game changes the same name.
-4. Choose how the game is shown (a window, full screen or borderless full
+4. Leave the server for online matches as it is, unless you and your friends use
+   one of your own. Everybody in a match needs the same. Default puts ours back.
+5. Choose how the game is shown (a window, full screen or borderless full
    screen) and the resolution, then press Play.
 
 F11 in the game switches between window and full screen.

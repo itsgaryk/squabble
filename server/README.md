@@ -22,6 +22,11 @@ squabble --online-server ws://127.0.0.1:8787 --online-create Q1_Forest_2Player  
 squabble --online-server ws://127.0.0.1:8787 --online-join BCDFGH
 ```
 
+## Your own server
+
+`npm run deploy` puts it in your own Cloudflare account and shows its address. Put that in the launcher's Server
+box, or start the game with `--online-server <address>`. Everybody in a match needs the same.
+
 ## Messages
 
 A room is a WebSocket: `/v1/new` for a new one, `/v1/join/<code>` for one that exists. Refusals are HTTP statuses:

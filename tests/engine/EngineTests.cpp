@@ -16,6 +16,7 @@
 #include "engine/Globals.h"
 #include "engine/Random.h"
 #include "engine/SceneStack.h"
+#include "engine/ServerAddress.h"
 #include "engine/Storage.h"
 #include "engine/System.h"
 #include "engine/TitleStorage.h"
@@ -482,6 +483,21 @@ void TestTitleStorage() {
     CHECK(!storage.Read(0, 0).has_value());
     fs::remove_all(folder);
 }
+
+void TestServerAddress() {
+    using XBJam::CleanServerAddress;
+    CHECK(CleanServerAddress(" ") == XBJam::kDefaultServer);
+    CHECK(CleanServerAddress(XBJam::kDefaultServer) == XBJam::kDefaultServer);
+    CHECK(CleanServerAddress(XBJam::ShownServerAddress(XBJam::kDefaultServer)) == XBJam::kDefaultServer);
+    CHECK(CleanServerAddress(" https://Rooms.Example.com/ ") == "wss://rooms.example.com");
+    CHECK(CleanServerAddress("rooms.example.com:8443/quarrel") == "wss://rooms.example.com:8443/quarrel");
+    CHECK(CleanServerAddress("ws://127.0.0.1:8787") == "ws://127.0.0.1:8787");
+    CHECK(CleanServerAddress("http://192.168.0.2:8787/") == "ws://192.168.0.2:8787");
+    CHECK(XBJam::ShownServerAddress("ws://192.168.0.2:8787") == "ws://192.168.0.2:8787");
+    // Nothing that means something on a command line or to curl.
+    for (const char* bad : {"https://", "a\" --quit", "-x", "me@example.com", "file:///etc/passwd", "a?b", "a#b", "a%20b"})
+        CHECK(CleanServerAddress(bad).empty());
+}
 } // namespace
 
 int main() {
@@ -498,6 +514,7 @@ int main() {
     TestRandom();
     TestTitleStorage();
     TestStorage();
+    TestServerAddress();
     std::printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

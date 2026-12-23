@@ -9,3 +9,5 @@
 #define IDC_NOTE 1007
 #define IDC_PLAY 1008
 #define IDC_NAME 1009
+#define IDC_SERVER 1010
+#define IDC_SERVER_DEFAULT 1011
