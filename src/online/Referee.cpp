@@ -115,6 +115,7 @@ void CReferee::SetUpPlayers() {
 void CReferee::SetAway(int iOwner, bool bAway) {
     if (iOwner < 0 || iOwner >= game::kMaxOwners) return;
     m_abAway[iOwner] = bAway;
+    m_bClockTold = false;  // who comes back has no clock
     if (!bAway) m_abReplaced[iOwner] = false;
 }
 
@@ -129,7 +130,9 @@ void CReferee::UpdatePause() {
     }
     if (m_iPausedBy >= 0 && (!IsPerson(m_iPausedBy) || m_core.RetGame().RetIsEliminated(m_iPausedBy))) m_iPausedBy = -1;
     pause.iPausedBy = m_iPausedBy;
-    if (pause != m_core.RetPause()) Emit(pause);
+    if (pause == m_core.RetPause()) return;
+    Emit(pause);
+    m_bClockTold = false;
 }
 
 // Between the moves, when nobody but the current player has anything to do.
@@ -161,6 +164,8 @@ void CReferee::Check() {
     Emit(SCheckEvent{m_core.RetStatePrint()});
     m_uDecided = static_cast<uint32_t>(m_aEvents.size());
     m_fShown = m_fOpen = 0.0f;
+    m_fClock = kTurnTime;
+    m_bClockTold = false;
 }
 
 bool CReferee::RetEveryoneReady() const {
@@ -282,11 +287,13 @@ void CReferee::Update(float fDeltaTime) {
     if (bReady) m_fOpen += fDeltaTime;
     switch (m_core.RetWait()) {
     case EWait::Move:
+        if (bReady) UpdateClock(fDeltaTime);
         UpdateVotes(fDeltaTime);
         if (bReady && m_core.RetWait() == EWait::Move) UpdateTurn();
         break;
     case EWait::Quarrel:
     case EWait::SuddenDeath:
+        if (m_ePhase == EPhase::Words && bReady) UpdateClock(fDeltaTime);
         if (m_ePhase == EPhase::Words || bReady) UpdateQuarrel(fDeltaTime);
         break;
     case EWait::Winner:
@@ -327,6 +334,17 @@ void CReferee::UpdateVotes(float fDeltaTime) {
     if (m_fVoted <= kSuddenDeathWait) return;
     m_bVoteDelays = false;
     Decide(SSuddenDeathEvent{});
+}
+
+void CReferee::UpdateClock(float fDeltaTime) {
+    if (!m_bClockTold) {
+        m_bClockTold = true;
+        Emit(SClockEvent{Milliseconds(m_fClock)});
+        return;
+    }
+    const game::CGame& game = m_core.RetGame();
+    const bool bFast = m_core.RetWait() == EWait::Move && game.RetMap().IsTurnOver(game.RetCurrentPlayer());
+    m_fClock = std::max(0.0f, m_fClock - fDeltaTime * (bFast ? kFastClock : 1.0f));
 }
 
 void CReferee::UpdateTurn() {
@@ -416,6 +434,8 @@ void CReferee::DealLetters() {
     Emit(SRackEvent{game::CQuarrel::GenerateRack(m_words, m_random, m_core.RetGame().RetAnagramOptions())});
     m_uDecided = static_cast<uint32_t>(m_aEvents.size());
     m_fShown = m_fOpen = 0.0f;
+    m_fClock = kTurnTime;
+    m_bClockTold = false;
     BeginWords();
 }
 

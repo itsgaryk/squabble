@@ -217,7 +217,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     if (!g || paused) {
         m.visible = false;
         m.matchOver = g && g->RetState() == EGameState::Finished;
-        m.paused = g && paused && !m.matchOver;
+        m.paused = g && paused && !m.matchOver && !IsOnline();  // the online menu says who paused
         if (m.matchOver) BuildAvatarHud(m);
         return;
     }
@@ -246,7 +246,8 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         m.cursor = h.cursor;
         m.promptTransfer = select == ESelect::Transfer && IsLocal(current);
         SetArrows(m, select);
-        if (h.turnTimer.RetState() != audio::CTimerSounds::EState::Idle)
+        // Online it is full until everybody is ready.
+        if (h.turnTimer.RetState() != audio::CTimerSounds::EState::Idle || (IsOnline() && h.setup.timer))
             m.timer = std::max(0.0f, h.turnTimer.RetTimeLeft());
         if (IsLocal(current)) {  // 0x8218daa8
             const bool nothingLeft = g->RetMap().IsTurnOver(current) && !g->RetIsChallengeMode();
@@ -358,7 +359,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
         h.cursor = -1;
         break;
     case EGameState::SelectingTerritory:
-        if (prev == EGameState::Transfer && h.troopsMoved != 0) ResetTurnTimer();
+        if (prev == EGameState::Transfer && h.troopsMoved != 0 && !h.clockTold) ResetTurnTimer();
         // The selector is on the squad that was picked (CMap +0x2c), or on the one just taken (0x821bcfb0).
         if (h.source >= 0 && !h.cursorByMouse) {
             const game::CGame* g = Game();
@@ -601,7 +602,7 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     h.askedMove.reset();
     h.askedPause = h.waited = 0.0f;
     h.pausedOnline = false;
-    h.turnTimeUp = false;
+    h.turnTimeUp = h.clockTold = false;
     h.playAgainOpened = false;
     h.delay = 0.0f;
     h.clock = 0.0f;
@@ -638,6 +639,7 @@ void CMatchHost::Stop() {
     // The level stays loaded here, so they are stopped by hand.
     CGameAudio::OnGameEnded();
     h.turnTimer.Stop();
+    h.quarrel.timer.Stop();
     h.active = false;
     h.phase = EMatchPhase::None;
     if (h.hud) h.hud->Hide();
@@ -785,6 +787,7 @@ void CMatchHost::Update(float dt) {
         }
     }
     BuildHud(TerritoriesOnScreen(), menu);
+    ShowBadgeLights(!menu || !IsOnline());
     if (h.hud) h.hud->Sync(h.model, dt);
     if (h.fx) h.fx->SetShown(!menu);
     UpdateCeremonyFx(dt);

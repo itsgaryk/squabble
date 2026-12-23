@@ -334,6 +334,11 @@ void CStarGlow::FadeOut() {
     mfTime = 0.0f;
 }
 
+void CStarGlow::SetShown(bool shown) {
+    CheckExists();
+    for (int i = 0; i < 3; ++i) Layer(i).SetVisible(shown);
+}
+
 bool CStarGlow::Update(float dt) {
     CheckExists();
     mfTime += dt;
@@ -413,6 +418,11 @@ void CHudIndicator::SetVisible(bool visible) {
     CheckExists();
     mpBadge->SetVisible(visible);
     mpRing->SetVisible(visible && (meState == kAppear || meState == kPulse || meState == kLeave));
+}
+
+void CHudIndicator::SetShown(bool shown) {
+    CheckExists();
+    mpGroup->SetVisible(shown);
 }
 
 void CHudIndicator::SetColour(int colour) {

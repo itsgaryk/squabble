@@ -320,7 +320,6 @@ void BeginWords() {
         q.timer.Reset(kTimeLimit);
         q.timer.Start();
     }
-    if (IsOnline()) h.feed->Ready(*Game());  // the time runs from here
     if (h.autoplay && (q.localSide >= 0 || q.onlookerOwner >= 0)) {
         game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
         if (p)
@@ -365,7 +364,8 @@ void UpdateAnswers(float dt) {
     for (size_t i = 0; i < q.sides.size(); ++i) {
         SQuarrelSideUi& s = q.sides[i];
         if (s.local || s.answered) continue;
-        if (q.timed && q.timer.RetTimeLeft() < kNearlyOver) s.answer.AnswerNow();
+        // By the time that has passed: the clock itself stands still once the local player is done.
+        if (q.timed && q.elapsed > kTimeLimit - kNearlyOver) s.answer.AnswerNow();
         if (const auto action = s.answer.Update(dt)) ShowAnswerAction(static_cast<int>(i), *action);
         if (s.answer.RetAnswered()) TakeAnswer(static_cast<int>(i));
     }
@@ -387,6 +387,7 @@ void UpdateNerves() {
 }
 
 void UpdateClock(float dt) {
+    dt = RetOnlineTime(dt);
     SQuarrelUi& q = H().quarrel;
     const float before = q.timer.RetTimeLeft();
     q.elapsed += dt;
@@ -848,6 +849,8 @@ void EnterQuarrelState(EQuarrelState state) {
         break;
     case EQuarrelState::WaitForAllPlayers:  // the local player's word is in: quiet
         audio::CGameSounds::StopMusic();
+        q.timer.Stop();  // 0x821e9058: the ticking too
+        audio::CGameSounds::Stop(audio::ESound::HurryUp, true);
         if (!q.timed) audio::CGameSounds::FadeAmbience(0.0f, 1.0f);
         break;
     case EQuarrelState::Jumble:
@@ -965,7 +968,7 @@ void UpdateQuarrel(SInput& in, float dt) {
             EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
         break;
     case EQuarrelState::ShowingStartCeremony:
-        if (!RetScriptRunning() && q.backupWindow <= 0.0f) EnterQuarrelState(EQuarrelState::Selecting);
+        if (!RetScriptRunning() && q.backupWindow <= 0.0f && (!IsOnline() || TakeOnlineClock())) EnterQuarrelState(EQuarrelState::Selecting);
         break;
     case EQuarrelState::Selecting:
         UpdateSelecting(in, dt);

@@ -165,6 +165,7 @@ public:
     void SizeTo(float scale, float duration);   // 0x8216cb68
     void Spin();                                // 0x8216cbd0
     void FadeOut();                             // 0x8216cc50
+    void SetShown(bool shown);                  // squabble's: hides it whatever it is doing
 
 private:
     XBJam::CSprite& Layer(int i) { return i == 0 ? *mpSprite : *mapExtra[i - 1]; }
@@ -196,6 +197,7 @@ public:
     ~CHudIndicator() override; // 0x8216b4e8
     bool Update(float dt) override;          // 0x8216b8d0
     void SetVisible(bool visible);           // 0x8216b568
+    void SetShown(bool shown);               // squabble's: hides it whatever its state
     void SetColour(int colour);              // 0x8216b5d8
     void AddTo(XBJam::IRenderTree* tree);    // 0x8216b648
     // The original makes it a child of the badge; here it is told where the badge is.

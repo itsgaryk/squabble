@@ -163,7 +163,7 @@ struct SCopy {
             before = shown.size();
             show(SStartEvent{}), show(SMoveEvent{}), show(SBackupEvent{}), show(SRackEvent{}), show(SAnsweredEvent{});
             show(SWordsEvent{}), show(SVoteEvent{}), show(SSuddenDeathEvent{}), show(SCheckEvent{}), show(SPlayerEvent{});
-            show(SPauseEvent{});
+            show(SPauseEvent{}), show(SClockEvent{});
         }
         if (!shown.empty()) person->toPlayer.Send(shown, now);
         // The host waits for a minute, and then has a computer player go on.

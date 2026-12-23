@@ -10,7 +10,9 @@
 #include "app/MatchTurn.h"
 #include "app/OnlineRoom.h"
 #include "app/QuarrelScreen.h"
+#include "engine/App.h"
 #include "engine/PlayerName.h"
+#include "online/Referee.h"
 #include "ui/FrontEnd.h"
 #include "ui/Scene.h"
 
@@ -48,6 +50,8 @@ using game::EPlayerMove;
 
 bool IsOnline() { return H().feed != nullptr; }
 
+float RetOnlineTime(float dt) { return IsOnline() && dt > 0.0f ? dt + AppClass::RetLostTime() : dt; }
+
 SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner) {
     SMatchSetup setup;
     setup.level = start.sLevel;
@@ -66,6 +70,15 @@ SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner) {
 }
 
 namespace {
+
+bool UpdateOnlineClock(float dt) { return UpdateTurnTimer(RetOnlineTime(dt)); }
+
+void StartOnlineClock(const online::SClockEvent& clock) {
+    SHost& h = H();
+    h.clockTold = true;
+    h.turnTimer.Reset(static_cast<float>(clock.iMilliseconds) / 1000.0f, online::CReferee::kTurnTime);
+    StartTurnTimer();
+}
 
 // The local player's move is with the referee until it comes back.
 bool UpdateLocalTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
@@ -86,12 +99,13 @@ bool UpdateLocalTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, f
         h.pendingMove = asked ? *h.askedMove : game::SPlayerMove{move->eType, move->iFrom, move->iTo, move->iTroops};
         if (h.pendingMove->eType == EPlayerMove::EndTurn) h.turnTimeUp = false;
         h.askedMove.reset();
+        h.clockTold = false;
         feed.Pop();
         return true;
     }
     if (h.askedMove) return false;
     if (state == EGameState::SelectingTerritory) feed.Ready(g);
-    if (UpdateTurnTimer(dt)) h.turnTimeUp = true;
+    if (UpdateOnlineClock(dt)) h.turnTimeUp = true;
     if (h.turnTimeUp) {
         // The turn ends, and the troops that have crossed stay across.
         if (state == EGameState::Transfer) h.pendingMove = game::SPlayerMove{EPlayerMove::Transfer, h.source, h.target, 0};
@@ -165,9 +179,11 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
         online::SPlayerEvent player;
         online::SVoteEvent vote;
         online::SPauseEvent pause;
+        online::SClockEvent clock;
         if (feed.Take(player)) SetOnlinePlayer(player.iOwner, player.bPerson);
         else if (feed.Take(vote)) g.VoteSuddenDeath(vote.iOwner);
-        else if (feed.Take(pause)) continue;
+        else if (feed.Take(pause)) h.turnTimer.Stop();  // it goes on with the next SClockEvent
+        else if (feed.Take(clock)) StartOnlineClock(clock);
         else break;
     }
     if (feed.RetPause().RetIsPaused()) return false;
@@ -178,6 +194,7 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
             return true;
         }
         feed.Pop();
+        h.clockTold = false;
         g.BeginSuddenDeath();
         return true;
     }
@@ -189,7 +206,7 @@ bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, 
         h.pendingMove = game::SPlayerMove{EPlayerMove::Cancel, -1, -1, 0};
         return true;
     }
-    UpdateTurnTimer(dt);  // only to be seen
+    UpdateOnlineClock(dt);  // only to be seen
     UpdateArtificialTurn(dt);
     return h.pendingMove.has_value();
 }
@@ -237,6 +254,7 @@ bool TakeOnlineMove() {
     h.feed->Ready(*Game());  // the move before is all done
     online::SMoveEvent move;
     if (!h.feed->Take(move)) return false;
+    h.clockTold = false;
     h.aiMove = game::SPlayerMove{move.eType, move.iFrom, move.iTo, move.iTroops};
     h.aiLooks.assign(move.aiLooks.begin(), move.aiLooks.end());
     return true;
@@ -254,6 +272,13 @@ bool TakeOnlineRack() {
     return true;
 }
 
+bool TakeOnlineClock() {
+    online::CFeed& feed = *H().feed;
+    feed.Ready(*Game());
+    online::SClockEvent clock;
+    return feed.Take(clock) || feed.RetNext<online::SAnsweredEvent>() || feed.RetNext<online::SWordsEvent>();
+}
+
 void UpdateOnlineQuarrel() {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
@@ -264,6 +289,7 @@ void UpdateOnlineQuarrel() {
         CGameGlobals::PlaySound("Powerup_Played");
     }
     if (!IsAnswering(q.state)) return;
+    for (online::SClockEvent clock; h.feed->Take(clock);) {}  // for somebody who came back, or from another referee
     for (online::SAnsweredEvent answered; h.feed->Take(answered);) {
         const int side = SideOf(answered.iOwner);
         if (side >= 0 && !q.sides[static_cast<size_t>(side)].local) TakeAnswer(side);

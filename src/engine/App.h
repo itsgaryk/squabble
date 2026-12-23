@@ -72,6 +72,8 @@ public:
     // One iteration of the Run loop. Returns the clamped frame time.
     float RunFrame();
     static float ClampFrameTime(float dt);
+    // What ClampFrameTime took off the frame before: for the clocks of an online match, which go by real time.
+    static float RetLostTime() { return sLostTime; }
 
     void RequestQuit() { mQuit = true; }
     bool RetQuitRequested() const { return mQuit; }
@@ -99,6 +101,7 @@ protected:
     virtual void UpdateHousekeeping() {}                // 9
 
 private:
+    static inline float sLostTime = 0.0f;
     PumpFunction mPump;
     XBJam::CSceneStack mScenes;
     bool mQuit = false;

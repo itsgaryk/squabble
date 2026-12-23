@@ -68,6 +68,7 @@ struct SEventWriter {
         w.Index(e.iPausedBy);
         w.Byte(e.uAway);
     }
+    void operator()(const SClockEvent& e) { w.Short(static_cast<uint32_t>(e.iMilliseconds)); }
 };
 
 void Read(CReader& r, SStartEvent& e) {
@@ -112,6 +113,8 @@ void Read(CReader& r, SPauseEvent& e) {
     e.iPausedBy = r.Index();
     e.uAway = r.Byte((1u << game::kMaxOwners) - 1);
 }
+
+void Read(CReader& r, SClockEvent& e) { e.iMilliseconds = static_cast<int>(r.Short()); }
 
 struct SRequestWriter {
     CWriter& w;

@@ -20,7 +20,7 @@
 namespace online {
 
 // Copies with another number cannot play together. Goes up when an event, a request or a rule changes.
-inline constexpr int kProtocolVersion = 2;
+inline constexpr int kProtocolVersion = 3;
 
 inline constexpr size_t kMaxNameBytes = 60;  // 15 characters of up to four bytes
 inline constexpr size_t kMaxLevelBytes = 64;
@@ -123,8 +123,15 @@ struct SPauseEvent {
     bool operator==(const SPauseEvent&) const = default;
 };
 
+// Everybody has been shown the last decision, or the match goes on after a pause: the time of the current player, or
+// of a quarrel's words, runs from here on every screen.
+struct SClockEvent {
+    int iMilliseconds = 0;  // left
+    bool operator==(const SClockEvent&) const = default;
+};
+
 using SEvent = std::variant<SStartEvent, SMoveEvent, SBackupEvent, SRackEvent, SAnsweredEvent, SWordsEvent,
-                            SVoteEvent, SSuddenDeathEvent, SCheckEvent, SPlayerEvent, SPauseEvent>;
+                            SVoteEvent, SSuddenDeathEvent, SCheckEvent, SPlayerEvent, SPauseEvent, SClockEvent>;
 
 // ---- requests ----
 

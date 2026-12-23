@@ -52,8 +52,9 @@ int AppClass::Run(const XBJam::SSystemDesc& desc, long maxFrames) {
 }
 
 float AppClass::RunFrame() {
-    float dt = CGlobals::RetSystem()->Update();
-    dt = ClampFrameTime(dt);
+    const float real = CGlobals::RetSystem()->Update();
+    const float dt = ClampFrameTime(real);
+    sLostTime = std::max(0.0f, real - dt);
     Update(dt);
     return dt;
 }

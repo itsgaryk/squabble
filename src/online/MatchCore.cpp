@@ -216,6 +216,12 @@ bool CMatchCore::On(const SPauseEvent& e) {
     return true;
 }
 
+// Only for the screens: the clock decides nothing here.
+bool CMatchCore::On(const SClockEvent&) {
+    if (m_eWait == EWait::Move) return !m_pause.RetIsPaused();
+    return !m_sRack.empty();
+}
+
 // ---- the game ----
 
 std::optional<EWait> CMatchCore::RetNextWait() const {

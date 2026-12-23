@@ -249,6 +249,57 @@ TEST(NoPauseDuringAQuarrel) {
     CHECK(match.RetGame().RetCurrentPlayer() != current);
 }
 
+// The turn's clock starts on every screen at once, and goes on after a pause with what was left.
+TEST(TheClockIsTheSameForEverybody) {
+    STable table(3, 3, 5, {0, 20, 3});
+    for (auto& p : table.people) p->silent = true;
+    CReferee& referee = table.referee;
+    const auto clocks = [&] {
+        std::vector<int> left;
+        for (const SEvent& e : referee.RetEvents())
+            if (const auto* clock = std::get_if<SClockEvent>(&e)) left.push_back(clock->iMilliseconds);
+        return left;
+    };
+    table.Step();
+    CHECK(clocks().empty());  // one of them has yet to see the start
+    while (clocks().empty() && table.now < 200) table.Step();
+    const int full = static_cast<int>(CReferee::kTurnTime * 1000.0f + 0.5f);
+    CHECK(clocks() == std::vector<int>{full});
+    CHECK_EQ(table.Count<SMoveEvent>(), 0);
+    const auto wait = [&](float seconds) {
+        for (float t = 0.0f; t < seconds; t += kStep) table.Step();
+    };
+    wait(10.0f);
+    CHECK(referee.Receive(0, {0, SPauseRequest{true}}));
+    wait(50.0f);
+    CHECK_EQ(clocks().size(), size_t{1});
+    CHECK(referee.Receive(0, {0, SPauseRequest{false}}));
+    wait(5.0f);
+    CHECK_EQ(clocks().size(), size_t{2});
+    CHECK(clocks().back() > full - 11000 && clocks().back() < full - 9000);
+    // Who comes back hears it too.
+    referee.SetAway(2, true);
+    referee.SetAway(2, false);
+    wait(1.0f);
+    CHECK_EQ(clocks().size(), size_t{3});
+    CHECK(clocks().back() < full - 14000);
+    CHECK_EQ(table.Count<SMoveEvent>(), 0);
+    // Time that is up ends the turn, and the next one has a clock of its own.
+    while (table.Count<SMoveEvent>() == 0 && table.now < 100000) table.Step();
+    wait(4.0f);
+    CHECK(clocks().size() == 4 && clocks()[3] == full);
+
+    // The words of a quarrel have one too, once everybody has seen the letters come.
+    STable other(3, 3, 5, {0, 20, 3});
+    while (other.Count<SWordsEvent>() < 5) other.Step();
+    bool lettersCame = false, clockRan = false;  // unless somebody gave up before
+    for (const SEvent& e : other.referee.RetEvents()) {
+        lettersCame = std::holds_alternative<SRackEvent>(e) || (lettersCame && !std::holds_alternative<SWordsEvent>(e));
+        clockRan |= lettersCame && std::holds_alternative<SClockEvent>(e);
+    }
+    CHECK(clockRan);
+}
+
 TEST(BadRequestsAreRefused) {
     STable table(2, 2, 4);
     CReferee& referee = table.referee;
