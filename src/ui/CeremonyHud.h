@@ -31,7 +31,7 @@ public:
     void ShowInfoTitleOnly();  // the lower bar of the match's end: the title and no pages
     // The winner animation: the bar grows to two lines - the anagram sentence and one
     // page of definitions at a time (LB previous / RB next).
-    void RaiseInfoBar();  // the taller bar without words, under the letters of a watching player
+    void RaiseInfoBar();  // the taller bar with slots for the letters of a watching player
     void ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages, int yours = -1);
     void PageInfo(int delta);
     void SetPageHints(const std::string& previous, const std::string& next);

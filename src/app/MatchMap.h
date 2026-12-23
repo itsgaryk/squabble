@@ -13,6 +13,9 @@ std::vector<ui::SHudTerritory> TerritoriesOnScreen();
 XBJam::Vec3 TerritoryWorld(int index);
 // Where `from` meets `to`, on `from`'s side of the border and as high as it is raised now.
 XBJam::Vec3 BorderPoint(int from, int to);
+// How far the two flags of a quarrel stand from the squads' join points `first` (the squad the
+// camera sees from behind its back) and `second`: beside the rows, at the same end of both.
+XBJam::Vec3 QuarrelFlagOffset(XBJam::Vec3 first, XBJam::Vec3 second);
 void UpdateMapPresentation(float dt);
 // The player tried to pick a territory that cannot be: it shakes (0x821bb3c0).
 void RefuseTerritory(int territory);

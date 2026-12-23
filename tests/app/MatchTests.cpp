@@ -15,6 +15,7 @@
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
+#include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
 #include "app/QuarrelScreen.h"
@@ -485,6 +486,16 @@ TEST(QuarrelThirdBadWordConcedes) {
     // Nobody fights over a surrender: straight back to the map.
     CHECK(RunQuarrelTo(EQuarrelState::ZoomOutTransfer) >= 0.0f);
     Shutdown();
+}
+
+// 0x821bcea0: the flags stand beside the rows, never in front of them, and both at the same end.
+TEST(QuarrelFlagsStandBesideTheRows) {
+    using app::match::QuarrelFlagOffset;
+    const auto is = [](XBJam::Vec3 v, float x, float z) { return v.x == x && v.y == 0.0f && v.z == z; };
+    CHECK(is(QuarrelFlagOffset({0, 0, 5}, {1, 0, 2}), -6.0f, 0.0f));
+    CHECK(is(QuarrelFlagOffset({1, 0, 2}, {0, 0, 5}), 6.0f, 0.0f));
+    CHECK(is(QuarrelFlagOffset({5, 0, 0}, {2, 0, 1}), 0.0f, 6.0f));
+    CHECK(is(QuarrelFlagOffset({2, 0, 1}, {5, 0, 0}), 0.0f, -6.0f));
 }
 
 // Holding B takes out a letter, half a second later the next, and then twenty a second.

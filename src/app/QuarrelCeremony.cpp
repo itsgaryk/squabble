@@ -207,7 +207,6 @@ void UpdateCeremonyFx(float dt) {
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
         const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
         if (attacker || q.state == EQuarrelState::ShowDefenderWord || q.state == EQuarrelState::ShowWinner) {
-            if (q.state != EQuarrelState::ShowWinner) h.fx->SetInfoColour(q.sides[attacker ? 0 : 1].owner);
             SPages words;
             words.Add(q.sides[0].word, q.sides[0].owner);
             if (!attacker) words.Add(q.sides[1].word, q.sides[1].owner);
