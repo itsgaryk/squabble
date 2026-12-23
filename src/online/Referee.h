@@ -7,8 +7,9 @@
 // needs all of them, in order.
 //
 // Before each decision the referee waits until every player has been shown the one before (SReadyRequest).
-// The players' own copies keep the turn's and the quarrel's time, so that a slow connection costs nobody
-// any. The referee's clocks only make sure that nobody has to wait forever.
+// It then starts the turn's clock on every screen at once (SClockEvent). The players' own copies keep the turn's
+// and the quarrel's time from there, so that a slow connection costs nobody any. The referee's clocks only make
+// sure that nobody has to wait forever.
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -63,7 +64,8 @@ public:
     const CMatchCore& RetMatch() const { return m_core; }
 
     static constexpr float kTurnTime = 30.99f;     // 0x821c4538, 0x8200ed98: a turn's time, and a quarrel's
-    static constexpr float kLongestShow = 25.0f;   // for what comes before a decision to be shown
+    static constexpr float kFastClock = 6.0f;      // 0x82008cac: the turn's, when the player has nothing left to move
+    static constexpr float kLongestShow = 45.0f;   // for what comes before a decision to be shown
     static constexpr float kNetworkTime = 5.0f;    // on top of a player's own clock
 
 private:
@@ -97,6 +99,7 @@ private:
     bool RetIsPaused() const { return m_core.RetPause().RetIsPaused(); }
     void UpdatePause();
     void UpdatePlayers();
+    void UpdateClock(float fDeltaTime);
     void UpdateTurn();
     void UpdateVotes(float fDeltaTime);
     void MoveArtificialPlayer();
@@ -126,6 +129,8 @@ private:
     std::array<uint32_t, game::kMaxOwners> m_auSeen{};
     float m_fShown = 0.0f;    // since the last decision
     float m_fOpen = 0.0f;     // since everyone has seen it
+    float m_fClock = kTurnTime;  // left of the turn or for the words, as the screens show it
+    bool m_bClockTold = false;   // to every screen, since it last started
     std::array<bool, game::kMaxOwners> m_abWantsVote{};
     std::array<float, game::kMaxOwners> m_afVoteDelay{};  // the computer players', once the people have voted
     bool m_bVoteDelays = false;

@@ -348,6 +348,14 @@ void SpinBadgeGlow(int owner) {
     if (owner >= 0 && owner < 4 && gAvatars[owner].glow) gAvatars[owner].glow->Spin();
 }
 
+void ShowBadgeLights(bool shown) {
+    for (SAvatarUi& a : gAvatars) {
+        if (a.glow) a.glow->SetShown(shown);
+        if (a.fading) a.fading->SetShown(shown);
+        if (a.light) a.light->SetShown(shown);
+    }
+}
+
 void ForgetBadges() {
     for (SAvatarUi& a : gAvatars) {
         DropGlow(a);

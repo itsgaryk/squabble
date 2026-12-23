@@ -207,7 +207,7 @@ void ResetTurnTimer() { H().turnTimer.Reset(kTurnTime); }
 
 void StartTurnTimer() {
     SHost& h = H();
-    if (!TurnIsTimed()) return;
+    if (!TurnIsTimed() || (IsOnline() && !h.clockTold)) return;
     h.turnTimer.Start();
     // Nothing left to move: the clock runs fast.
     if (Game()->RetMap().IsTurnOver(Game()->RetCurrentPlayer())) h.turnTimer.SpeedUp();

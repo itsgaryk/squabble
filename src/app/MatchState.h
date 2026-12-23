@@ -93,6 +93,7 @@ struct SHost {
     float askedPause = 0.0f;                     // how long the answer may still take
     float waited = 0.0f;                         // for somebody without a connection
     bool pausedOnline = false;                   // the pause has its menu
+    bool clockTold = false;                      // the referee has started the clock for this move
     bool turnTimeUp = false;                     // ... whose turn is over as soon as the map is free
     std::vector<game::SSuddenDeathEntry> lastWords;
 

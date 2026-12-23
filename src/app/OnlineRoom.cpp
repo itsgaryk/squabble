@@ -14,6 +14,7 @@
 #include "app/OnlineMatch.h"
 #include "app/PlayerProfile.h"
 #include "app/Popup.h"
+#include "engine/App.h"
 #include "engine/Debug.h"
 #include "engine/PlayerName.h"
 #include "engine/ServerAddress.h"
@@ -239,7 +240,8 @@ const online::CSession* COnlineRoom::RetSession() { return R().session.get(); }
 void COnlineRoom::Update(float dt) {
     SRoom& r = R();
     if (!r.session) return;
-    r.session->Update(dt);
+    // The referee's clocks go by real time, but a window that was held up is no reason to hurry anybody.
+    r.session->Update(dt + std::min(AppClass::RetLostTime(), 0.25f));
     switch (r.session->RetState()) {
         case online::ESessionState::Connecting:
             return;

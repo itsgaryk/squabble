@@ -46,6 +46,8 @@ void MoveBadgesForState(game::EGameState prev, game::EGameState next);
 void ForgetBadges();  // the match and its effects are gone
 
 void UpdateAvatars(float dt);
+// What shines behind the badges, which the online pause menu hides with them.
+void ShowBadgeLights(bool shown);
 void BuildAvatarHud(ui::SHudModel& m);
 
 }  // namespace app::match

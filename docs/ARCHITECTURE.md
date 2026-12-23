@@ -41,6 +41,8 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
 * After each decision a check event carries a print of the match's state; a copy that differs knows at once.
 * A quarrel's time is measured on each player's own copy, from when the letters appear there. The others
   only hear that a word is in until all of them are.
+* The clocks of a turn and of a quarrel's words start when every screen is ready, on all of them at once
+  (`SClockEvent`), and go by real time. Only the current player's own clock ends the turn; the referee steps in a little later.
 * Anything that changes an event, a request or a rule raises `kProtocolVersion`.
 * A **room server** ([server/](../server/README.md)) passes the copies' messages on. `online/Session.h` is a
   copy's place in a room: the host's runs the referee. `app/OnlineRoom.h` puts its match on screen, where

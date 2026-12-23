@@ -24,6 +24,8 @@ namespace match {
 
 // Whether the match on screen is online.
 bool IsOnline();
+// Online the clocks go by real time, however slowly this copy draws.
+float RetOnlineTime(float dt);
 // The setup of the match that a feed is about to start.
 SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner);
 
@@ -44,6 +46,8 @@ bool TakeOnlineMove();
 void UpdateOnlineQuarrel();
 // Takes the letters, once they are there.
 bool TakeOnlineRack();
+// True once every player's screen is ready for the words: they all begin together.
+bool TakeOnlineClock();
 // The local player's part.
 void SendWord(const std::string& word, float seconds);
 void SendSurrender();

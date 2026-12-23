@@ -93,6 +93,7 @@ private:
     bool On(const SCheckEvent& e);
     bool On(const SPlayerEvent& e);
     bool On(const SPauseEvent& e);
+    bool On(const SClockEvent& e);
 
     // Runs the game until it needs another event.
     void Run();
