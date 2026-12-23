@@ -46,6 +46,9 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
   copy's place in a room: the host's runs the referee. `app/OnlineRoom.h` puts its match on screen, where
   `app/OnlineMatch.h` lets the events (`online/Feed.h`) decide what a local match decides itself.
   `ui/OnlineScenes.h` has its menus: make a match, join with a code, and the lobby.
+* Every copy keeps all the events. When the host is gone the server names another, whose copy goes on as the referee
+  from them (`CReferee::GoOn`). Somebody who comes back gets them all, and their screen goes on at the last move
+  (`CFeed::CatchUp`). A computer player takes the seat meanwhile (`SPlayerEvent`).
 * An offline match does not use any of this.
 
 ## Build layout
