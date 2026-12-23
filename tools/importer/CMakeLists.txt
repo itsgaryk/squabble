@@ -32,6 +32,7 @@ endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_id_sources})
 string(SHA256 _id "${_id_hashes}")
 string(SUBSTRING ${_id} 0 16 _id)
+set(SQUABBLE_IMPORTER_ID ${_id} CACHE INTERNAL "ImporterId(), for web/CMakeLists.txt")
 set_source_files_properties(core/Importer.cpp PROPERTIES COMPILE_DEFINITIONS SQUABBLE_IMPORTER_ID="${_id}")
 
 # miniz 3.0.2 (MIT), vendored unchanged: zip reading for packaged input.
@@ -45,6 +46,9 @@ foreach(d IN LISTS _converter_dirs)
   endif()
 endforeach()
 
+if(EMSCRIPTEN)
+  return()  # web/ makes the browser's importer
+endif()
 add_executable(squabble-import ImporterMain.cpp)
 target_link_libraries(squabble-import PRIVATE squabble_import_lib)
 squabble_add_manifest(squabble-import ${PROJECT_SOURCE_DIR}/cmake/Utf8.manifest)

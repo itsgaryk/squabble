@@ -3,6 +3,7 @@
 // these through CGlobals getters and XBJam::ISystem; squabble passes one
 // object so src/ui does not depend on src/app (the app implements this and
 // hands it to CFrontEnd, see FrontEnd.h).
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -173,7 +174,8 @@ public:
     virtual void OnlineResume() {}
     virtual void OnlineReplace() {}
     virtual void CopyText(const std::string& text) { (void)text; }  // to the clipboard
-    virtual std::string PasteText() { return {}; }                  // from the clipboard
+    // From the clipboard. Nothing: it comes later, and with it the text "\x16" (Ctrl+V).
+    virtual std::optional<std::string> PasteText() { return std::string(); }
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 

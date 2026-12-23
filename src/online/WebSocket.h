@@ -34,8 +34,9 @@ public:
     void Send(std::vector<uint8_t> message) override;
     std::optional<std::vector<uint8_t>> Receive() override;
 
-private:
     struct SShared;
+
+private:
     std::shared_ptr<SShared> m_shared;
 };
 

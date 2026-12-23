@@ -132,7 +132,7 @@ public:
     }
     SOnlineLobby RetOnlineLobby() override { return lobby; }
     void CopyText(const std::string& text) override { online.push_back("copy " + text); }
-    std::string PasteText() override { return clipboard; }
+    std::optional<std::string> PasteText() override { return clipboard; }
     std::string clipboard;
     SOnlinePause RetOnlinePause() override { return pause; }
     void OnlineResume() override { online.push_back("resume"); }

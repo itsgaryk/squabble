@@ -13,6 +13,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
 #else
 #include <fcntl.h>
 #include <spawn.h>
@@ -54,6 +56,14 @@ bool WriteFile(const fs::path& p, std::span<const uint8_t> bytes) {
 
 } // namespace
 
+#ifdef __EMSCRIPTEN__
+// A browser has no programs to run: web/import-worker.js has the sound converted. Returns 0 when it is done.
+EM_JS(int, ConvertInBrowser, (const char* input, const char* output, int samples, int quality), {
+    return Module.convertSound(UTF8ToString(input), UTF8ToString(output), samples, quality);
+});
+
+int RunProcess(const std::vector<std::string>&) { return -1; }
+#else
 int RunProcess(const std::vector<std::string>& args) {
 #ifdef _WIN32
     // Not _spawnvp: it would flash a console window per sound when a program
@@ -89,6 +99,7 @@ int RunProcess(const std::vector<std::string>& args) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
+#endif
 
 WaveDecoder::WaveDecoder(DecoderOptions options) : options_(std::move(options)) {}
 
@@ -170,6 +181,13 @@ std::vector<uint8_t> WaveDecoder::MakeRiff(const WaveEntry& e, std::span<const u
 }
 
 bool WaveDecoder::RunFfmpeg(const fs::path& in, const fs::path& out, uint32_t exactSamples, std::string* error) const {
+#ifdef __EMSCRIPTEN__
+    if (options_.format == OutputFormat::Ogg &&
+        ConvertInBrowser(in.c_str(), out.c_str(), int(exactSamples), options_.vorbisQuality) == 0)
+        return true;
+    if (error) *error = "the sound could not be converted";
+    return false;
+#else
     std::vector<std::string> args = {options_.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", in.string()};
     if (exactSamples) {
         // XMA decoders may emit a few samples more or less than XACT plays.
@@ -188,6 +206,7 @@ bool WaveDecoder::RunFfmpeg(const fs::path& in, const fs::path& out, uint32_t ex
         return false;
     }
     return true;
+#endif
 }
 
 bool WaveDecoder::Probe(const fs::path& scratchDir, std::string* message) {

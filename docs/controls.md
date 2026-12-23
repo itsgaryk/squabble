@@ -53,7 +53,7 @@ On the name screen (Settings, Name) the keyboard types: only the arrows and Esca
 buttons, Backspace deletes and Enter finishes. A pad or the mouse picks the keys on the screen; X
 deletes, Y is a space, Start finishes and B leaves the name as it was.
 
-F11 switches between the window and full screen. It is not a pad button.
+F11 switches between the window and full screen, also in a browser. It is not a pad button.
 
 The left mouse button and mouse movement are sent to the UI as pointer events
 (see below).
@@ -71,8 +71,10 @@ Touch and the left mouse button feed `XBJam::CPointerInput`
 | Cancel | touch cancelled or the window lost focus |
 
 Positions are normalised to the window (0 to 1 from the top left), and each
-finger keeps its own id. Touch screens have no virtual pad yet: how taps and
-drags drive the menus and the board is up to the UI work.
+finger keeps its own id.
+
+A finger that goes down presses what it touches, as the left mouse button does: menus, prompts, territories and
+letters. On touch screens the web page adds buttons for Back (Escape), Pause (F1) and full screen.
 
 ## Changing the bindings
 

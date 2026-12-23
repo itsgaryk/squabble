@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Squabble</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#123a5c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<main id="start">
+  <h1><span>S</span><span>q</span><span>u</span><span>a</span><span>b</span><span>b</span><span>l</span><span>e</span></h1>
+
+  <section id="choose" hidden>
+    <p>Squabble needs your own copy of <b>Quarrel</b> for Xbox 360: the zip file, or the package inside it.</p>
+    <p id="again" hidden>This version of Squabble reads the game file differently, so please choose it once more. Your progress is kept.</p>
+    <label id="drop" class="button">
+      Choose your Quarrel file
+      <input id="file" type="file">
+    </label>
+    <p class="small">The file stays on this device. It is not uploaded anywhere. You only do this once in each browser.</p>
+  </section>
+
+  <section id="working" hidden>
+    <p id="doing">Getting the game ready</p>
+    <progress id="bar" max="1" value="0"></progress>
+    <p class="small">Keep this page open until it is done.</p>
+  </section>
+
+  <section id="ready" hidden>
+    <button id="play" class="button">Play</button>
+    <p class="small keys">Mouse, touch, keyboard or controller. Enter chooses, Escape goes back and F11 is full screen.</p>
+  </section>
+
+  <p id="problem" role="alert" hidden></p>
+
+  <footer class="small">
+    <button id="remove" class="link" hidden>Remove the game from this browser</button>
+    <a href="https://github.com/itsgaryk/squabble">Source code</a>
+    <a href="sound-LICENSES.txt">Licences</a>
+  </footer>
+</main>
+
+<canvas id="canvas" tabindex="0" hidden></canvas>
+<div id="touch" hidden>
+  <button data-key="Escape" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+  <button data-key="F1" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+<p id="turn">Turn your phone on its side to play.</p>
+
+<script src="build.js"></script>
+<script src="storage.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

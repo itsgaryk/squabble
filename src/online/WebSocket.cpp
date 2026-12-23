@@ -1,6 +1,11 @@
 #include "online/WebSocket.h"
 
-#ifdef SQUABBLE_ONLINE
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+#include <deque>
+#include <utility>
+#elif defined(SQUABBLE_ONLINE)
 #include <curl/curl.h>
 #ifndef _WIN32
 #include <poll.h>
@@ -17,7 +22,121 @@
 
 namespace online {
 
-#ifdef SQUABBLE_ONLINE
+#ifdef __EMSCRIPTEN__
+
+// The browser's own WebSocket. It does not tell why a server refuses it, so the address asks the server
+// to take the connection and close it with 4000 and the HTTP status instead (server/README.md).
+
+struct CWebSocket::SShared {
+    int id = 0;
+    EState eState = EState::Connecting;
+    int iRefusal = 0;
+    std::deque<std::vector<uint8_t>> in;
+};
+
+// clang-format off
+EM_JS(int, SocketOpen, (void* shared, const char* url), {
+    const sockets = Module.sockets || (Module.sockets = { next: 1 });
+    const id = sockets.next++;
+    let socket;
+    try {
+        socket = new WebSocket(UTF8ToString(url));
+    } catch (e) {
+        console.warn(e);
+        return 0;
+    }
+    socket.binaryType = "arraybuffer";
+    const s = sockets[id] = { socket, heard: performance.now() };
+    const connecting = setTimeout(() => s.end(0), 15000);
+    // The game may be gone from this connection before the browser is.
+    s.end = (code) => {
+        clearTimeout(connecting);
+        if (!sockets[id]) return;
+        delete sockets[id];
+        socket.close();
+        _SocketOnClose(shared, code);
+    };
+    socket.onopen = () => {
+        clearTimeout(connecting);
+        s.heard = s.pinged = performance.now();
+        if (sockets[id]) _SocketOnOpen(shared);
+    };
+    socket.onmessage = (e) => {
+        s.heard = performance.now();
+        if (typeof e.data === "string" || !sockets[id]) return;
+        const bytes = new Uint8Array(e.data);
+        const at = _SocketMakeRoom(shared, bytes.length);
+        HEAPU8.set(bytes, at);
+    };
+    socket.onclose = (e) => s.end(e.code);
+    return id;
+});
+EM_JS(void, SocketSend, (int id, const uint8_t* bytes, int size), {
+    const s = Module.sockets?.[id];
+    if (s?.socket.readyState === 1) s.socket.send(HEAPU8.slice(bytes, bytes + size));
+});
+// Called every frame: a browser holds back the timers of a page that is out of sight. The server answers the
+// pings without waking the room. Quiet for too long: the network is gone.
+EM_JS(void, SocketKeep, (int id), {
+    const s = Module.sockets?.[id];
+    if (s?.socket.readyState !== 1) return;
+    const now = performance.now();
+    // Not asked for a while: the page or the whole computer was asleep, and an answer may still be waiting.
+    if (now - s.kept > 5000) s.heard = Math.max(s.heard, now - 15000);
+    s.kept = now;
+    if (now - s.heard > 25000) return s.end(0);
+    if (now - s.pinged < 10000) return;
+    s.pinged = now;
+    s.socket.send("ping");
+});
+// What has been sent still goes. Nothing is told to the game any more.
+EM_JS(void, SocketLeave, (int id), {
+    const s = Module.sockets?.[id];
+    if (!s) return;
+    delete Module.sockets[id];
+    s.end(0);
+    s.socket.close();
+});
+// clang-format on
+
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void SocketOnOpen(CWebSocket::SShared* s) { s->eState = IConnection::EState::Open; }
+// Where the next message goes.
+EMSCRIPTEN_KEEPALIVE uint8_t* SocketMakeRoom(CWebSocket::SShared* s, int size) {
+    return s->in.emplace_back(static_cast<size_t>(size)).data();
+}
+EMSCRIPTEN_KEEPALIVE void SocketOnClose(CWebSocket::SShared* s, int code) {
+    s->iRefusal = code >= 4400 && code < 4600 ? code - 4000 : 0;
+    s->eState = IConnection::EState::Closed;
+}
+}
+
+CWebSocket::CWebSocket(const std::string& sUrl) : m_shared(std::make_shared<SShared>()) {
+    const std::string url = sUrl + (sUrl.find('?') == std::string::npos ? "?" : "&") + "refuse=close";
+    m_shared->id = SocketOpen(m_shared.get(), url.c_str());
+    if (m_shared->id == 0) m_shared->eState = EState::Closed;
+}
+
+CWebSocket::~CWebSocket() { SocketLeave(m_shared->id); }
+
+IConnection::EState CWebSocket::RetState() const { return m_shared->eState; }
+int CWebSocket::RetRefusal() const { return m_shared->iRefusal; }
+
+void CWebSocket::Send(std::vector<uint8_t> message) {
+    if (!message.empty()) SocketSend(m_shared->id, message.data(), static_cast<int>(message.size()));
+}
+
+std::optional<std::vector<uint8_t>> CWebSocket::Receive() {
+    if (m_shared->in.empty()) {
+        SocketKeep(m_shared->id);
+        return std::nullopt;
+    }
+    std::vector<uint8_t> message = std::move(m_shared->in.front());
+    m_shared->in.pop_front();
+    return message;
+}
+
+#elif defined(SQUABBLE_ONLINE)
 
 namespace {
 

@@ -46,6 +46,7 @@
 #include <cstring>
 #include <array>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -260,9 +261,8 @@ int main(int argc, char** argv) {
                 }
         });
     }
-    long frame = 0;
     if (!screenshot.empty() && frames > 0) {
-        app::CGameGlobals::AddUpdateStep([&frame, frames, screenshot](float) {
+        app::CGameGlobals::AddUpdateStep([frame = 0L, frames, screenshot](float) mutable {
             if (++frame != frames) return;
             XBJam::CRenderManager* rm = app::CGameGlobals::RetRenderManager();
             if (!rm || !app::SaveScreenshot(*rm, screenshot)) {
@@ -272,8 +272,32 @@ int main(int argc, char** argv) {
         });
     }
 
-    auto app = AppClass::Create();
-    app::CFrontEndHost::SetQuitHandler([&app] { app->RequestQuit(); });
+    // The browser's loop goes on after main has returned, so what it needs is not on main's stack.
+    static std::unique_ptr<AppClass> app;
+    app = AppClass::Create();
+    app::CFrontEndHost::SetQuitHandler([] { app->RequestQuit(); });
+    const auto finish = [] {
+        app::CFrontEndHost::SetQuitHandler(nullptr);
+        app.reset();
+        app::CGameGlobals::Uninstall();
+        platform::Shutdown();
+    };
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+    app->SetPump([] {
+        // Others wait for this copy in an online match, so it goes on when its tab is out of sight.
+        platform::SetRunHidden(app::COnlineRoom::RetSession() != nullptr);
+        return platform::PumpEvents();
+    });
+    if (!app->Begin()) {
+        finish();
+        return 1;
+    }
+    platform::RunLoop([frames] { return app->Step(frames); }, [finish] {
+        app->End();
+        finish();
+    });
+    return 0;
+#else
     // Frame limiter: the console's loop is paced by vsync at 60 Hz. When
     // present does not block (headless, or no render backend yet) wait out the
     // rest of the 1/60 s frame so the game sees the same frame times.
@@ -287,10 +311,7 @@ int main(int argc, char** argv) {
         return true;
     });
     const int result = app->Run({}, frames);
-    app::CFrontEndHost::SetQuitHandler(nullptr);
-    app.reset();
-    app::CGameGlobals::Uninstall();
-
-    platform::Shutdown();
+    finish();
     return result;
+#endif
 }

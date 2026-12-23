@@ -30,7 +30,9 @@ box, or start the game with `--online-server <address>`. Everybody in a match ne
 ## Messages
 
 A room is a WebSocket: `/v1/new` for a new one, `/v1/join/<code>` for one that exists. Refusals are HTTP statuses:
-404 no such room, 403 the match has started, 423 the room is full, 503 no free code. Members have the numbers 0
+404 no such room, 403 the match has started, 423 the room is full, 503 no free code. Browsers hide these from the
+page, so with `?refuse=close` the server takes the connection and closes it with 4000 and the status, such as
+4404. Members have the numbers 0
 to 3. One of them is the host: the creator, and when the host leaves, the lowest number that is left.
 
 Binary messages from a member start with whom they are for:

@@ -66,6 +66,11 @@ public:
     // vtable[0], 0x82133188. Returns 0 after a clean quit, nonzero if start-up
     // failed. maxFrames > 0 stops after that many frames (tests, smoke runs).
     virtual int Run(const XBJam::SSystemDesc& desc = {}, long maxFrames = 0);
+    // Run in parts, for where the loop is not the program's own (a browser): Begin, then Step for as long as it
+    // returns true, then End. No End after a Begin that failed.
+    bool Begin(const XBJam::SSystemDesc& desc = {});
+    bool Step(long maxFrames = 0);
+    void End();
     // vtable[1], 0x821371f0
     virtual void Update(float dt);
 
