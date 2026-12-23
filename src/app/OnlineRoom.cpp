@@ -302,7 +302,8 @@ void COnlineRoom::Resume() {
 }
 
 void COnlineRoom::Replace() {
-    if (const auto& feed = R().onScreen; feed && feed->RetPause().uAway)
+    const SRoom& r = R();
+    if (const auto& feed = r.onScreen; feed && feed->RetPause().uAway && r.session && r.session->RetIsHost())
         feed->Tell(online::SReplaceRequest{std::countr_zero(feed->RetPause().uAway)});
 }
 
