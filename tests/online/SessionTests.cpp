@@ -2,6 +2,7 @@
 // room is one in memory that does what server/src/room.ts does.
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <functional>
 #include <memory>
 #include <string>
@@ -162,8 +163,13 @@ struct SCopy {
             before = shown.size();
             show(SStartEvent{}), show(SMoveEvent{}), show(SBackupEvent{}), show(SRackEvent{}), show(SAnsweredEvent{});
             show(SWordsEvent{}), show(SVoteEvent{}), show(SSuddenDeathEvent{}), show(SCheckEvent{}), show(SPlayerEvent{});
+            show(SPauseEvent{});
         }
         if (!shown.empty()) person->toPlayer.Send(shown, now);
+        // The host waits for a minute, and then has a computer player go on.
+        const uint32_t away = feed.RetPause().uAway;
+        waited = away ? waited + 1 : 0;
+        if (session->RetIsHost() && waited > 600) feed.Tell(SReplaceRequest{std::countr_zero(away)});
         person->Listen(now);
         person->Play(now);
         while (const auto bytes = person->toReferee.Receive(now)) {
@@ -190,7 +196,7 @@ struct SCopy {
     std::unique_ptr<CSession> session;
     std::unique_ptr<SPerson> person;
     std::shared_ptr<CFeed> shows;
-    int jumps = 0;
+    int jumps = 0, waited = 0;
 };
 
 using Copies = std::vector<std::unique_ptr<SCopy>>;
@@ -445,7 +451,6 @@ TEST(AComputerPlayerGoesOnForWhoeverLeaves) {
         CheckAgreement(copies);
         const SCopy& other = *copies[leaver == 0 ? 1 : 0];
         CHECK(!other.session->RetIsHere(static_cast<int>(leaver)));
-        // For good, so without the time to come back.
         CHECK(NumPlayerEvents(other, static_cast<int>(leaver), false) == 1 ||
               other.person->core.RetGame().RetIsEliminated(static_cast<int>(leaver)));
     }
@@ -474,6 +479,66 @@ TEST(APlayerComesBackIntoTheMatch) {
                   c.person->core.RetGame().RetIsEliminated(owner));
             if (away == 20) CHECK_EQ(NumPlayerEvents(c, owner, false), 0);
         }
+}
+
+// The match waits for whoever is gone, and for who asked it to.
+TEST(AMatchWaits) {
+    SRoom room;
+    Copies copies = MakeRoom(room, 3, 3);
+    CHECK(copies[0]->session->Start({}));
+    int now = 1;
+    const auto step = [&](int n) {
+        for (const int until = now + n; now < until; ++now) Step(copies, now);
+    };
+    const auto pause = [&](int copy) { return copies[static_cast<size_t>(copy)]->session->RetFeed()->RetPause(); };
+    const auto tell = [&](int copy, auto choice) { copies[static_cast<size_t>(copy)]->session->RetFeed()->Tell(choice); };
+    const auto waitForMove = [&] {
+        while (copies[0]->session->RetFeed()->RetMatch().RetWait() != EWait::Move) step(1);
+    };
+    const auto pauseBy = [&](int copy) {
+        // A quarrel may begin while the request is on its way.
+        while (!pause(0).RetIsPaused()) {
+            waitForMove();
+            tell(copy, SPauseRequest{true});
+            step(5);
+        }
+    };
+    step(5);
+    pauseBy(1);
+    for (int i : {0, 1, 2}) CHECK_EQ(pause(i).iPausedBy, 1);
+    const size_t events = copies[0]->session->RetEvents().size();
+    step(3000);
+    CHECK_EQ(copies[0]->session->RetEvents().size(), events);
+    tell(2, SPauseRequest{false});  // neither theirs nor the host
+    step(5);
+    CHECK(pause(0).RetIsPaused());
+    tell(0, SPauseRequest{false});
+    step(5);
+    CHECK(!pause(1).RetIsPaused());
+
+    // The one who paused loses the connection, and then the host does too.
+    pauseBy(1);
+    copies[1]->Break();
+    step(3);
+    CHECK(pause(2) == (SPauseEvent{-1, 2}));
+    tell(2, SReplaceRequest{1});  // only the host may
+    step(30);  // and back
+    for (int i : {0, 1, 2}) CHECK(!pause(i).RetIsPaused());
+    pauseBy(1);
+    copies[0].reset();
+    step(5);
+    CHECK(pause(1) == (SPauseEvent{1, 1}));
+    CHECK(copies[1]->session->RetIsHost() != copies[2]->session->RetIsHost());
+    for (int i : {1, 2})
+        if (copies[static_cast<size_t>(i)]->session->RetIsHost()) tell(i, SReplaceRequest{0});
+    step(5);
+    CHECK(pause(2) == (SPauseEvent{1, 0}));
+    CHECK_EQ(NumPlayerEvents(*copies[1], 0, false), 1);
+    tell(1, SPauseRequest{false});
+    step(5);
+    CHECK(!pause(2).RetIsPaused());
+    CHECK(PlayOn(copies, now));
+    CheckAgreement(copies);
 }
 
 // Nobody is left in the room for a while.

@@ -54,6 +54,7 @@ struct SMatchSetup {
     std::array<bool, 4> people = {};      // who else is a person
     std::array<std::string, 4> names;     // the people's
     std::vector<int> positions, order;    // empty: drawn
+    std::uint32_t looks = 0;              // CGameGlobals::SetNextLooks
 };
 
 enum class EMatchPhase { None, Playing, PlayAgain, Over };

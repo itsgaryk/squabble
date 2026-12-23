@@ -1,6 +1,7 @@
 #include "app/OnlineRoom.h"
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <deque>
 #include <memory>
@@ -155,7 +156,8 @@ void UpdateNews(float dt) {
     for (int seat = 0; seat < static_cast<int>(s.RetLobby().aPlaces.size()) && !n.reconnecting; ++seat) {
         const bool away = !s.RetIsHere(seat);
         if (std::exchange(n.away[static_cast<size_t>(seat)], away) == away || s.RetMatchOver()) continue;
-        if (away && !s.RetHasLeft(seat)) Tell("Squabble_Online_Away", "Squabble_Online_Away2", name(seat));
+        // Between the moves the match waits for them, and says so itself.
+        if (away && s.RetFeed()->RetMatch().RetWait() != online::EWait::Move) Tell("Squabble_Online_Away", "Squabble_Online_Away2", name(seat));
         else if (!away && s.RetFeed()->RetMatch().RetGame().RetIsPerson(seat))
             Tell("Squabble_Online_Back", "Squabble_Online_Back2", name(seat));
     }
@@ -269,6 +271,37 @@ void COnlineRoom::Update(float dt) {
             return;
         }
     }
+}
+
+void COnlineRoom::TellPause(bool later) {
+    SNews& n = R().news;
+    if (!n.popup && n.waiting.empty()) Tell("Squabble_Online_Pause", later ? "Squabble_Online_PauseLater" : "Squabble_Online_NoPause", "");
+}
+
+ui::SOnlinePause COnlineRoom::RetPause() {
+    const SRoom& r = R();
+    ui::SOnlinePause pause;
+    if (!r.session || !r.onScreen) return pause;
+    const online::SPauseEvent& now = r.onScreen->RetPause();
+    const auto name = [&](int seat) {
+        return RetSeatName(r.session->RetLobby().aPlaces[static_cast<size_t>(seat)].sName, seat);
+    };
+    pause.paused = now.RetIsPaused();
+    if (now.uAway) pause.away = name(std::countr_zero(now.uAway));
+    pause.mine = now.iPausedBy >= 0 && now.iPausedBy == r.onScreen->RetOwner();
+    if (now.iPausedBy >= 0) pause.pausedBy = name(now.iPausedBy);
+    pause.canReplace = now.uAway && r.session->RetIsHost();
+    pause.canResume = !pause.paused || (!now.uAway && (pause.mine || r.session->RetIsHost()));
+    return pause;
+}
+
+void COnlineRoom::Resume() {
+    if (R().onScreen) R().onScreen->Tell(online::SPauseRequest{false});
+}
+
+void COnlineRoom::Replace() {
+    if (const auto& feed = R().onScreen; feed && feed->RetPause().uAway)
+        feed->Tell(online::SReplaceRequest{std::countr_zero(feed->RetPause().uAway)});
 }
 
 void COnlineRoom::OnMatchLeft(bool again) {

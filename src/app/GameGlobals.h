@@ -150,6 +150,8 @@ public:
     // 0x82139730: how many more people than the level says the next one starts with on each territory
     // (never fewer than 2 or more than 8). One fewer in the tutorial.
     static void SetNextStartingPeople(int iMore);
+    // For the next LoadLevel: what the units look like comes from this number, unless it is 0.
+    static void SetNextLooks(std::uint32_t looks);
     // Starts a global Lua function as a script thread (CLuaManager::StartThread
     // 0x82219668), e.g. "Ceremony_LevelAssemble". Returns the thread id or -1.
     static int StartScriptThread(std::string_view function);

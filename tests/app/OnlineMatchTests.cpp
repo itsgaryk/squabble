@@ -43,6 +43,7 @@ struct STable {
             settings.aSeats.push_back({"Player" + std::to_string(i), i < p.people,
                                        i < p.people ? 0 : game::kPersonaGood + i % 2});
         CHECK(referee.Start(settings));
+        referee.SetHost(p.leaver >= 0 ? p.seat : 1 - std::min(p.seat, 1));
         for (int i = 0; i < p.people; ++i)
             if (i != p.seat)
                 people.push_back(std::make_unique<SPerson>(app::RetOnlineMatchData(), i, p.delay,
@@ -73,7 +74,10 @@ struct STable {
             MakeFeed();
             feed->CatchUp(std::span(referee.RetEvents()).first(sent));
         }
-        if (plan.leaver >= 0 && now % 3600 == 0) referee.SetAway(plan.leaver, now % 7200 == 0, true);
+        for (const int from : plan.breaks)
+            if (now == from + 3600) referee.Receive(1 - std::min(plan.seat, 1), {0, online::SReplaceRequest{plan.seat}});
+        if (plan.leaver >= 0 && now % 3600 == 0) referee.SetAway(plan.leaver, now % 7200 == 0);
+        if (plan.leaver >= 0 && now % 7200 == 600) referee.Receive(plan.seat, {0, online::SReplaceRequest{plan.leaver}});
     }
 
     void Receive(CLine& line, int owner) {

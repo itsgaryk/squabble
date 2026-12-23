@@ -95,6 +95,7 @@ struct SState {
     bool installed = false;
     bool deferLoading = false;
     int nextStartingPeople = 0;  // 0x82847a94
+    std::uint32_t nextLooks = 0;
     int nextChallengeType = -1, nextChallengeLevelId = -1;  // SetNextChallenge (DECOMP-66)
     bool loadedInitial = false, loaded = false, loadedExtra = false;
 
@@ -725,9 +726,14 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
         s.littlePeople->Build(*s.level, index);
         s.littlePeople->SetRandomSeed(static_cast<uint32_t>(s.random.RetRandInt(0x7fff)) + 1u);
         // 0x82131c98: the player's units look like the play pal; the others' like nobody else's.
-        std::vector<int> skins = {CGameGlobals::RetPlayPalSkin()};
+        // KEEP(online-play): but in an online match everybody sees the same units.
+        std::vector<int> skins;
+        const std::uint32_t looks = std::exchange(s.nextLooks, 0);
+        game::CRandom drawn(looks);
+        game::CRandom& random = looks ? drawn : s.random;
+        if (!looks) skins.push_back(CGameGlobals::RetPlayPalSkin());
         while (skins.size() < 4) {
-            const int skin = s.random.RetRandInt(kNumPlayableSkins - 1);
+            const int skin = random.RetRandInt(kNumPlayableSkins - 1);
             if (std::find(skins.begin(), skins.end(), skin) == skins.end()) skins.push_back(skin);
         }
         for (size_t i = 0; i < skins.size(); ++i)
@@ -750,6 +756,7 @@ void CGameGlobals::SetNextChallenge(int iType, int iLevelId) {
     S().nextChallengeLevelId = iLevelId;
 }
 
+void CGameGlobals::SetNextLooks(std::uint32_t looks) { S().nextLooks = looks; }
 void CGameGlobals::SetNextStartingPeople(int iMore) { S().nextStartingPeople = iMore; }
 
 int CGameGlobals::StartScriptThread(std::string_view function) {

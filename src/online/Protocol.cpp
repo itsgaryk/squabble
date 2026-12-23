@@ -39,6 +39,7 @@ struct SEventWriter {
         }
         w.Indices(e.aiPositions);
         w.Indices(e.aiOrder);
+        w.Long(e.uLooks);
     }
     void operator()(const SMoveEvent& e) {
         WriteMove(w, e.eType, e.iFrom, e.iTo, e.iTroops);
@@ -63,6 +64,10 @@ struct SEventWriter {
         w.Index(e.iOwner);
         w.Byte(e.bPerson ? 1 : 0);
     }
+    void operator()(const SPauseEvent& e) {
+        w.Index(e.iPausedBy);
+        w.Byte(e.uAway);
+    }
 };
 
 void Read(CReader& r, SStartEvent& e) {
@@ -77,6 +82,7 @@ void Read(CReader& r, SStartEvent& e) {
     }
     e.aiPositions = r.Owners();
     e.aiOrder = r.Owners();
+    e.uLooks = r.Long();
 }
 void Read(CReader& r, SMoveEvent& e) {
     ReadMove(r, e);
@@ -102,6 +108,11 @@ void Read(CReader& r, SPlayerEvent& e) {
     e.bPerson = r.Bool();
 }
 
+void Read(CReader& r, SPauseEvent& e) {
+    e.iPausedBy = r.Index();
+    e.uAway = r.Byte((1u << game::kMaxOwners) - 1);
+}
+
 struct SRequestWriter {
     CWriter& w;
     void operator()(const SReadyRequest&) {}
@@ -113,6 +124,8 @@ struct SRequestWriter {
     }
     void operator()(const SSurrenderRequest&) {}
     void operator()(const SVoteRequest&) {}
+    void operator()(const SPauseRequest& q) { w.Byte(q.bPause ? 1 : 0); }
+    void operator()(const SReplaceRequest& q) { w.Index(q.iOwner); }
 };
 
 void Read(CReader&, SReadyRequest&) {}
@@ -124,6 +137,8 @@ void Read(CReader& r, SWordRequest& q) {
 }
 void Read(CReader&, SSurrenderRequest&) {}
 void Read(CReader&, SVoteRequest&) {}
+void Read(CReader& r, SPauseRequest& q) { q.bPause = r.Bool(); }
+void Read(CReader& r, SReplaceRequest& q) { q.iOwner = r.Owner(); }
 
 // The alternative with the number uKind. False if there is none.
 template <typename TVariant, size_t I = 0>

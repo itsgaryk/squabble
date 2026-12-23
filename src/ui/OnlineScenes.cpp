@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <utility>
 
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
@@ -284,6 +285,16 @@ constexpr SButtonDef kLobbyButtons[CGameLobbyScene::kNumButtons] = {
     FOOTER(350, "Option_Back"),
 };
 
+constexpr float kPauseX = 520.0f;
+constexpr SButtonDef kOnlinePauseButtons[COnlinePauseScene::kNumButtons] = {
+    {kPauseX, 300, 330, 48, 5, "Paused_Resume", 3, 1, -1, -1, true, 0, nullptr},
+    {kPauseX, 300, 330, 48, 5, "Squabble_Online_Replace", 0, 2, -1, -1, true, 0, nullptr},
+    {kPauseX, 355, 330, 48, 5, "Paused_HelpAndOptions", 1, 3, -1, -1, true, 0, nullptr},
+    {kPauseX, 410, 330, 48, 5, "Paused_Exit", 2, 0, -1, -1, true, 0, nullptr},
+    FOOTER(150, "Option_Select"),
+    FOOTER(350, "Option_Back"),
+};
+
 XBJam::CBitmapText* MakeText(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::CBitmapFont* font,
                              float x, float y, float scale) {
     XBJam::CBitmapText* text = rm->CreateBitmapText(tree, font, "");
@@ -492,10 +503,138 @@ void CGameLobbyScene::OnButtonPressed(CButton* button, int user, bool* handled) 
     *handled = true;
 }
 
+// ---- COnlinePauseScene ------------------------------------------------------------
+
+COnlinePauseScene::~COnlinePauseScene() { DestroySprites(); }
+
+void COnlinePauseScene::OnInit() {
+    CXuiScene::OnInit();
+    CreateBasicSetup("Title_Paused", kNumButtons, kOnlinePauseButtons, Footer_Back);
+    for (int i = 0; i < kNumButtons; ++i) {
+        const float scale = i < Footer_Select ? kOptionScale : kFooterScale;
+        RetButton(i)->SetTextScale(scale, scale);
+        RetButton(i)->SetSelectSound("Product_Option_Selected");
+    }
+    if (XBJam::CRenderManager* rm = Services().RetRenderManager())
+        for (int i = 0; i < 2; ++i)
+            mpcMessages[i] = MakeText(rm, FrontEnd().RetTree(), Services().RetMenuFont(), kPauseX,
+                                      i == 0 ? 190.0f : 235.0f, 0.4f);
+    mbShown = true;
+    FrontEnd().State().gamePaused = true;
+    FrontEnd().State().quitGameRequested = false;
+    Refresh();
+}
+
+void COnlinePauseScene::DestroySprites() {
+    XBJam::CRenderManager* rm = Services().RetRenderManager();
+    for (XBJam::CBitmapText*& text : mpcMessages)
+        if (XBJam::CBitmapText* old = std::exchange(text, nullptr); old && rm) rm->DestroyBitmapText(old);
+}
+
+void COnlinePauseScene::OnDestroy() {
+    DestroySprites();
+    CXuiScene::OnDestroy();
+}
+
+// As CPauseScene: the player has said yes to leaving.
+void COnlinePauseScene::OnNavReturn(bool* handled) {
+    CXuiScene::OnNavReturn(handled);
+    if (*handled) return;
+    if (FrontEnd().State().quitGameRequested) NavigateBack();
+    *handled = true;
+}
+
+void COnlinePauseScene::OnTransitionStart(int type) {
+    CXuiScene::OnTransitionStart(type);
+    mbShown = type == TRANSITION_TO || type == TRANSITION_BACKTO;
+    Refresh();
+}
+
+void COnlinePauseScene::OnTransitionEnd(int type) {
+    CXuiScene::OnTransitionEnd(type);
+    Refresh();
+}
+
+void COnlinePauseScene::Offer(int button, bool offered) {
+    CMenuButton* b = RetButton(button);
+    b->SetIsActive(offered);
+    b->SetIsVisible(offered && mbShown);
+}
+
+void COnlinePauseScene::Refresh() {
+    mPause = Services().RetOnlinePause();
+    const auto text = [this](const char* key) { return Services().RetGameText(key); };
+    msMessages[0] = msMessages[1] = std::string();
+    if (!mPause.away.empty()) {
+        msMessages[0] = Fill(text("Squabble_Online_Disconnected"), mPause.away);
+        msMessages[1] = text("Squabble_Online_WaitForThem");
+    } else if (mPause.paused) {
+        msMessages[0] = mPause.mine ? text("Squabble_Online_YouPaused")
+                                    : Fill(text("Squabble_Online_Paused"), mPause.pausedBy);
+        if (!mPause.canResume) msMessages[1] = text("Squabble_Online_WhoResumes");
+    } else {
+        msMessages[0] = text("Squabble_Online_PlayOn");
+    }
+    // The two have one place: there is never a use for both.
+    Offer(Button_Resume, mPause.canResume);
+    Offer(Button_Replace, mPause.canReplace);
+    Offer(Footer_Back, mPause.canResume);
+    mpcBackButton = mPause.canResume ? RetButton(Footer_Back) : nullptr;
+    if (!mpcFocused || !mpcFocused->RetIsActive())
+        SetFocusedButton(RetButton(mPause.canResume ? Button_Resume : mPause.canReplace ? Button_Replace : Button_Help));
+    for (int i = 0; i < 2; ++i) {
+        if (!mpcMessages[i]) continue;
+        mpcMessages[i]->SetText(msMessages[i]);
+        const float scale = std::min(i == 0 ? 0.45f : 0.35f, 560.0f / std::max(mpcMessages[i]->RetTextSize().x, 1.0f));
+        mpcMessages[i]->SetScale(XBJam::Vec2{scale, scale});
+        mpcMessages[i]->SetVisible(mbShown);
+    }
+}
+
+void COnlinePauseScene::Update(float dt) {
+    CXuiScene::Update(dt);
+    if (mbShown && !(Services().RetOnlinePause() == mPause)) Refresh();
+}
+
+// The menu goes away once the referee says that the match goes on.
+bool COnlinePauseScene::HandlePress(CButton* button, int) {
+    const int pressed = RetButtonIndex(button);
+    if (pressed == Button_Replace) Services().OnlineReplace();
+    else if (pressed == Button_Resume && mPause.paused) Services().OnlineResume();
+    else return false;
+    Services().PlaySound("Product_Option_Selected");
+    return true;
+}
+
+void COnlinePauseScene::OnButtonPressed(CButton* button, int user, bool* handled) {
+    CXuiScene::OnButtonPressed(button, user, handled);
+    if (*handled) return;
+    SFrontEndState& s = FrontEnd().State();
+    switch (RetButtonIndex(button)) {
+        case Button_Resume:
+        case Footer_Back:
+            if (Services().RetOnlinePause().paused) {
+                Services().OnlineResume();
+                break;
+            }
+            s.gamePaused = false;
+            NavigateBack();
+            break;
+        case Button_Help: NavigateForward("HelpOptionsScene.xur"); break;
+        case Button_Leave:
+            s.confirmMode = 0;
+            NavigateForward("ConfirmScene.xur");
+            break;
+        default: break;
+    }
+    *handled = true;
+}
+
 void RegisterOnlineScenes(CFrontEnd& frontEnd) {
     frontEnd.RegisterClass("CMultiPlayerScene", [](CFrontEnd& f) { return std::make_unique<CMultiPlayerScene>(f); });
     frontEnd.RegisterClass("CJoinCodeScene", [](CFrontEnd& f) { return std::make_unique<CJoinCodeScene>(f); });
     frontEnd.RegisterClass("CGameLobbyScene", [](CFrontEnd& f) { return std::make_unique<CGameLobbyScene>(f); });
+    frontEnd.RegisterClass("COnlinePauseScene", [](CFrontEnd& f) { return std::make_unique<COnlinePauseScene>(f); });
 }
 
 }  // namespace ui

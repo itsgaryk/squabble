@@ -134,6 +134,10 @@ public:
     void CopyText(const std::string& text) override { online.push_back("copy " + text); }
     std::string PasteText() override { return clipboard; }
     std::string clipboard;
+    SOnlinePause RetOnlinePause() override { return pause; }
+    void OnlineResume() override { online.push_back("resume"); }
+    void OnlineReplace() override { online.push_back("replace"); }
+    SOnlinePause pause;
 
     bool Played(const std::string& cue) const {
         for (auto& s : sounds)
@@ -1094,20 +1098,39 @@ TEST(OnlineMapPreviews) {
     CHECK_EQ(PreviewFrame("", 2), -1);
 }
 
-// One player does not restart everybody's match.
-TEST(NoRestartInAnOnlineMatch) {
+// Who may do what while an online match is held up.
+TEST(OnlinePauseMenu) {
     TestServices sv;
     CFrontEnd fe(sv);
     RegisterGameScenes(fe);
-    fe.State().networkGame = true;
-    CHECK(fe.NavigateFirst("PauseScene.xur"));
+    sv.pause = {true, "Ann", "", false, false, false};
+    CHECK(fe.NavigateFirst("OnlinePauseScene.xur"));
     Frames(fe, 60);
-    CXuiScene* scene = fe.RetCurrentScene();
-    CHECK(!scene->RetButton(1)->RetIsActive());
-    Key(fe, VK_PAD_DPAD_DOWN);
-    CHECK(scene->RetFocusedButton() == scene->RetButton(3));
+    auto* scene = static_cast<COnlinePauseScene*>(fe.RetCurrentScene());
+    const auto offers = [&](int button) { return scene->RetButton(button)->RetIsActive(); };
+    // A guest waits for Ann.
+    CHECK(!offers(COnlinePauseScene::Button_Resume) && !offers(COnlinePauseScene::Button_Replace));
+    CHECK(scene->RetFocusedButton() == scene->RetButton(COnlinePauseScene::Button_Help));
+    CHECK_EQ(scene->RetMessage(1), std::string("[Squabble_Online_WaitForThem]"));
+    Press(fe, VK_PAD_B);
+    CHECK(fe.RetCurrentScene() == scene);
+    // The host has gone too, and this player is the host now.
+    sv.pause.canReplace = true;
+    Frames(fe, 2);
     Key(fe, VK_PAD_DPAD_UP);
-    CHECK(scene->RetFocusedButton() == scene->RetButton(0));
+    CHECK(scene->RetFocusedButton() == scene->RetButton(COnlinePauseScene::Button_Replace));
+    Press(fe, VK_PAD_A);
+    // Somebody else's pause, and one's own.
+    sv.pause = {true, "", "Bob", false, false, false};
+    Frames(fe, 2);
+    CHECK_EQ(scene->RetMessage(0), std::string("[Squabble_Online_Paused]"));
+    CHECK(!offers(COnlinePauseScene::Button_Resume));
+    sv.pause = {true, "", "Me", true, true, false};
+    Frames(fe, 2);
+    CHECK(offers(COnlinePauseScene::Button_Resume));
+    Press(fe, VK_PAD_B);
+    CHECK(sv.online == (std::vector<std::string>{"replace", "resume"}));
+    CHECK(fe.RetCurrentScene() == scene);  // until the referee has said so
 }
 
 TEST(SettingsPlayerName) {

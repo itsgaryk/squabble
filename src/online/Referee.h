@@ -12,8 +12,10 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/ArtificialController.h"
@@ -46,9 +48,11 @@ public:
     // Goes on with a match that another referee began, from its events. What that one had not told anybody, such as
     // words that were in, is lost, unless the players' copies send it again (CFeed::Repeat).
     bool GoOn(std::span<const SEvent> events, uint32_t uSeed);
-    // The person in that seat is gone, or back. After a while a computer player goes on for them; at once if they
-    // left for good.
-    void SetAway(int iOwner, bool bAway, bool bForGood = false);
+    // The person in that seat is gone, or back. Between the moves the match waits for them, until they are back or
+    // the host has a computer player go on for them (SReplaceRequest).
+    void SetAway(int iOwner, bool bAway);
+    // Who may do that, and end another player's pause.
+    void SetHost(int iOwner) { m_iHost = iOwner; }
     // A request from the player in that seat. False if it was turned down.
     bool Receive(int iOwner, const SRequest& request);
     // Makes the next decision, if it is time.
@@ -61,7 +65,6 @@ public:
     static constexpr float kTurnTime = 30.99f;     // 0x821c4538, 0x8200ed98: a turn's time, and a quarrel's
     static constexpr float kLongestShow = 25.0f;   // for what comes before a decision to be shown
     static constexpr float kNetworkTime = 5.0f;    // on top of a player's own clock
-    static constexpr float kAwayTime = 60.0f;      // before a computer player goes on for somebody
 
 private:
     // Someone who makes a word.
@@ -80,6 +83,8 @@ private:
     bool On(int iOwner, const SWordRequest& q);
     bool On(int iOwner, const SSurrenderRequest& q);
     bool On(int iOwner, const SVoteRequest& q);
+    bool On(int iOwner, const SPauseRequest& q);
+    bool On(int iOwner, const SReplaceRequest& q);
 
     void Emit(SEvent event);
     // An event after which the players have something to see before the next decision.
@@ -89,6 +94,8 @@ private:
     bool RetEveryoneReady() const;
 
     void SetUpPlayers();
+    bool RetIsPaused() const { return m_core.RetPause().RetIsPaused(); }
+    void UpdatePause();
     void UpdatePlayers();
     void UpdateTurn();
     void UpdateVotes(float fDeltaTime);
@@ -124,7 +131,11 @@ private:
     bool m_bVoteDelays = false;
     float m_fVoted = 0.0f;
     std::array<bool, game::kMaxOwners> m_abAway{};
-    std::array<float, game::kMaxOwners> m_afAway{};  // for how long
+    std::array<bool, game::kMaxOwners> m_abReplaced{};  // by a computer player, for as long as they are away
+    int m_iHost = -1;
+    int m_iPausedBy = -1;
+    // The move that was on its way when the match was held up.
+    std::optional<std::pair<int, SRequest>> m_heldMove;
 
     EPhase m_ePhase = EPhase::None;
     float m_fBackups = 0.0f;  // left of the window

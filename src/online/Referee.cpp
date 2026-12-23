@@ -68,6 +68,7 @@ bool CReferee::Start(const SMatchSettings& settings) {
     draw.SetOptions(options);
     draw.StartGame();
     start.aiOrder = draw.RetPlayerOrder();
+    start.uLooks = static_cast<uint32_t>(m_random.RetRandInt(0x7fff)) + 1u;
     Emit(start);
     if (m_aEvents.empty()) return false;
     SetUpPlayers();
@@ -87,6 +88,9 @@ bool CReferee::GoOn(std::span<const SEvent> events, uint32_t uSeed) {
             m_uDecided = static_cast<uint32_t>(m_aEvents.size());
     }
     if (!m_core.RetRack().empty()) BeginWords();
+    m_iPausedBy = m_core.RetPause().iPausedBy;
+    for (int i = 0; i < m_core.RetNumPlayers(); ++i)
+        m_abReplaced[i] = m_core.RetStart().aSeats[i].bPerson && !IsPerson(i);
     return true;
 }
 
@@ -108,18 +112,31 @@ void CReferee::SetUpPlayers() {
     }
 }
 
-void CReferee::SetAway(int iOwner, bool bAway, bool bForGood) {
+void CReferee::SetAway(int iOwner, bool bAway) {
     if (iOwner < 0 || iOwner >= game::kMaxOwners) return;
-    if (!bAway || !m_abAway[iOwner]) m_afAway[iOwner] = 0.0f;
     m_abAway[iOwner] = bAway;
-    if (bAway && bForGood) m_afAway[iOwner] = kAwayTime;
+    if (!bAway) m_abReplaced[iOwner] = false;
+}
+
+// Only between the moves: a quarrel is fought to its end first, by its own clock.
+void CReferee::UpdatePause() {
+    if (m_core.RetWait() != EWait::Move) return;
+    SPauseEvent pause;
+    for (int i = 0; i < m_core.RetNumPlayers(); ++i) {
+        if (!IsPerson(i) || m_core.RetGame().RetIsEliminated(i) || !m_abAway[i]) continue;
+        if (i == m_iPausedBy) m_iPausedBy = -1;
+        if (!m_abReplaced[i]) pause.uAway |= 1u << i;
+    }
+    if (m_iPausedBy >= 0 && (!IsPerson(m_iPausedBy) || m_core.RetGame().RetIsEliminated(m_iPausedBy))) m_iPausedBy = -1;
+    pause.iPausedBy = m_iPausedBy;
+    if (pause != m_core.RetPause()) Emit(pause);
 }
 
 // Between the moves, when nobody but the current player has anything to do.
 void CReferee::UpdatePlayers() {
     for (int i = 0; i < m_core.RetNumPlayers() && m_core.RetWait() == EWait::Move; ++i) {
         if (!m_core.RetStart().aSeats[i].bPerson || m_core.RetGame().RetIsEliminated(i)) continue;
-        const bool bPerson = !m_abAway[i] || m_afAway[i] < kAwayTime;
+        const bool bPerson = !m_abAway[i] || !m_abReplaced[i];
         if (bPerson == IsPerson(i)) continue;
         const bool bCurrent = m_core.RetGame().RetCurrentPlayer() == i;
         Emit(SPlayerEvent{i, bPerson});
@@ -160,8 +177,15 @@ bool CReferee::Receive(int iOwner, const SRequest& request) {
         request.uSeen > m_aEvents.size())
         return false;
     m_auSeen[iOwner] = std::max(m_auSeen[iOwner], request.uSeen);
-    // A vote stands for the rest of the turn; the other choices are about the last decision.
-    if (request.uSeen < m_uDecided && !std::holds_alternative<SVoteRequest>(request.choice)) return false;
+    // A vote stands for the rest of the turn, and a pause is no choice; the others are about the last decision.
+    const bool bAnyTime = std::holds_alternative<SVoteRequest>(request.choice) ||
+                          std::holds_alternative<SPauseRequest>(request.choice) ||
+                          std::holds_alternative<SReplaceRequest>(request.choice);
+    if (request.uSeen < m_uDecided && !bAnyTime) return false;
+    if (RetIsPaused() && std::holds_alternative<SMoveRequest>(request.choice)) {
+        m_heldMove = {iOwner, request};
+        return true;
+    }
     return std::visit([&](const auto& q) { return On(iOwner, q); }, request.choice);
 }
 
@@ -225,14 +249,35 @@ bool CReferee::On(int iOwner, const SVoteRequest&) {
     return true;
 }
 
+bool CReferee::On(int iOwner, const SPauseRequest& q) {
+    if (!q.bPause) {
+        if (iOwner != m_iPausedBy && iOwner != m_iHost) return false;
+        m_iPausedBy = -1;
+        return true;
+    }
+    if (RetIsPaused() || m_iPausedBy >= 0 || m_core.RetGame().RetIsEliminated(iOwner)) return false;
+    m_iPausedBy = iOwner;
+    return true;
+}
+
+bool CReferee::On(int iOwner, const SReplaceRequest& q) {
+    if (iOwner != m_iHost || q.iOwner < 0 || q.iOwner >= m_core.RetNumPlayers() || !m_abAway[q.iOwner]) return false;
+    m_abReplaced[q.iOwner] = true;
+    return true;
+}
+
 // ---- decisions ----
 
 void CReferee::Update(float fDeltaTime) {
     if (m_aEvents.empty() || m_core.RetWait() == EWait::Over) return;
-    m_fShown += fDeltaTime;
-    for (int i = 0; i < game::kMaxOwners; ++i)
-        if (m_abAway[i]) m_afAway[i] += fDeltaTime;
+    UpdatePause();
     UpdatePlayers();
+    if (RetIsPaused()) return;
+    if (m_heldMove) {
+        const auto [iOwner, request] = *std::exchange(m_heldMove, std::nullopt);
+        Receive(iOwner, request);
+    }
+    m_fShown += fDeltaTime;
     const bool bReady = RetEveryoneReady();
     if (bReady) m_fOpen += fDeltaTime;
     switch (m_core.RetWait()) {
@@ -433,7 +478,7 @@ void CReferee::UpdateWords(float fDeltaTime) {
     bool bFought = true, bWatched = true;
     for (SWriter& w : m_aWriters) {
         if (!w.bAnswered && IsPerson(w.iOwner)) {
-            if (bOutOfTime || (m_abAway[w.iOwner] && m_afAway[w.iOwner] >= kAwayTime)) Answer(w, std::string(), Milliseconds(kTurnTime));
+            if (bOutOfTime) Answer(w, std::string(), Milliseconds(kTurnTime));
         } else if (!w.bAnswered && RetEveryoneReady()) {
             if (m_fOpen > kTurnTime - kNearlyOver) w.thinking.AnswerNow();
             w.thinking.Update(fDeltaTime);

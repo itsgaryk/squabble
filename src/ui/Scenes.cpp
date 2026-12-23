@@ -425,15 +425,7 @@ void CPauseScene::OnInit() {
         defs[1].navDown = 3;
         defs[3].navUp = 1;
     }
-    if (s.networkGame) {  // KEEP(online-play): one player does not restart everybody's match
-        defs[1].y = -100.0f;
-        defs[0].navDown = defs[1].navDown;
-        defs[defs[1].navDown].navUp = 0;
-        for (int i = 2; i < 7; ++i)
-            if (defs[i].y > 0.0f) defs[i].y -= 55.0f;
-    }
     CreateBasicSetup("Title_Paused", 9, defs, 8);
-    if (s.networkGame) RetButton(1)->SetIsActive(false);
     ScaleTexts(*this, 0, 8, 0.8f);
     ScaleTexts(*this, 7, 8, 0.7f);
     if (!trial) RetButton(2)->SetIsActive(false);
