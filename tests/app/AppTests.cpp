@@ -1,5 +1,6 @@
 // Unit tests for the game-backed Lua hosts and the level transform. No game data.
 #include "app/FrontEndHost.h"
+#include "app/GameGlobals.h"
 #include "ui/FrontEnd.h"
 #include "support/Check.h"
 
@@ -354,3 +355,6 @@ TEST(SpoilsMeterBurst) {
     meter.Update(0.5f);
     CHECK(Near(meter.RetBurstAlpha(), 0.0f));
 }
+
+// docs/DIFFERENCES.md, no-logos: unless asked for, start-up goes straight to the main menu.
+TEST(NoOpeningLogos) { CHECK(!app::SStartupOptions{}.intro); }

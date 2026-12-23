@@ -7,6 +7,7 @@
 
 #include "app/FrontEndHost.h"
 #include "app/GameCamera.h"
+#include "app/GameAudio.h"
 #include "app/GameGlobals.h"
 #include "app/LevelPanel.h"
 #include "app/LevelView.h"
@@ -541,6 +542,9 @@ void CMatchHost::Stop() {
     if (!h.active) return;
     SetPaused(false);
     StopScripts();
+    // 0x82192b10: the console destroys the game as a match ends, which stops the level's loops.
+    // The level stays loaded here, so they are stopped by hand.
+    CGameAudio::OnGameEnded();
     h.turnTimer.Stop();
     h.active = false;
     h.phase = EMatchPhase::None;
