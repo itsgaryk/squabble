@@ -6,7 +6,13 @@
 #include <system_error>
 
 #ifdef _WIN32
-#include <process.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #else
 #include <fcntl.h>
 #include <spawn.h>
@@ -49,18 +55,26 @@ bool WriteFile(const fs::path& p, std::span<const uint8_t> bytes) {
 } // namespace
 
 int RunProcess(const std::vector<std::string>& args) {
+#ifdef _WIN32
+    // Not _spawnvp: it would flash a console window per sound when a program
+    // without a console (the launcher) runs the importer.
+    std::string line;
+    for (const std::string& a : args) line += (line.empty() ? "\"" : " \"") + a + "\"";
+    STARTUPINFOA si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+        return -1;
+    CloseHandle(pi.hThread);
+    DWORD code = 1;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(code & 0x7fffffff);
+#else
     std::vector<char*> argv;
     for (const std::string& a : args) argv.push_back(const_cast<char*>(a.c_str()));
     argv.push_back(nullptr);
-#ifdef _WIN32
-    // _spawnvp joins arguments with spaces; quote each one.
-    std::vector<std::string> quoted;
-    for (const std::string& a : args) quoted.push_back("\"" + a + "\"");
-    std::vector<const char*> qargv;
-    for (const std::string& q : quoted) qargv.push_back(q.c_str());
-    qargv.push_back(nullptr);
-    return int(_spawnvp(_P_WAIT, args[0].c_str(), qargv.data()));
-#else
     pid_t pid;
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);

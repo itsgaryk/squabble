@@ -8,6 +8,8 @@
 #include "converters/data/TextEncoding.h"
 #include "core/Converter.h"
 #include "core/Importer.h"
+#include "core/Install.h"
+#include "core/Sha1.h"
 #include "core/SourceFileSystem.h"
 #include "miniz.h"
 #include "support/Check.h"
@@ -271,6 +273,99 @@ TEST(StfsReadsConsecutiveAndChainedFiles) {
     CHECK_EQ(src->files().size(), 2u);
     CHECK_EQ(src->readText("MEDIA/A.TXT").value_or(""), a);
     CHECK(src->read("b.bin") == b);
+}
+
+namespace {
+// Fills in the hash table entry of every data block of a MakeStfs package.
+void HashBlocks(Bytes& p) {
+    for (std::size_t b = 0; b < 5; ++b) {
+        const auto digest = Sha1(&p[0xB000 + (b + 1) * 0x1000], 0x1000);
+        std::copy(digest.begin(), digest.end(), p.begin() + std::ptrdiff_t(0xB000 + b * 0x18));
+    }
+}
+
+std::string Hex(const std::array<std::uint8_t, 20>& digest) {
+    std::string s;
+    char buf[3];
+    for (std::uint8_t b : digest) std::snprintf(buf, sizeof buf, "%02x", b), s += buf;
+    return s;
+}
+}  // namespace
+
+TEST(Sha1KnownValues) {
+    auto sha = [](const std::string& s) { return Hex(Sha1(reinterpret_cast<const std::uint8_t*>(s.data()), s.size())); };
+    CHECK_EQ(sha(""), std::string("da39a3ee5e6b4b0d3255bfef95601890afd80709"));
+    CHECK_EQ(sha("abc"), std::string("a9993e364706816aba3e25717850c26c9cd0d89d"));
+    CHECK_EQ(sha("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+             std::string("84983e441c3bd26ebaae4aa1f95129e5e54670f1"));
+}
+
+TEST(StfsVerifyFindsDamage) {
+    Bytes pkg = MakeStfs(std::string(5000, 'a'), Bytes(0x1000 + 100, 0x42));
+    HashBlocks(pkg);
+    std::string error;
+    auto good = OpenStfsMemory(pkg, error);
+    CHECK(good && good->verify({}, error));
+    CHECK(error.empty());
+    CHECK_EQ(good->size("media/a.txt"), std::uint64_t(5000));
+    CHECK(!good->verify([](double) { return false; }, error));  // cancelled
+    CHECK(error.empty());
+
+    pkg[0xB000 + 4 * 0x1000 + 10] ^= 1;  // block 3: the second of b.bin
+    auto bad = OpenStfsMemory(pkg, error);
+    CHECK(bad && !bad->verify({}, error));
+    CHECK(error.find("b.bin") != std::string::npos);
+}
+
+TEST(OpenGameExplainsWhatIsWrong) {
+    TempDir dir;
+    std::string error;
+    CHECK(!OpenGame(dir.path / "nothing", {}, error));
+    CHECK(error.find("does not exist") != std::string::npos);
+    WriteFile(dir.path / "photo.jpg", "not a game at all");
+    CHECK(!OpenGame(dir.path / "photo.jpg", {}, error));
+    CHECK(error.find("not a Quarrel game file") != std::string::npos);
+    Bytes pkg = MakeStfs("x", Bytes(0x1000 + 1, 1));
+    WriteBytes(dir.path / "part", pkg);
+    CHECK(!OpenGame(dir.path / "part", {}, error));
+    CHECK(error.find("not complete") != std::string::npos);
+    Put32Be(pkg, 0x360, 0x12345678);
+    WriteBytes(dir.path / "other", pkg);
+    CHECK(!OpenGame(dir.path / "other", {}, error));
+    CHECK(error.find("different Xbox 360 game") != std::string::npos);
+}
+
+TEST(InstallAssetsSwapsInOnlyACompleteImport) {
+    TempDir dir;
+    WriteFile(dir.path / "game/media/Misc/a.png", "one");
+    WriteFile(dir.path / "game/GameIcon.png", "two");
+    const fs::path assets = dir.path / "assets";
+    std::string error;
+    auto source = OpenSource(dir.path / "game", error);
+    CHECK(source != nullptr);
+    if (!source) return;
+    CHECK(CheckAssets(assets) == AssetState::Missing);
+    double last = 0;
+    CHECK(InstallAssets(*source, assets, [&](double part) { CHECK(part >= last && part <= 1); last = part; return true; }, error));
+    CHECK_EQ(error, std::string());
+    CHECK(CheckAssets(assets) == AssetState::Ready);
+
+    // Cancelled: the earlier import stays, and nothing is left behind.
+    CHECK(!InstallAssets(*source, assets, [](double) { return false; }, error));
+    CHECK(error.empty());
+    CHECK(CheckAssets(assets) == AssetState::Ready);
+    CHECK(!fs::exists(dir.path / "assets.new"));
+    CHECK(InstallAssets(*source, assets, {}, error));  // over the old one
+    CHECK(!fs::exists(dir.path / "assets.old"));
+
+    std::string detail;
+    WriteFile(assets / "GameIcon.png", "tw");
+    CHECK(CheckAssets(assets, &detail) == AssetState::Damaged);
+    CHECK(detail.find("GameIcon.png") != std::string::npos);
+    std::string manifest = ReadFile(assets / kManifestName);
+    manifest.replace(manifest.find(ImporterId()), ImporterId().size(), "older");
+    WriteFile(assets / kManifestName, manifest);
+    CHECK(CheckAssets(assets) == AssetState::Outdated);
 }
 
 TEST(ZipHoldingStfsPackage) {

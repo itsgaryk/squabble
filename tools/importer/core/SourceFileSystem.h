@@ -8,6 +8,7 @@
 // the Xbox 360 file system the game was written for.
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +19,9 @@
 namespace squabble::importer {
 
 using Bytes = std::vector<std::uint8_t>;
+
+// Told how much of a long step is done (0..1). Returning false cancels it.
+using ProgressFunction = std::function<bool(double)>;
 
 // What we know about the source package. Fields are empty when unknown.
 struct PackageInfo {
@@ -44,6 +48,14 @@ public:
     std::optional<Bytes> read(std::string_view path) const;
     std::optional<std::string> readText(std::string_view path) const;
 
+    // Size of a file in bytes without reading it; 0 if missing or unknown.
+    std::uint64_t size(std::string_view path) const;
+
+    // Checks the package against the checksums it carries. True if all is well
+    // or the format has none; otherwise sets `error`. A cancelled check returns
+    // false and leaves `error` empty.
+    virtual bool verify(const ProgressFunction& progress, std::string& error) const;
+
     const PackageInfo& info() const { return info_; }
     void setInfo(PackageInfo info) { info_ = std::move(info); }
 
@@ -52,6 +64,7 @@ protected:
     void setFiles(std::vector<std::string> files);
     // `path` is always an exact entry of files().
     virtual std::optional<Bytes> readExact(const std::string& path) const = 0;
+    virtual std::uint64_t sizeExact(const std::string&) const { return 0; }
 
 private:
     PackageInfo info_;

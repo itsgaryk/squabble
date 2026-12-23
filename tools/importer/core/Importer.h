@@ -13,10 +13,18 @@ namespace squabble::importer {
 constexpr int kManifestFormat = 1;
 constexpr const char* kManifestName = "manifest.json";
 
+// Changes whenever the importer's sources do (a hash of them, made by CMake), so
+// that assets made by an older importer can be told apart. In manifest.json.
+std::string ImporterId();
+
 struct ImportOptions {
     bool verbose = false;
     // Only convert package paths matching one of these globs (all when empty).
     std::vector<std::string> only;
+    // Called often, sometimes from another thread but never from two at once.
+    ProgressFunction progress;
+    // Fail when the sound can't be converted (no ffmpeg) instead of warning.
+    bool requireAudio = false;
 };
 
 struct ImportReport {
@@ -25,7 +33,8 @@ struct ImportReport {
     std::vector<std::string> unhandled;  // package files no converter claimed
     std::vector<std::string> warnings;
     std::vector<std::string> errors;
-    bool ok() const { return failed == 0 && errors.empty(); }
+    bool cancelled = false;
+    bool ok() const { return !cancelled && failed == 0 && errors.empty(); }
 };
 
 ImportReport RunImport(const SourceFileSystem& source, const std::filesystem::path& outRoot,

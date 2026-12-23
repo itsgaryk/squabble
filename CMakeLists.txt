@@ -8,9 +8,14 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(SQUABBLE_BUILD_GAME "Build the game executable" ON)
 option(SQUABBLE_BUILD_IMPORTER "Build the asset importer (desktop only)" ON)
+option(SQUABBLE_BUILD_LAUNCHER "Build the launcher (Windows only)" ON)
 option(SQUABBLE_BUILD_TESTS "Build unit tests" ON)
 
+# The Windows programs run without Microsoft's Visual C++ runtime installed.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 include(cmake/Dependencies.cmake)
+include(cmake/WindowsManifest.cmake)
 
 # Before any add_subdirectory so tests registered below src/ and tools/ count.
 if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
@@ -20,6 +25,9 @@ endif()
 add_subdirectory(src)
 if(SQUABBLE_BUILD_IMPORTER AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
   add_subdirectory(tools/importer)
+  if(WIN32 AND SQUABBLE_BUILD_LAUNCHER)
+    add_subdirectory(tools/launcher)
+  endif()
 endif()
 if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
   add_subdirectory(tests)

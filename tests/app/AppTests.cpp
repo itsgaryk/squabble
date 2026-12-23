@@ -1,4 +1,5 @@
 // Unit tests for the game-backed Lua hosts and the level transform. No game data.
+#include "platform/Platform.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "ui/FrontEnd.h"
@@ -23,6 +24,22 @@ public:
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-3f; }
 
 }  // namespace
+
+TEST(DisplayOptions) {
+    platform::DisplayMode mode = platform::DisplayMode::Windowed;
+    CHECK(platform::ParseDisplayMode("borderless", &mode) && mode == platform::DisplayMode::Borderless);
+    CHECK(platform::ParseDisplayMode("fullscreen", &mode) && mode == platform::DisplayMode::FullScreen);
+    CHECK(!platform::ParseDisplayMode("tv", &mode));
+    int w = 1, h = 2;
+    for (const char* bad : {"", "1920", "1920x", "x1080", "1920x1080p", "10x10", "99999x1080", "-1920x1080"})
+        CHECK(!platform::ParseResolution(bad, &w, &h));
+    CHECK(w == 1 && h == 2);
+    CHECK(platform::ParseResolution("3840x2160", &w, &h) && w == 3840 && h == 2160);
+    platform::FitSize(1904, 1001, &w, &h);  // 4K on a 1080p desktop
+    CHECK(w == 1779 && h == 1001);
+    platform::FitSize(5000, 5000, &w, &h);  // fits already
+    CHECK(w == 1779 && h == 1001);
+}
 
 TEST(GameCameraDataStreamsTables) {
     script::CGameCameraData data;

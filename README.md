@@ -29,7 +29,7 @@ an ordinary fix.
 
 | Area | Status | How it was checked | Still open |
 |---|---|---|---|
-| Asset importer | ✅ Done | A full import: 1,250 files, no failures | — |
+| Asset importer and Windows launcher | ✅ Done | A full import: 1,250 files, no failures; the launcher run under Wine | — |
 | Engine core, input, saved progress | ✅ Done | Tests; large functions read twice | — |
 | Scripting (Lua 5.1) | ✅ Done | The original's ceremony and tutorial scripts run | — |
 | Game logic and computer opponents | ✅ Done | Whole matches with two and four players; large functions read twice | — |
@@ -67,6 +67,13 @@ ctest --test-dir build
 On Linux, install SDL3's [build dependencies](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) first.
 
 ## Importing your game data
+
+On Windows, start `Squabble Launcher.exe` from the [test build](tools/launcher/README.txt). Choose your
+Quarrel game file (the zip, or the package inside it) and the launcher checks it and imports it. Then
+pick the window mode and resolution and press Play.
+
+The command-line importer does the same on every desktop. It needs [FFmpeg](https://ffmpeg.org) on the
+`PATH`, or named by `SQUABBLE_FFMPEG`, to convert the sound.
 
 ```sh
 ./build/tools/importer/squabble-import "<your Quarrel package, zip or extracted folder>" <output-dir>

@@ -28,6 +28,9 @@
 //                       ceremony NAME (e.g. Ceremony_LevelAssemble) as a thread
 //   --screenshot PATH   save the last frame as a BMP (with --frames)
 //   --no-audio          do not open an audio device
+//   --display MODE      windowed (default), borderless or fullscreen
+//   --resolution WxH    size of the window or of the full-screen mode
+//                       (default 1280x720; a window shrinks to fit the desktop)
 // SQUABBLE_HEADLESS=1 is the same as --headless. Assets are read from
 // SQUABBLE_ASSETS (the squabble-import output folder) or the user data folder.
 #include <SDL3/SDL.h>
@@ -137,6 +140,7 @@ int main(int argc, char** argv) {
     int matchPlayers = 0;
     bool autoplay = false;
     unsigned long seed = 0;
+    platform::Config display;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--headless") == 0) headless = true;
         else if (std::strcmp(argv[i], "--offscreen") == 0) offscreen = true;
@@ -158,6 +162,13 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--players") == 0 && i + 1 < argc) matchPlayers = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--autoplay") == 0) autoplay = true;
         else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--display") == 0 && i + 1 < argc) {
+            if (!platform::ParseDisplayMode(argv[++i], &display.mode)) SDL_Log("--display %s: not a mode", argv[i]);
+        }
+        else if (std::strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
+            if (!platform::ParseResolution(argv[++i], &display.width, &display.height))
+                SDL_Log("--resolution %s: not a size", argv[i]);
+        }
         else if (std::strcmp(argv[i], "--press-interval") == 0 && i + 1 < argc)
             pressInterval = std::strtol(argv[++i], nullptr, 10);
     }
@@ -169,7 +180,7 @@ int main(int argc, char** argv) {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     }
 
-    if (!platform::Init({})) return 1;
+    if (!platform::Init(display)) return 1;
 
     app::SStartupOptions options;
     options.headless = headless;
