@@ -77,6 +77,7 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Online_WhoResumes", "They or the host can resume it.", "Weiter geht es dort oder beim Gastgeber."},
         {"Squabble_Online_PlayOn", "The others play on.", "Die anderen spielen weiter."},
         {"Squabble_Online_Pause", "Pause", "Pause"},
+        {"Squabble_Online_PauseLater", "The match pauses after this battle", "Pause nach diesem Kampf"},
         {"Squabble_Online_NoPause", "Unable to pause during a battle", "Keine Pause w\xC3\xA4hrend eines Kampfes"},
         {"Squabble_Online_Left", "%s is gone.", "%s ist weg."},
         {"Squabble_Online_Left2", "A computer player goes on instead.", "Der Computer spielt weiter."},

@@ -273,9 +273,9 @@ void COnlineRoom::Update(float dt) {
     }
 }
 
-void COnlineRoom::TellNoPause() {
+void COnlineRoom::TellPause(bool later) {
     SNews& n = R().news;
-    if (!n.popup && n.waiting.empty()) Tell("Squabble_Online_Pause", "Squabble_Online_NoPause", "");
+    if (!n.popup && n.waiting.empty()) Tell("Squabble_Online_Pause", later ? "Squabble_Online_PauseLater" : "Squabble_Online_NoPause", "");
 }
 
 ui::SOnlinePause COnlineRoom::RetPause() {

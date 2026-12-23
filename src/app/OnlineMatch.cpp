@@ -198,11 +198,11 @@ void UpdateOnlinePause(float dt, bool inGame) {
     SHost& h = H();
     ui::CFrontEnd* fe = CFrontEndHost::RetFrontEnd();
     const bool paused = h.feed->RetPause().RetIsPaused();
-    // The referee was already in a quarrel when it was asked.
+    // The next quarrel had begun when the referee was asked: the pause comes after it.
     if (h.askedPause > 0.0f) {
         h.askedPause -= dt;
         if (paused) h.askedPause = 0.0f;
-        else if (h.feed->RetMatch().RetWait() != online::EWait::Move) h.askedPause = 0.0f, COnlineRoom::TellNoPause();
+        else if (h.feed->RetMatch().RetWait() != online::EWait::Move) h.askedPause = 0.0f, COnlineRoom::TellPause(true);
     }
     if (h.autoplay) {
         h.waited = h.feed->RetPause().uAway ? h.waited + dt : 0.0f;
@@ -221,8 +221,8 @@ void PressPause() {
     SHost& h = H();
     const int local = h.feed->RetOwner();
     const game::CGame& now = h.feed->RetMatch().RetGame();
-    if (h.quarrel.active || h.feed->RetMatch().RetWait() != online::EWait::Move) {
-        COnlineRoom::TellNoPause();
+    if (h.quarrel.active) {
+        COnlineRoom::TellPause(false);
     } else if (now.RetIsPerson(local) && !now.RetIsEliminated(local)) {
         h.feed->Tell(online::SPauseRequest{true});
         h.askedPause = 5.0f;

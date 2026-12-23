@@ -153,7 +153,7 @@ struct SReadyRequest {
     bool operator==(const SReadyRequest&) const = default;
 };
 
-// Not while a word is due. The one who paused and the host may let the match go on.
+// It counts at the next move: a quarrel that has begun is fought to its end. The one who paused and the host may let the match go on.
 struct SPauseRequest {
     bool bPause = false;
     bool operator==(const SPauseRequest&) const = default;

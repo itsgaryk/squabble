@@ -38,8 +38,8 @@ public:
     static void Resume();
     // The host: a computer player goes on for whoever is waited for.
     static void Replace();
-    // Tells the player that a battle cannot be paused.
-    static void TellNoPause();
+    // Tells the player that a battle cannot be paused, or that the pause they asked for comes after it.
+    static void TellPause(bool later);
     static const online::CSession* RetSession();  // null: in no room
 };
 

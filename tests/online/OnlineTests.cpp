@@ -221,17 +221,18 @@ TEST(NoPauseDuringAQuarrel) {
     const CMatchCore& match = referee.RetMatch();
     const auto ask = [&](int owner, bool pause) { return referee.Receive(owner, {0, SPauseRequest{pause}}); };
     while (match.RetWait() != EWait::Quarrel) table.Step();
-    CHECK(!ask(0, true));
-    referee.SetAway(1, true);  // their quarrel is fought to its end first
+    CHECK(ask(0, true));
+    referee.SetAway(1, true);  // both have to wait until the quarrel is over
     while (match.RetWait() == EWait::Quarrel) {
         CHECK(!match.RetPause().RetIsPaused());
         table.Step();
     }
     if (match.RetWait() == EWait::Over) return;
     table.Step();
-    CHECK_EQ(match.RetPause().uAway, 2u);
+    CHECK(match.RetPause() == (SPauseEvent{0, 2}));
     CHECK(!ask(0, true));  // it waits already
     referee.SetAway(1, false);
+    CHECK(ask(0, false));
     table.Step();
     CHECK(!match.RetPause().RetIsPaused());
     // A move that was under way when the pause came counts afterwards.

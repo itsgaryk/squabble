@@ -127,6 +127,7 @@ void CReferee::UpdatePause() {
         if (i == m_iPausedBy) m_iPausedBy = -1;
         if (!m_abReplaced[i]) pause.uAway |= 1u << i;
     }
+    if (m_iPausedBy >= 0 && (!IsPerson(m_iPausedBy) || m_core.RetGame().RetIsEliminated(m_iPausedBy))) m_iPausedBy = -1;
     pause.iPausedBy = m_iPausedBy;
     if (pause != m_core.RetPause()) Emit(pause);
 }
@@ -254,7 +255,7 @@ bool CReferee::On(int iOwner, const SPauseRequest& q) {
         m_iPausedBy = -1;
         return true;
     }
-    if (m_core.RetWait() != EWait::Move || RetIsPaused() || m_core.RetGame().RetIsEliminated(iOwner)) return false;
+    if (RetIsPaused() || m_iPausedBy >= 0 || m_core.RetGame().RetIsEliminated(iOwner)) return false;
     m_iPausedBy = iOwner;
     return true;
 }
