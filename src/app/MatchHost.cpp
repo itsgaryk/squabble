@@ -20,6 +20,7 @@
 #include "app/MatchState.h"
 #include "app/MatchTips.h"
 #include "app/MatchTurn.h"
+#include "app/OnlineMatch.h"
 #include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
@@ -80,6 +81,8 @@ public:
             h.quarrel.active = false;
             h.last.words = {h.quarrel.sides[0].word, h.quarrel.sides[1].word};
             h.last.surrendered = h.quarrel.surrendered;
+            // 0x821de114 / 0x821de124: both sides may call a backup troop again.
+            for (const SQuarrelSideUi& s : h.quarrel.sides) game.RetMap().RetPlayerData().SetPowerupUsed(s.owner, false);
             return h.quarrel.result;
         }
         return h.ai->PlayQuarrel(game, from, to);
@@ -92,6 +95,7 @@ public:
             h.quarrel.active = false;
             return h.quarrel.entries;
         }
+        if (IsOnline()) return h.lastWords;
         return h.ai->PlayMultiQuarrel(game, owners, suddenDeath);
     }
 
@@ -383,7 +387,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
             CPlayerProfile::RetStorage().RecordWordIQ(g->RetMap().RetPlayerData().RetWordIQ(h.setup.localOwner));
         }
         CPlayerProfile::Save();
-        TellAchievements(*g);
+        if (!IsOnline()) TellAchievements(*g);
         break;
     case EGameState::Finished:
         ++h.matchesFinished;
@@ -413,6 +417,10 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     case EGameState::SelectingTerritory:
     case EGameState::SelectingTargetTerritory:
     case EGameState::Transfer:
+        if (IsOnline()) {
+            if (!UpdateOnlineTurn(in, screen, dt)) return;
+            break;
+        }
         if (g->RetIsChallengeOver() && IsLocal(g->RetCurrentPlayer())) break;
         if (g->UpdateVotes(dt)) break;
         if (state == EGameState::SelectingTerritory && !IsLocal(g->RetCurrentPlayer()) &&
@@ -432,7 +440,7 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
         if (!h.pendingMove) return;
         break;
     case EGameState::Quarrel:
-        if ((LocalInQuarrel() || LocalCanWatch()) && !h.quarrel.done) {
+        if ((LocalInQuarrel() || LocalCanWatch() || IsOnline()) && !h.quarrel.done) {
             if (!h.quarrel.active) BeginQuarrel(false, false);
             UpdateQuarrel(in, dt);
             if (!h.quarrel.done) return;
@@ -444,6 +452,9 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
             UpdateQuarrel(in, dt);
             if (!h.quarrel.done) return;
         }
+        break;
+    case EGameState::PlayerWipedOut:
+        if (IsOnline() && g->RetWinnerIsForced() && !TakeLastWords()) return;
         break;
     case EGameState::GameReview:
         if (!UpdateMatchReview(in, dt)) return;  // until the players have read it
@@ -459,6 +470,7 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
 // Which player starts from each of the level's positions. Random, except in the tutorial (0x821a2ff0).
 std::vector<int> StartingPositions(const SMatchSetup& setup) {
     if (setup.tutorial) return {1, 2, 0};
+    if (!setup.positions.empty()) return setup.positions;
     return game::DrawStartingPositions(CGameGlobals::RetRandom(), setup.numPlayers);
 }
 
@@ -489,9 +501,22 @@ bool MayPause(EGameState state) {
 
 // ---- CMatchHost ---------------------------------------------------------------------
 
-bool CMatchHost::Start(const SMatchSetup& setup) {
-    SHost& h = H();
+bool CMatchHost::StartOnline(std::shared_ptr<online::CFeed> feed) {
+    online::SStartEvent start;
+    if (!feed || !feed->Take(start)) return false;
     Stop();
+    H().feed = std::move(feed);
+    return StartMatch(RetOnlineSetup(start, H().feed->RetOwner()));
+}
+
+bool CMatchHost::Start(const SMatchSetup& setup) {
+    Stop();
+    H().feed.reset();
+    return StartMatch(setup);
+}
+
+bool CMatchHost::StartMatch(const SMatchSetup& setup) {
+    SHost& h = H();
     h.setup = setup;
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
     CGameGlobals::SetNextStartingPeople(setup.tutorial ? -1 : 0);  // 0x821a2ff0
@@ -506,13 +531,20 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     options.bKeepOrder = setup.fixedOrder || setup.tutorial;
     options.bTutorial = setup.tutorial;
     options.aiLastOrder = h.lastOrder;
+    options.bOnline = IsOnline();
+    options.abPeople = setup.people;
+    if (!setup.order.empty()) {
+        options.bKeepOrder = true;
+        g->SetPlayerOrder(setup.order);
+    }
     g->SetOptions(options);
 
     game::CAIData& aiData = CGameGlobals::RetAIData();
     h.ai = std::make_unique<game::CArtificialController>(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
                                                          aiData.RetBonusMultiplier());
     for (int owner = 0; owner < setup.numPlayers; ++owner)
-        if (owner != setup.localOwner) h.ai->SetPlayer(owner, MakePlayer(owner, setup.personas[owner]));
+        if (owner != setup.localOwner && !setup.people[static_cast<size_t>(owner)])
+            h.ai->SetPlayer(owner, MakePlayer(owner, setup.personas[owner]));
     h.autoAi.reset();
     if (setup.localOwner >= 0) {
         h.autoAi = std::make_unique<game::CArtificialController>(CGameGlobals::RetWordList(),
@@ -532,6 +564,8 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
     h.active = true;
     effects::SetGameCreated();
     h.quarrel = SQuarrelUi{};
+    h.askedMove.reset();
+    h.turnTimeUp = false;
     h.playAgainOpened = false;
     h.delay = 0.0f;
     h.clock = 0.0f;
@@ -620,8 +654,9 @@ void CMatchHost::Update(float dt) {
         }
     }
     const bool padLost = platform::TakeGamepadLost();
-    const bool paused = !InGameScene();
-    XBJam::CGameInput::Get().allowed = !paused;  // 0x8218e41c
+    const bool menu = !InGameScene();
+    const bool paused = menu && !IsOnline();  // the others play on
+    XBJam::CGameInput::Get().allowed = !menu;  // 0x8218e41c
     CGameGlobals::RetGameHost().Update(dt);
     UpdateAvatars(dt);
     UpdateMapPresentation(dt);
@@ -645,8 +680,14 @@ void CMatchHost::Update(float dt) {
         --h.inputHold;
         in = SInput{};
     }
+    if (menu) {
+        h.inputHold = 2;
+        h.injected.clear();
+        h.injectedText.clear();
+        in = SInput{};
+    }
     // 0x821371f0: a match also pauses when the player's pad is gone.
-    if ((in.start || padLost) && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
+    if ((in.start || (padLost && !menu)) && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
         fe->NavigateForward(fe->RetCurrentScene(), "PauseScene.xur", 0);
         return;
     }
@@ -687,9 +728,9 @@ void CMatchHost::Update(float dt) {
             h.injectedText.clear();
         }
     }
-    BuildHud(TerritoriesOnScreen(), false);
+    BuildHud(TerritoriesOnScreen(), menu);
     if (h.hud) h.hud->Sync(h.model, dt);
-    if (h.fx) h.fx->SetShown(true);
+    if (h.fx) h.fx->SetShown(!menu);
     UpdateCeremonyFx(dt);
 }
 
@@ -711,6 +752,7 @@ std::string CMatchHost::RetPlayerName(int owner) {
     SHost& h = H();
     if (owner < 0) return std::string();
     if (owner == h.setup.localOwner) return CPlayerProfile::RetPlayerName(owner);
+    if (IsOnline() && h.setup.people[static_cast<size_t>(owner)]) return h.setup.names[static_cast<size_t>(owner)];
     if (h.ai)
         if (game::CPlayerArtificial* p = h.ai->RetPlayer(owner)) 
             return CGameGlobals::RetGameText().get(p->RetData().sName);  // the data names a text, "TheBad"

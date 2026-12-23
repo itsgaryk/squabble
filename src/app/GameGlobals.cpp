@@ -661,18 +661,31 @@ void CGameGlobals::SetCategoryVolume(std::string_view category, float linear) {
     }
 }
 
-bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::vector<int>& positions) {
-    SState& s = S();
+namespace {
+bool ReadLevel(std::string_view name, engine::data::Level& level) {
     bool ok = false;
     const std::vector<uint8_t> bytes = XBJam::CFile::ReadAll("Levels/" + std::string(name) + ".json", &ok);
-    engine::data::Level level;
     std::string error;
-    if (!ok || !engine::data::LoadLevel(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
-                                        level, &error)) {
-        XBJam::Debug_SetChannel("Game");
-        XBJam::Debug_Printf("Couldn't load level %.*s %s", static_cast<int>(name.size()), name.data(), error.c_str());
-        return false;
-    }
+    if (ok && engine::data::LoadLevel(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                                      level, &error))
+        return true;
+    XBJam::Debug_SetChannel("Game");
+    XBJam::Debug_Printf("Couldn't load level %.*s %s", static_cast<int>(name.size()), name.data(), error.c_str());
+    return false;
+}
+}  // namespace
+
+bool CGameGlobals::LoadLevelData(std::string_view name, game::SLevelData& data) {
+    engine::data::Level level;
+    if (!ReadLevel(name, level)) return false;
+    data = game::LevelDataFromLevel(level);
+    return true;
+}
+
+bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::vector<int>& positions) {
+    SState& s = S();
+    engine::data::Level level;
+    if (!ReadLevel(name, level)) return false;
     s.level = std::move(level);
     s.levelName = name;
     if (s.game) CGameAudio::OnGameEnded();

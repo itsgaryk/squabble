@@ -92,6 +92,10 @@ struct SQuarrelUi {
     int onlookerOwner = -1;
     bool onlookerDone = false;
     std::string onlookerWord;
+    // Online (OnlineMatch.h).
+    std::vector<game::SOnlookerWord> onlookers;  // the words of all who watched
+    bool wordsIn = false;     // the referee has sent everybody's words
+    bool backupAsked = false;
     EOnlookerCall onlookerCall = EOnlookerCall::None;
     float onlookerTime = 0.0f;
 };
@@ -103,6 +107,8 @@ struct SLastQuarrel {
     bool attackerWon = false;
 };
 
+// The letters of the quarrel.
+void DealRack(const std::string& rack);
 void BeginQuarrel(bool multi, bool suddenDeath);
 void UpdateQuarrel(SInput& in, float dt);
 // Fills the quarrel part of the HUD model while the quarrel runs.
@@ -117,6 +123,12 @@ bool LocalCanWatch();
 
 // ---- between QuarrelScreen.cpp and QuarrelResult.cpp ----
 void EnterQuarrelState(EQuarrelState state);
+// Players are making words, or wait for others to.
+bool IsAnswering(EQuarrelState state);
+// Another player's word is in.
+void TakeAnswer(int side);
+// A fighter has given up: no more music, and everybody drops their cards.
+void TakeSurrender();
 // CTactileFeedback::SetPattern 0x821ef2a0: a fighter on this machine feels it.
 void RumbleFighter(int pattern);
 // A squad's people do an action: all of a computer player's, but only the first `count` of the

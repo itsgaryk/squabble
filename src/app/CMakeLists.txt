@@ -25,6 +25,7 @@ add_library(squabble_app STATIC
   MatchState.cpp
   MatchTips.cpp
   MatchTurn.cpp
+  OnlineMatch.cpp
   OwnText.cpp
   PlayerProfile.cpp
   IntroView.cpp
@@ -36,7 +37,7 @@ add_library(squabble_app STATIC
   Screenshot.cpp)
 target_include_directories(squabble_app PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(squabble_app PUBLIC
-  squabble_engine squabble_render squabble_audio squabble_script squabble_game squabble_input squabble_ui squabble_effects squabble_platform)
+  squabble_engine squabble_render squabble_audio squabble_script squabble_game squabble_online squabble_input squabble_ui squabble_effects squabble_platform)
 
 if(SQUABBLE_BUILD_GAME)
   if(ANDROID)

@@ -15,6 +15,7 @@
 #include "app/MatchAvatars.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
+#include "app/OnlineMatch.h"
 #include "app/PlayerProfile.h"
 #include "app/QuarrelScreen.h"
 #include "effects/Props.h"
@@ -134,7 +135,10 @@ void Resolve() {
     q.result = game::DecideQuarrel(Game()->RetMap(), CGameGlobals::RetWordList(), q.rack, answers,
                                    CGameGlobals::RetAIData().RetBonusMultiplier());
     // The players watching: the local one typed a word, the computer players choose theirs.
-    {
+    if (IsOnline()) {
+        q.result.aOnlookers = q.onlookers;
+        for (game::SOnlookerWord& w : q.result.aOnlookers) w.iScore = game::CWordList::RetScoreForWord(w.sWord);
+    } else {
         game::CGame* g = Game();
         for (int owner = 0; owner < h.setup.numPlayers; ++owner) {
             if (owner == q.sides[0].owner || owner == q.sides[1].owner) continue;

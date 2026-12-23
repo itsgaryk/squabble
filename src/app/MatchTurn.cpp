@@ -8,6 +8,7 @@
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
+#include "app/OnlineMatch.h"
 #include "game/ArtificialController.h"
 #include "ui/PointerHit.h"
 
@@ -289,8 +290,10 @@ bool UpdateArtificialTurn(float dt) {
     case EStep::Waiting:
         return false;
     case EStep::Decide: {
-        game::CPlayerArtificial* player = h.ai->RetPlayer(owner);
-        if (h.aiLooks.empty() && !h.aiMoveWaits) {
+        game::CPlayerArtificial* player = h.ai->RetPlayer(owner);  // none for another person
+        if (IsOnline()) {
+            if (h.aiLooks.empty() && !h.aiMoveWaits && !TakeOnlineMove()) return false;
+        } else if (h.aiLooks.empty() && !h.aiMoveWaits) {
             h.aiMove = h.ai->ChooseMove(*g, owner);
             // In the tutorial Game.SetNextAIMove decides, and nothing is turned down.
             if (player && !g->RetOptions().bTutorial) h.aiLooks.assign(player->RetLooks().begin(), player->RetLooks().end());
@@ -307,7 +310,8 @@ bool UpdateArtificialTurn(float dt) {
             h.pendingMove = game::SPlayerMove{};
             return true;
         }
-        h.aiTurn.SetMove(move, player->RetPersona(), h.cursor, game::TerritoryPath(spots, h.cursor, move.iFrom));
+        h.aiTurn.SetMove(move, player ? player->RetPersona() : game::kPersonaHuman, h.cursor,
+                         game::TerritoryPath(spots, h.cursor, move.iFrom));
         return false;
     }
     case EStep::MoveSelector:
@@ -324,7 +328,7 @@ bool UpdateArtificialTurn(float dt) {
         CGameGlobals::PlaySound("Transfer_Initiated");
         return true;
     case EStep::MoveTroop:
-        MoveTroop(true);
+        MoveTroop(h.aiMove->iTroops >= 0);  // another person may take some back
         return false;
     case EStep::Commit:
         h.pendingMove = h.aiMove;

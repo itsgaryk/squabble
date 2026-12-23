@@ -1,4 +1,5 @@
 add_library(squabble_online STATIC
+    Feed.cpp
     MatchCore.cpp
     Protocol.cpp
     Referee.cpp)

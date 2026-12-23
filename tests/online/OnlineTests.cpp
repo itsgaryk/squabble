@@ -1,13 +1,12 @@
 // Tests of src/online: whole matches between a referee and several copies of the game, which only have the
 // bytes they send each other. Synthetic maps, words and personalities; no game data.
 #include <algorithm>
-#include <deque>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
 #include "game/GameTestHelpers.h"
+#include "online/OnlinePeople.h"
 #include "online/MatchCore.h"
 #include "online/Protocol.h"
 #include "online/Referee.h"
@@ -17,6 +16,7 @@ namespace {
 
 using namespace gametest;
 using namespace online;
+using onlinetest::SPerson;
 
 constexpr float kStep = 0.1f;
 
@@ -44,119 +44,12 @@ SMatchSettings MakeSettings(int players, int people, uint32_t seed) {
     return settings;
 }
 
-// Bytes on their way, which take `delay` steps and arrive in order.
-class CLine {
-public:
-    explicit CLine(int delay) : m_delay(delay) {}
-    void Send(std::vector<uint8_t> bytes, int now) { m_messages.push_back({now + m_delay, std::move(bytes)}); }
-    std::optional<std::vector<uint8_t>> Receive(int now) {
-        if (m_messages.empty() || m_messages.front().first > now) return std::nullopt;
-        std::vector<uint8_t> bytes = std::move(m_messages.front().second);
-        m_messages.pop_front();
-        return bytes;
-    }
-
-private:
-    int m_delay;
-    std::deque<std::pair<int, std::vector<uint8_t>>> m_messages;
-};
-
-// A person at a copy of the game: makes any legal move, and any word the letters allow.
-struct SPerson {
-    SPerson(const CWordList& w, int o, int delay, uint32_t seed)
-        : words(w), owner(o), core(MakeData(w), o), toReferee(delay), toPlayer(delay), random(seed) {}
-
-    void Send(decltype(SRequest::choice) choice, int now) {
-        std::vector<uint8_t> bytes;
-        Encode(SRequest{core.RetNumEvents(), std::move(choice)}, bytes);
-        toReferee.Send(std::move(bytes), now);
-    }
-
-    void Listen(int now) {
-        bool news = false;
-        while (const auto bytes = toPlayer.Receive(now)) {
-            const auto events = DecodeEvents(*bytes);
-            CHECK(events.has_value());
-            if (!events) return;
-            for (const SEvent& e : *events) {
-                if (!core.Apply(e)) inStep = false;
-                if (std::holds_alternative<SRackEvent>(e)) wordDue = true;
-                if (std::holds_alternative<SCheckEvent>(e)) moveDue = backupDue = true;
-                if (std::holds_alternative<SMoveEvent>(e) || std::holds_alternative<SWordsEvent>(e)) wordDue = false;
-            }
-            news = true;
-        }
-        if (news) Send(SReadyRequest{}, now);
-    }
-
-    void Play(int now) {
-        const CGame& game = core.RetGame();
-        if (silent) return;
-        if (core.RetWait() == EWait::Move && votes && !game.RetHasVoted(owner) && !game.RetIsEliminated(owner))
-            Send(SVoteRequest{}, now);
-        if (core.RetWait() == EWait::Move && moveDue && !votes && game.RetCurrentPlayer() == owner) {
-            moveDue = false;
-            Send(ChooseMove(), now);
-        }
-        if (core.RetWait() == EWait::Quarrel && backupDue && core.RetRack().empty()) {
-            backupDue = false;
-            for (int t : {core.RetFrom(), core.RetTo()})
-                if (game.RetMap().RetTerritory(t).RetOwnership() == owner && core.RetMayCallBackup(t))
-                    Send(SBackupRequest{}, now);
-        }
-        if (wordDue && !core.RetRack().empty()) {
-            wordDue = false;
-            int letters = kMaxTroops;
-            const std::vector<int> fighters = core.RetFighters();
-            const bool fights = std::find(fighters.begin(), fighters.end(), owner) != fighters.end();
-            if (!fights && game.RetIsEliminated(owner)) return;
-            if (core.RetWait() == EWait::Quarrel && fights) {
-                letters = game.RetMap().RetTerritory(fighters[0] == owner ? core.RetFrom() : core.RetTo()).RetNumTroops();
-                if (random.RetRandInt(100) < 5) {
-                    Send(SSurrenderRequest{}, now);
-                    return;
-                }
-            }
-            const std::vector<std::string> known = words.RetWordsFromLetters(3.0f, core.RetRack(), letters);
-            SWordRequest word;
-            if (!known.empty()) word.sWord = known[random.RetRandInt(static_cast<int>(known.size()) - 1)];
-            word.iMilliseconds = 1000 * random.RetRandInt(20);
-            Send(word, now);
-        }
-    }
-
-    SMoveRequest ChooseMove() {
-        std::vector<SMoveRequest> legal;
-        const CMap& map = core.RetGame().RetMap();
-        for (int from = 0; from < map.RetNumTerritories(); ++from)
-            for (int to = 0; to < map.RetNumTerritories(); ++to)
-                for (int troops : {0, 1, -1}) {
-                    const EPlayerMove type = troops == 0 ? EPlayerMove::Attack : EPlayerMove::Transfer;
-                    if (core.RetIsLegal({type, from, to, troops, {}})) legal.push_back({type, from, to, troops});
-                }
-        // An attack where there is one; a transfer now and then.
-        const auto transfers = std::partition(legal.begin(), legal.end(),
-                                              [](const SMoveRequest& m) { return m.eType == EPlayerMove::Attack; });
-        if (random.RetRandInt(100) < 80) legal.erase(transfers, legal.end());
-        if (legal.empty() || random.RetRandInt(100) < 10) return {};
-        return legal[random.RetRandInt(static_cast<int>(legal.size()) - 1)];
-    }
-
-    const CWordList& words;
-    int owner;
-    CMatchCore core;
-    CLine toReferee, toPlayer;
-    CRandom random;
-    bool inStep = true, moveDue = false, wordDue = false, backupDue = false;
-    bool votes = false, silent = false;
-};
-
 struct STable {
     STable(int players, int people, uint32_t seed, std::vector<int> delays = {})
         : words(MakeDictionary()), referee(MakeData(words), words, MakePlayer) {
         for (int i = 0; i < people; ++i)
             this->people.push_back(std::make_unique<SPerson>(
-                words, i, i < static_cast<int>(delays.size()) ? delays[i] : 0, seed * 31 + static_cast<uint32_t>(i)));
+                MakeData(words), i, i < static_cast<int>(delays.size()) ? delays[i] : 0, seed * 31 + static_cast<uint32_t>(i)));
         CHECK(referee.Start(MakeSettings(players, people, seed)));
     }
 

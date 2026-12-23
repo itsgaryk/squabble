@@ -17,6 +17,9 @@ namespace online {
 // A number for the word list, its ratings and the letter scores. Copies need the same.
 uint32_t RetDictionaryPrint(const game::CWordList& words);
 
+// A number for everything in a game that decides how its match goes on.
+uint32_t RetGamePrint(const game::CGame& game);
+
 // The game data a match needs.
 struct SMatchData {
     const game::CWordList* pWords = nullptr;
@@ -67,7 +70,7 @@ public:
     // Whether the fighter on that territory may call a backup troop now.
     bool RetMayCallBackup(int iTerritory) const;
 
-    // A number for everything that decides how the match goes on.
+    // RetGamePrint, with what the match waits for.
     uint32_t RetStatePrint() const;
 
     // ---- for the referee ----

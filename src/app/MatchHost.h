@@ -21,6 +21,7 @@
 // ceremony each state starts is in MatchCeremony.
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +31,10 @@
 #include "game/Game.h"
 #include "game/MapCursor.h"
 #include "ui/HudModel.h"
+
+namespace online {
+class CFeed;
+}
 
 namespace app {
 
@@ -45,6 +50,10 @@ struct SMatchSetup {
     bool fixedOrder = false;    // owners play in seat order (tests); else CGame decides, as in the original
     bool tutorial = false;      // match type 8: Tutorial_Script leads the match (0x821a2ff0)
     std::uint32_t seed = 0;     // 0: keep the shared generator's state
+    // An online match (StartOnline): its referee has settled these.
+    std::array<bool, 4> people = {};      // who else is a person
+    std::array<std::string, 4> names;     // the people's
+    std::vector<int> positions, order;    // empty: drawn
 };
 
 enum class EMatchPhase { None, Playing, PlayAgain, Over };
@@ -54,6 +63,8 @@ public:
     // Loads the level and starts the match (the GameConnectScene ->
     // LoadingScene -> GamePlayScene path of the console).
     static bool Start(const SMatchSetup& setup);
+    // An online match, which `feed` brings. Its first event has to be there.
+    static bool StartOnline(std::shared_ptr<online::CFeed> feed);
     static void Stop();
     // Stop and release the HUD (CGlobals shutdown, before the renderer goes).
     static void Shutdown();
@@ -84,6 +95,9 @@ public:
     static void SetAutoplay(bool autoplay);
     // Speeds the match up: every wait (ceremonies excepted) is scaled.
     static void SetPacing(float scale);
+
+private:
+    static bool StartMatch(const SMatchSetup& setup);
 };
 
 namespace match {

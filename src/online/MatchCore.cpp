@@ -284,16 +284,15 @@ std::vector<game::SSuddenDeathEntry> CMatchCore::PlayMultiQuarrel(game::CGame&, 
     return entries;
 }
 
-uint32_t CMatchCore::RetStatePrint() const {
+uint32_t RetGamePrint(const game::CGame& game) {
     CPrint print;
-    const game::CMap& map = m_game.RetMap();
+    const game::CMap& map = game.RetMap();
     const game::CPlayerData& data = map.RetPlayerData();
-    print.Number(static_cast<int>(m_eWait));
-    print.Number(m_game.RetRound());
-    print.Number(m_game.RetCurrentPlayer());
-    print.Number(m_game.RetGameWinner());
-    for (int iOwner : m_game.RetPlayerOrder()) print.Number(iOwner);
-    for (int iOwner : m_game.RetFinalOrder()) print.Number(iOwner);
+    print.Number(game.RetRound());
+    print.Number(game.RetCurrentPlayer());
+    print.Number(game.RetGameWinner());
+    for (int iOwner : game.RetPlayerOrder()) print.Number(iOwner);
+    for (int iOwner : game.RetFinalOrder()) print.Number(iOwner);
     for (int i = 0; i < map.RetNumTerritories(); ++i) {
         const game::CTerritory& t = map.RetTerritory(i);
         print.Number(t.RetOwnership());
@@ -303,12 +302,19 @@ uint32_t CMatchCore::RetStatePrint() const {
         print.Byte(t.RetIsUsed() ? 1 : 0);
         print.Number(map.RetSquadWins(i));
     }
-    for (int i = 0; i < RetNumPlayers(); ++i) {
+    for (int i = 0; i < game.RetNumPlayers(); ++i) {
         print.Number(data.RetPowerups(i));
         print.Number(data.RetSpoilsOfWar(i));
         print.Byte(data.RetPowerupUsed(i) ? 1 : 0);
-        print.Byte(m_game.RetHasVoted(i) ? 1 : 0);
+        print.Byte(game.RetHasVoted(i) ? 1 : 0);
     }
+    return print.Ret();
+}
+
+uint32_t CMatchCore::RetStatePrint() const {
+    CPrint print;
+    print.Number(RetGamePrint(m_game));
+    print.Number(static_cast<int>(m_eWait));
     print.Text(m_sRack);
     return print.Ret();
 }
