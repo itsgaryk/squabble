@@ -119,6 +119,15 @@ CPlayerArtificial* CArtificialController::RetPlayer(int iOwner) {
     return nullptr;
 }
 
+void CArtificialController::RemovePlayer(int iOwner) {
+    for (size_t i = 0; i < m_aiOwners.size(); ++i) {
+        if (m_aiOwners[i] != iOwner) continue;
+        m_aiOwners.erase(m_aiOwners.begin() + static_cast<std::ptrdiff_t>(i));
+        m_aPlayers.erase(m_aPlayers.begin() + static_cast<std::ptrdiff_t>(i));
+        return;
+    }
+}
+
 void CArtificialController::StartTurn(CGame& game, int iOwner) {
     if (CPlayerArtificial* p = RetPlayer(iOwner)) p->StartTurn(game.RetMap());
 }

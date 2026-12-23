@@ -23,7 +23,7 @@
 //   --match NAME        start a local match on Levels/NAME.json straight away
 //                       (player 1 local, the rest computer players)
 //   --players N         players in the --match (default from the level name)
-//   --online-server URL the room server of online matches, e.g. ws://127.0.0.1:8787
+//   --online-server URL another room server, e.g. ws://127.0.0.1:8787
 //   --online-create NAME  open a room for a match on Levels/NAME.json; the code
 //                       is in the log. It starts when --people N (default 2) are
 //                       there, and computer players fill up to --players N
@@ -232,14 +232,16 @@ int main(int argc, char** argv) {
             app::CMatchHost::Start(setup);
         });
     }
-    if (!onlineServer.empty() && (!onlineLevel.empty() || !onlineCode.empty())) {
+    if (!onlineServer.empty()) app::COnlineRoom::SetServer(onlineServer);
+    if (!onlineLevel.empty() || !onlineCode.empty()) {
         app::CGameGlobals::AddInitStep([=] {
-            if (!onlineCode.empty()) app::COnlineRoom::Join(onlineServer, onlineCode);
-            else app::COnlineRoom::Create(onlineServer, onlineLevel, playersOn(onlineLevel), onlinePeople,
+            if (!onlineCode.empty()) app::COnlineRoom::Join(onlineCode);
+            else app::COnlineRoom::Create(onlineLevel, playersOn(onlineLevel), onlinePeople,
                                           static_cast<std::uint32_t>(seed));
+            if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd())
+                fe->NavigateForward(fe->RetCurrentScene(), "GameLobbyScene.xur");
         });
     }
-    app::CGameGlobals::AddUpdateStep([](float dt) { app::COnlineRoom::Update(dt); });
     if (!press.empty() && pressInterval > 0) {
         app::CGameGlobals::AddUpdateStep([keys = ParseKeys(press), pressInterval, n = 0L](float) mutable {
             ++n;
@@ -285,7 +287,6 @@ int main(int argc, char** argv) {
         return true;
     });
     const int result = app->Run({}, frames);
-    app::COnlineRoom::Leave();
     app::CFrontEndHost::SetQuitHandler(nullptr);
     app.reset();
     app::CGameGlobals::Uninstall();

@@ -130,11 +130,36 @@ test("a started match only lets its members back in", async () => {
   assert.equal((await again.welcome()).you, 1);
 });
 
+test("after a match others may join again, in the places of those who left", async () => {
+  const { code, players } = await open(3);
+  players[0].send(0xfe, 1);
+  await new Promise((r) => setTimeout(r, 100));
+  players[1].socket.close();
+  assert.deepEqual(await players[0].next(), [4, 1, 0]);
+  players[0].send(0xfe, 2);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await new Player(`join/${code}`).welcome()).you, 1);
+});
+
 test("another member becomes the host when the host leaves", async () => {
   const { players } = await open(3);
   players[0].socket.close();
   assert.deepEqual(await players[1].next(), [4, 0, 1]);
   assert.deepEqual(await players[2].next(), [4, 0, 1]);
+});
+
+// Takes as long as the room gives them.
+test("a member that has gone quiet is out, and one that pings stays", { timeout: 60000 }, async () => {
+  const { players } = await open(2);
+  const pings = setInterval(() => players[1].socket.send("ping"), 5000);
+  const messages = [];
+  while (messages.at(-1)?.[0] !== 4) {
+    await new Promise((r) => setTimeout(r, 200));
+    messages.push(...players[1].messages.splice(0).filter((m) => m !== "pong"));
+  }
+  clearInterval(pings);
+  assert.deepEqual(messages, [[4, 0, 1]]);
+  assert.equal(await players[0].closed, 4002);
 });
 
 test("only the host can start the match", async () => {

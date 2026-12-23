@@ -33,6 +33,9 @@ bool PumpEvents();
 // True once after a gamepad was unplugged or lost its connection.
 bool TakeGamepadLost();
 
+// Puts text on the clipboard.
+void CopyText(const std::string& text);
+
 // Seconds since Init, monotonic.
 double TimeSeconds();
 

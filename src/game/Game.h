@@ -184,6 +184,10 @@ public:
     int RetNumPlayers() const { return static_cast<int>(m_aiOrder.size()); }  // +0x1f4
     // Played by a person: the local player, or in an online match any of abPeople.
     bool RetIsPerson(int iOwner) const;
+    // Online: a computer player goes on for a person, or the person is back.
+    void SetPerson(int iOwner, bool bPerson) { m_options.abPeople[iOwner] = bPerson; }
+    // The match goes on where `other` is. Who listens to this one, and its random numbers, stay.
+    void GoOnFrom(const CGame& other);
     // State PlayerWipedOut: the match stops here although two or more computer players are left, and their
     // words decide it (ForceWinner asks for them).
     bool RetWinnerIsForced() const;

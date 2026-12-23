@@ -4,9 +4,12 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./index";
 
 const kMaxMembers = 4;
-const kMaxMessage = 64 * 1024;
+const kMaxMessage = 256 * 1024;
 const kMessagesPerSecond = 60;
 const kEmptyFor = 10 * 60 * 1000; // an empty room waits this long for somebody to come back
+// The copies ping every ten seconds. One whose network is gone does not say that it leaves, so the room looks.
+const kLookEvery = 15 * 1000;
+const kLongestQuiet = 25 * 1000;
 
 // The first byte of a message.
 const enum To {
@@ -19,7 +22,9 @@ const enum From {
   Joined = 3,
   Left = 4,
 }
-const kLock = 1; // To.Room: only members may come back from now on
+// To.Room, from the host:
+const kLock = 1; // the match starts: only members may come back from now on
+const kUnlock = 2; // it is over: anybody may join again
 
 interface Member {
   id: number;
@@ -35,10 +40,12 @@ interface State {
 // With a connection.
 interface Attachment {
   id: number;
+  since: number; // when it connected
 }
 
 export class Room extends DurableObject<Env> {
   private state: State | undefined;
+  private emptySince = 0; // not kept: an object that was put to sleep has been empty for long enough
   private readonly traffic = new Map<WebSocket, { second: number; messages: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -82,9 +89,10 @@ export class Room extends DurableObject<Env> {
 
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ id } satisfies Attachment);
+    pair[1].serializeAttachment({ id, since: Date.now() } satisfies Attachment);
     pair[1].send(this.welcome(member, others));
     this.broadcast(new Uint8Array([From.Joined, id]), id);
+    await this.ctx.storage.setAlarm(Date.now() + kLookEvery);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -98,9 +106,10 @@ export class Room extends DurableObject<Env> {
     const to = bytes[0];
     if (to === undefined) return;
     if (to === To.Room) {
-      if (bytes[1] === kLock && from === this.state.host && !this.state.locked) {
-        this.state.locked = true;
-        // Who left before the match has no place in it.
+      const lock = bytes[1] === kLock;
+      if ((lock || bytes[1] === kUnlock) && from === this.state.host && this.state.locked !== lock) {
+        this.state.locked = lock;
+        // Who left before the match has no place in it, and who left during it has none afterwards.
         const here = this.connected();
         this.state.members = this.state.members.filter((m) => here.includes(m.id));
         await this.save();
@@ -123,7 +132,19 @@ export class Room extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    if (this.connected().length > 0) return;
+    for (const socket of this.ctx.getWebSockets()) {
+      const heard = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+      const since = (socket.deserializeAttachment() as Attachment | null)?.since;
+      if (since === undefined || Date.now() - Math.max(heard, since) < kLongestQuiet) continue;
+      await this.leave(socket);
+      socket.close(4002, "Gone quiet");
+    }
+    if (this.connected().length > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + kLookEvery);
+      return;
+    }
+    // Unless that was only just now.
+    if (this.emptySince && Date.now() - this.emptySince < kEmptyFor) return;
     this.state = undefined;
     await this.ctx.storage.deleteAll();
   }
@@ -138,7 +159,10 @@ export class Room extends DurableObject<Env> {
     if (!this.state.locked) this.state.members = this.state.members.filter((m) => m.id !== id);
     if (this.state.host === id && here.length > 0) this.state.host = Math.min(...here);
     await this.save();
-    if (here.length === 0) await this.ctx.storage.setAlarm(Date.now() + kEmptyFor);
+    if (here.length === 0) {
+      this.emptySince = Date.now();
+      await this.ctx.storage.setAlarm(Date.now() + kEmptyFor);
+    }
     this.broadcast(new Uint8Array([From.Left, id, this.state.host]));
   }
 

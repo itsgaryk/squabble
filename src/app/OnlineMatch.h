@@ -15,6 +15,8 @@ namespace app {
 
 // The imported game's words and levels, for a referee and the feeds.
 online::SMatchData RetOnlineMatchData();
+// The name another copy sent for the person in that seat, as this one can show it.
+std::string RetSeatName(const std::string& name, int seat);
 // A computer player as AIData describes it.
 game::CPlayerArtificial MakeArtificialPlayer(int owner, int persona);
 
@@ -24,6 +26,9 @@ namespace match {
 bool IsOnline();
 // The setup of the match that a feed is about to start.
 SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner);
+
+// Whether a person or a computer player has that seat from now on.
+void SetOnlinePlayer(int owner, bool person);
 
 // One frame of a selecting state. True when CGame can go on: SHost::pendingMove is the move, if any.
 bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt);

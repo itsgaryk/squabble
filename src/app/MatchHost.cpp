@@ -21,6 +21,7 @@
 #include "app/MatchTips.h"
 #include "app/MatchTurn.h"
 #include "app/OnlineMatch.h"
+#include "app/OnlineRoom.h"
 #include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
@@ -398,6 +399,27 @@ void OnStateEntered(EGameState prev, EGameState next) {
     StartStateCeremony(prev, next);
 }
 
+// An online match as somebody finds it who comes back: between two moves, with everything in its place.
+void EnterMatchUnderWay() {
+    SHost& h = H();
+    const game::CGame& g = *Game();
+    const int current = g.RetCurrentPlayer();
+    UpdateAvatars(0.0f);  // forgets those of the match before
+    for (int owner = 0; owner < g.RetNumPlayers(); ++owner) {
+        SetOnlinePlayer(owner, g.RetIsPerson(owner));
+        SetBadge(owner, badge::kHome);
+        if (g.RetIsEliminated(owner)) GreyBadge(owner);
+    }
+    for (size_t i = 0; i < h.lastOrder.size(); ++i)
+        h.lastOrder[i] = i < g.RetPlayerOrder().size() ? g.RetPlayerOrder()[i] : -1;
+    if (h.fx) {
+        h.fx->SetInfoColour(h.setup.localOwner);
+        h.fx->OpenInfoBar();
+        h.fx->SetInfoTitle(InfoBarText(g, current));
+    }
+    OnStateEntered(EGameState::LevelAssemble, g.RetState());
+}
+
 void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     SHost& h = H();
     game::CGame* g = Game();
@@ -407,11 +429,14 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     case EGameState::Finished:
         if (!h.playAgainOpened) {
             h.playAgainOpened = true;
+            h.playAgainTime = 0.0f;
             h.phase = EMatchPhase::PlayAgain;
             if (ui::CFrontEnd* fe = FrontEnd()) {
                 fe->State().restartFromPause = false;
                 fe->NavigateForward(fe->RetCurrentScene(), "PlayAgainScene.xur", 0);
             }
+        } else if (h.autoplay && IsOnline() && (h.playAgainTime += dt) > 5.0f) {
+            if (ui::CFrontEnd* fe = FrontEnd()) fe->State().restartRequested = true;  // match after match
         }
         return;
     case EGameState::SelectingTerritory:
@@ -502,10 +527,12 @@ bool MayPause(EGameState state) {
 // ---- CMatchHost ---------------------------------------------------------------------
 
 bool CMatchHost::StartOnline(std::shared_ptr<online::CFeed> feed) {
-    online::SStartEvent start;
-    if (!feed || !feed->Take(start)) return false;
+    if (!feed || feed->RetMatch().RetWait() == online::EWait::Start) return false;
+    const online::SStartEvent start = feed->RetMatch().RetStart();
+    if (online::SStartEvent shown; !feed->RetGoOnFrom() && !feed->Take(shown)) return false;
     Stop();
     H().feed = std::move(feed);
+    if (ui::CFrontEnd* fe = FrontEnd()) fe->State().networkGame = true;
     return StartMatch(RetOnlineSetup(start, H().feed->RetOwner()));
 }
 
@@ -519,7 +546,9 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     h.setup = setup;
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
     CGameGlobals::SetNextStartingPeople(setup.tutorial ? -1 : 0);  // 0x821a2ff0
-    if (!CGameGlobals::LoadLevel(setup.level, true, StartingPositions(setup))) return false;
+    // A match that is under way already.
+    const game::CGame* goOnFrom = IsOnline() ? h.feed->RetGoOnFrom() : nullptr;
+    if (!CGameGlobals::LoadLevel(setup.level, !goOnFrom, StartingPositions(setup))) return false;
     game::CGame* g = Game();
     std::vector<int> order;
     for (int i = 0; i < setup.numPlayers; ++i) order.push_back(i);
@@ -576,6 +605,11 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     XBJam::CGameInput::Get().gameAllowed = true;  // 0x821a7ad8
     XBJam::CGameInput::Get().allowed = true;
     Log("Match on %s", setup.level, 0);
+    if (goOnFrom) {
+        g->GoOnFrom(*goOnFrom);
+        EnterMatchUnderWay();
+        return true;
+    }
     const EGameState before = g->RetState();
     g->StartGame();
     OnStateEntered(before, g->RetState());
@@ -606,6 +640,7 @@ void CMatchHost::Stop() {
     h.ai.reset();
     h.autoAi.reset();
     h.feed.reset();
+    if (ui::CFrontEnd* fe = FrontEnd()) fe->State().networkGame = false;
     XBJam::CGameInput::Get().gameAllowed = false;
     XBJam::CGameInput::Get().allowed = false;
 }
@@ -631,9 +666,13 @@ void CMatchHost::Update(float dt) {
     // Front-end flags set by PauseScene, ConfirmScene and PlayAgainScene.
     if (fe) {
         ui::SFrontEndState& s = fe->State();
-        if (IsOnline() && (s.newMatchRequested || s.restartRequested)) {  // not up to one player
+        if (IsOnline() && (s.newMatchRequested || s.restartRequested || s.quitGameRequested)) {
+            const bool again = s.newMatchRequested || s.restartRequested;
             s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
-            s.quitGameRequested = true;
+            s.quitGameRequested = s.quitToMainMenu = s.matchOverHandled = s.gamePaused = false;
+            Stop();
+            COnlineRoom::OnMatchLeft(again);
+            return;
         }
         if (s.newMatchRequested || s.restartRequested) {
             const bool another = s.newMatchRequested && s.rankedMatch && !s.restartFromPause;

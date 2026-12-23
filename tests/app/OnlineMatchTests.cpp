@@ -26,6 +26,9 @@ struct SPlan {
     std::uint32_t seed = 1;
     int delay = 0;  // frames, each way
     bool plays = true;
+    std::vector<int> breaks;  // when this copy's connection breaks: frames
+    int gone = 0;             // and for how long
+    int leaver = -1;          // somebody else who leaves for half a minute, now and then
 };
 
 struct STable {
@@ -43,11 +46,33 @@ struct STable {
             if (i != p.seat)
                 people.push_back(std::make_unique<SPerson>(app::RetOnlineMatchData(), i, p.delay,
                                                            p.seed * 7 + static_cast<std::uint32_t>(i)));
-        feed = std::make_shared<online::CFeed>(app::RetOnlineMatchData(), p.seat, [this](const online::SRequest& r) {
+        MakeFeed();
+    }
+
+    void MakeFeed() {
+        feed = std::make_shared<online::CFeed>(app::RetOnlineMatchData(), plan.seat, [this](const online::SRequest& r) {
             std::vector<uint8_t> bytes;
             online::Encode(r, bytes);
-            toReferee.Send(std::move(bytes), now);
+            if (connected) toReferee.Send(std::move(bytes), now);
         });
+    }
+
+    // As online::CSession does it for somebody who has been away for long.
+    void UpdateConnection() {
+        for (const int from : plan.breaks) {
+            if (now == from) {
+                connected = false;
+                referee.SetAway(plan.seat, true);
+            }
+            if (now != from + plan.gone) continue;
+            connected = true;
+            toReferee = toScreen = CLine(plan.delay);
+            referee.SetAway(plan.seat, false);
+            feed->Disconnect();
+            MakeFeed();
+            feed->CatchUp(std::span(referee.RetEvents()).first(sent));
+        }
+        if (plan.leaver >= 0 && now % 3600 == 0) referee.SetAway(plan.leaver, now % 7200 == 0, true);
     }
 
     void Receive(CLine& line, int owner) {
@@ -58,6 +83,7 @@ struct STable {
     }
 
     void Step() {
+        UpdateConnection();
         Receive(toReferee, plan.seat);
         for (const auto& p : people) Receive(p->toReferee, p->owner);
         referee.Update(1.0f / 60);
@@ -65,7 +91,7 @@ struct STable {
         if (sent < events.size()) {
             const std::vector<uint8_t> bytes = online::EncodeEvents(std::span(events).subspan(sent));
             sent = events.size();
-            toScreen.Send(bytes, now);
+            if (connected) toScreen.Send(bytes, now);
             for (const auto& p : people) p->toPlayer.Send(bytes, now);
         }
         while (const auto bytes = toScreen.Receive(now)) {
@@ -86,6 +112,7 @@ struct STable {
     online::CReferee referee;
     std::vector<std::unique_ptr<SPerson>> people;
     std::shared_ptr<online::CFeed> feed;
+    bool connected = true;
     size_t sent = 0;
     int now = 0;
 };
@@ -102,10 +129,18 @@ void Play(const SPlan& plan) {
         CHECK(app::CMatchHost::StartOnline(table.feed));
         const int before = app::CMatchHost::RetMatchesFinished();
         int frames = 0;
+        std::size_t returns = 0;
+        std::shared_ptr<online::CFeed> shown = table.feed;
         const bool finished = RunUntil(
             [&] {
                 table.Step();
                 ++frames;
+                if (table.feed != shown) {
+                    shown = table.feed;
+                    ++returns;
+                    app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+                    CHECK(app::CMatchHost::StartOnline(shown));
+                }
                 return app::CMatchHost::RetMatchesFinished() > before || table.feed->RetBroken();
             },
             60 * 60 * 60);
@@ -121,6 +156,7 @@ void Play(const SPlan& plan) {
             CHECK(g->RetFinalOrder() == decided.RetFinalOrder());
         }
         for (const auto& p : table.people) CHECK(p->inStep);
+        if (finished) CHECK_EQ(returns, plan.breaks.size());
         if (!finished && g)
             std::printf("screen in %s, referee waits for %d\n", game::RetGameStateName(g->RetState()),
                         static_cast<int>(table.referee.RetMatch().RetWait()));
@@ -155,4 +191,19 @@ TEST(OnlineFourPeople) {
 TEST(OnlineAndAwayFromTheKeyboard) {
     if (!HaveAssets("OnlineAndAwayFromTheKeyboard")) return;
     Play({.level = "Q0_Paradise_3Player", .players = 3, .people = 2, .seat = 0, .seed = 2, .delay = 6, .plays = false});
+}
+
+// The connection breaks at any moment, and this copy comes back into the middle of the match: for a computer
+// player that has gone on for it, or for itself.
+TEST(OnlineBackIntoTheMatch) {
+    if (!HaveAssets("OnlineBackIntoTheMatch")) return;
+    Play({.level = "Q1_Forest_3Player", .players = 3, .people = 2, .seat = 0, .seed = 4, .delay = 3,
+          .breaks = {30, 1500, 3000, 4111, 5222, 6333, 7444, 8555}, .gone = 600});
+    Play({.level = "Q2_Jungle_4Player", .players = 4, .people = 3, .seat = 1, .seed = 6, .delay = 3,
+          .breaks = {2000, 7000}, .gone = 4500});
+}
+
+TEST(OnlineSomebodyLeavesAndComesBack) {
+    if (!HaveAssets("OnlineSomebodyLeavesAndComesBack")) return;
+    Play({.level = "Q0_Paradise_3Player", .players = 3, .people = 2, .seat = 0, .seed = 9, .delay = 3, .leaver = 1});
 }

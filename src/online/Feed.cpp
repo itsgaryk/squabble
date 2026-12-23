@@ -14,6 +14,22 @@ void CFeed::Push(const SEvent& event) {
     m_events.push_back({event, RetGamePrint(m_core.RetGame())});
 }
 
+void CFeed::CatchUp(std::span<const SEvent> events) {
+    const bool bUnderWay = events.size() > 2;  // than the start and its check
+    for (const SEvent& e : events) {
+        Push(e);
+        if (!bUnderWay || m_bBroken || m_core.RetWait() != EWait::Move) continue;
+        m_goOnFrom = m_core.RetGame();
+        m_uShown += static_cast<uint32_t>(m_events.size());
+        m_events.clear();
+    }
+}
+
+void CFeed::Repeat() {
+    if (m_uReady > 0) m_send({m_uReady, SReadyRequest{}});
+    for (const SRequest& request : m_chosen) m_send(request);
+}
+
 void CFeed::Pop() {
     if (m_events.empty()) return;
     m_events.pop_front();
@@ -27,7 +43,8 @@ void CFeed::Ready(const game::CGame& game) {
     }
     if (m_uReady == m_uShown) return;
     m_uReady = m_uShown;
-    Choose(SReadyRequest{});
+    m_chosen.clear();
+    m_send({m_uShown, SReadyRequest{}});
 }
 
 }  // namespace online

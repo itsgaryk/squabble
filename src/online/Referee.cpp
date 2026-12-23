@@ -49,18 +49,8 @@ bool CReferee::Start(const SMatchSettings& settings) {
     if (!m_aEvents.empty() || n < 2 || n > game::kMaxOwners || settings.sLevel.size() > kMaxLevelBytes ||
         !m_data.loadLevel || !m_data.loadLevel(settings.sLevel, level) || level.iNumPlayers != n)
         return false;
-    std::vector<int> aiPeople;
-    for (int i = 0; i < n; ++i) {
-        const SSeat& seat = settings.aSeats[i];
+    for (const SSeat& seat : settings.aSeats)
         if (seat.sName.size() > kMaxNameBytes || seat.iPersona < 0 || seat.iPersona > 0xff) return false;
-        if (seat.bPerson) aiPeople.push_back(i);
-    }
-    for (int i = 0; i < n; ++i) {
-        if (settings.aSeats[i].bPerson) continue;
-        game::CPlayerArtificial player = m_makePlayer(i, settings.aSeats[i].iPersona);
-        player.SetHumanOwners(aiPeople);
-        m_ai.SetPlayer(i, player);
-    }
     m_random.SetSeed(settings.uSeed);
     SStartEvent start;
     start.uDictionary = RetDictionaryPrint(m_words);
@@ -78,8 +68,65 @@ bool CReferee::Start(const SMatchSettings& settings) {
     draw.SetOptions(options);
     draw.StartGame();
     start.aiOrder = draw.RetPlayerOrder();
-    Decide(start);
-    return !m_aEvents.empty();
+    Emit(start);
+    if (m_aEvents.empty()) return false;
+    SetUpPlayers();
+    Check();
+    return true;
+}
+
+bool CReferee::GoOn(std::span<const SEvent> events, uint32_t uSeed) {
+    if (!m_aEvents.empty() || events.empty()) return false;
+    m_random.SetSeed(uSeed);
+    for (const SEvent& e : events) {
+        if (!m_core.Apply(e)) return false;
+        m_aEvents.push_back(e);
+        // They remember what happened from turn to turn.
+        if (std::holds_alternative<SStartEvent>(e) || std::holds_alternative<SPlayerEvent>(e)) SetUpPlayers();
+        if (std::holds_alternative<SCheckEvent>(e) || std::holds_alternative<SRackEvent>(e))
+            m_uDecided = static_cast<uint32_t>(m_aEvents.size());
+    }
+    if (!m_core.RetRack().empty()) BeginWords();
+    return true;
+}
+
+// A computer player for every seat without a person.
+void CReferee::SetUpPlayers() {
+    std::vector<int> aiPeople;
+    for (int i = 0; i < m_core.RetNumPlayers(); ++i)
+        if (IsPerson(i)) aiPeople.push_back(i);
+    for (int i = 0; i < m_core.RetNumPlayers(); ++i) {
+        if (IsPerson(i)) {
+            m_ai.RemovePlayer(i);
+            continue;
+        }
+        if (!m_ai.RetPlayer(i)) {
+            m_ai.SetPlayer(i, m_makePlayer(i, m_core.RetStart().aSeats[i].iPersona));
+            if (m_core.RetGame().RetCurrentPlayer() == i) m_ai.StartTurn(m_core.RetGameForPlayers(), i);
+        }
+        m_ai.RetPlayer(i)->SetHumanOwners(aiPeople);
+    }
+}
+
+void CReferee::SetAway(int iOwner, bool bAway, bool bForGood) {
+    if (iOwner < 0 || iOwner >= game::kMaxOwners) return;
+    if (!bAway || !m_abAway[iOwner]) m_afAway[iOwner] = 0.0f;
+    m_abAway[iOwner] = bAway;
+    if (bAway && bForGood) m_afAway[iOwner] = kAwayTime;
+}
+
+// Between the moves, when nobody but the current player has anything to do.
+void CReferee::UpdatePlayers() {
+    for (int i = 0; i < m_core.RetNumPlayers() && m_core.RetWait() == EWait::Move; ++i) {
+        if (!m_core.RetStart().aSeats[i].bPerson || m_core.RetGame().RetIsEliminated(i)) continue;
+        const bool bPerson = !m_abAway[i] || m_afAway[i] < kAwayTime;
+        if (bPerson == IsPerson(i)) continue;
+        const bool bCurrent = m_core.RetGame().RetCurrentPlayer() == i;
+        Emit(SPlayerEvent{i, bPerson});
+        SetUpPlayers();
+        // Nobody else's move is to come too late because of it.
+        if (bCurrent) Check();
+    }
 }
 
 // ---- events ----
@@ -90,7 +137,10 @@ void CReferee::Emit(SEvent event) {
 
 void CReferee::Decide(SEvent event) {
     Emit(std::move(event));
-    if (m_aEvents.empty()) return;  // the match did not start
+    Check();
+}
+
+void CReferee::Check() {
     Emit(SCheckEvent{m_core.RetStatePrint()});
     m_uDecided = static_cast<uint32_t>(m_aEvents.size());
     m_fShown = m_fOpen = 0.0f;
@@ -99,7 +149,7 @@ void CReferee::Decide(SEvent event) {
 bool CReferee::RetEveryoneReady() const {
     if (m_fShown >= kLongestShow) return true;
     for (int i = 0; i < m_core.RetNumPlayers(); ++i)
-        if (IsPerson(i) && m_auSeen[i] < m_uDecided) return false;
+        if (IsPerson(i) && !m_abAway[i] && m_auSeen[i] < m_uDecided) return false;
     return true;
 }
 
@@ -180,6 +230,9 @@ bool CReferee::On(int iOwner, const SVoteRequest&) {
 void CReferee::Update(float fDeltaTime) {
     if (m_aEvents.empty() || m_core.RetWait() == EWait::Over) return;
     m_fShown += fDeltaTime;
+    for (int i = 0; i < game::kMaxOwners; ++i)
+        if (m_abAway[i]) m_afAway[i] += fDeltaTime;
+    UpdatePlayers();
     const bool bReady = RetEveryoneReady();
     if (bReady) m_fOpen += fDeltaTime;
     switch (m_core.RetWait()) {
@@ -315,10 +368,14 @@ std::string CReferee::ChooseWord(int iOwner, const std::string& sRack, int iMaxL
 }
 
 void CReferee::DealLetters() {
-    std::string sRack = game::CQuarrel::GenerateRack(m_words, m_random, m_core.RetGame().RetAnagramOptions());
-    Emit(SRackEvent{sRack});
+    Emit(SRackEvent{game::CQuarrel::GenerateRack(m_words, m_random, m_core.RetGame().RetAnagramOptions())});
     m_uDecided = static_cast<uint32_t>(m_aEvents.size());
     m_fShown = m_fOpen = 0.0f;
+    BeginWords();
+}
+
+void CReferee::BeginWords() {
+    const std::string& sRack = m_core.RetRack();
     m_ePhase = EPhase::Words;
     m_fAllFought = 0.0f;
     m_bSurrendered = false;
@@ -376,7 +433,7 @@ void CReferee::UpdateWords(float fDeltaTime) {
     bool bFought = true, bWatched = true;
     for (SWriter& w : m_aWriters) {
         if (!w.bAnswered && IsPerson(w.iOwner)) {
-            if (bOutOfTime) Answer(w, std::string(), Milliseconds(kTurnTime));
+            if (bOutOfTime || (m_abAway[w.iOwner] && m_afAway[w.iOwner] >= kAwayTime)) Answer(w, std::string(), Milliseconds(kTurnTime));
         } else if (!w.bAnswered && RetEveryoneReady()) {
             if (m_fOpen > kTurnTime - kNearlyOver) w.thinking.AnswerNow();
             w.thinking.Update(fDeltaTime);

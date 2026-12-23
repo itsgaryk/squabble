@@ -28,6 +28,11 @@ public:
     static CAchievements& RetAchievements();
     // KEEP(player-name): the chosen name, or "Player 1" (by slot 0..3).
     static std::string RetPlayerName(int slot);
+    static const std::string& RetChosenName();  // empty without one
+
+    // The room of the last online match, to come back to it: what COnlineRoom makes of it.
+    static std::string RetOnlineRoom();
+    static void SetOnlineRoom(const std::string& room);
 
     // Copies the saved settings into a new front end.
     static void Apply(ui::SFrontEndState& state);

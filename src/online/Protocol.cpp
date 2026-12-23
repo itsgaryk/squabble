@@ -59,6 +59,10 @@ struct SEventWriter {
     void operator()(const SVoteEvent& e) { w.Index(e.iOwner); }
     void operator()(const SSuddenDeathEvent&) {}
     void operator()(const SCheckEvent& e) { w.Long(e.uState); }
+    void operator()(const SPlayerEvent& e) {
+        w.Index(e.iOwner);
+        w.Byte(e.bPerson ? 1 : 0);
+    }
 };
 
 void Read(CReader& r, SStartEvent& e) {
@@ -93,6 +97,10 @@ void Read(CReader& r, SWordsEvent& e) {
 void Read(CReader& r, SVoteEvent& e) { e.iOwner = r.Owner(); }
 void Read(CReader&, SSuddenDeathEvent&) {}
 void Read(CReader& r, SCheckEvent& e) { e.uState = r.Long(); }
+void Read(CReader& r, SPlayerEvent& e) {
+    e.iOwner = r.Owner();
+    e.bPerson = r.Bool();
+}
 
 struct SRequestWriter {
     CWriter& w;
