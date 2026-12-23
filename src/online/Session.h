@@ -76,6 +76,7 @@ public:
     ESessionEnd RetEnd() const { return m_eEnd; }
     const std::string& RetCode() const { return m_sCode; }  // once in the lobby
     bool RetIsHost() const { return m_iMember >= 0 && m_iMember == m_iHost; }
+    int RetHost() const { return m_iHost; }  // a member
     const SLobby& RetLobby() const { return m_lobby; }
     // How many of the places are people's.
     int RetNumPeople() const;
@@ -86,6 +87,11 @@ public:
     bool SetMatch(const std::string& sLevel, const std::vector<SLobby::SPlace>& aComputerPlayers, int iPlayers);
     // Begins. The settings' level and seats come from the lobby.
     bool Start(SMatchSettings settings);
+
+    // Once the match is over: back to the lobby, for another one. The host waits there for the others, who
+    // show up as they come back.
+    bool RetMatchOver() const;
+    bool ReturnToLobby();
 
     // For the screen, from Playing on.
     const std::shared_ptr<CFeed>& RetFeed() const { return m_feed; }
@@ -106,6 +112,7 @@ private:
     void OnLobby(std::span<const uint8_t> bytes);
     void OnEvents(std::span<const uint8_t> bytes);
     void SendHello();
+    void Forget(int iMember);
     // The host: puts the people that are here in the seats and tells everybody.
     void ArrangeSeats();
     void UpdateReferee(float fDeltaTime);
@@ -126,6 +133,7 @@ private:
 
     // The host's.
     std::vector<SMember> m_aPeople;
+    std::vector<SMember> m_aReturned;  // to the lobby, before the host
     std::vector<SLobby::SPlace> m_aComputerPlayers;
     int m_iPlayers = 2;
     std::unique_ptr<CReferee> m_referee;

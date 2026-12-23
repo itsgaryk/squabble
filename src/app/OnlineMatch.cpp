@@ -8,6 +8,7 @@
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
 #include "app/QuarrelScreen.h"
+#include "engine/PlayerName.h"
 
 namespace app {
 
@@ -19,6 +20,11 @@ online::SMatchData RetOnlineMatchData() {
         return CGameGlobals::LoadLevelData(name, level);
     };
     return data;
+}
+
+std::string RetSeatName(const std::string& name, int seat) {
+    const std::string clean = XBJam::CleanPlayerName(name);
+    return clean.empty() ? "Player " + std::to_string(seat + 1) : clean;
 }
 
 game::CPlayerArtificial MakeArtificialPlayer(int owner, int persona) {
@@ -46,7 +52,7 @@ SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner) {
     for (size_t i = 0; i < start.aSeats.size() && i < setup.personas.size(); ++i) {
         const online::SSeat& seat = start.aSeats[i];
         setup.people[i] = seat.bPerson;
-        setup.names[i] = seat.sName;
+        setup.names[i] = seat.bPerson ? RetSeatName(seat.sName, static_cast<int>(i)) : std::string();
         setup.personas[i] = seat.bPerson ? game::kPersonaHuman : seat.iPersona;
     }
     setup.positions = start.aiPositions;

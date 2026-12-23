@@ -286,6 +286,8 @@ void SetTextInput(bool on) {
     else SDL_StopTextInput(g_window);
 }
 
+void CopyText(const std::string& text) { SDL_SetClipboardText(text.c_str()); }
+
 void SetCursorVisible(bool visible) {
     if (visible) SDL_ShowCursor();
     else SDL_HideCursor();

@@ -19,6 +19,7 @@
 #include "effects/Context.h"
 #include "effects/Effects2D.h"
 #include "app/MatchHost.h"
+#include "app/OnlineRoom.h"
 #include "app/PlayPalView.h"
 #include "app/QuarrelCeremony.h"
 #include "app/PlayerProfile.h"
@@ -104,6 +105,13 @@ public:
             list.push_back(CPlayerProfile::RetAchievements().RetInfo(static_cast<EAchievement>(i)));
         return list;
     }
+    void OnlineCreate() override { COnlineRoom::Create(); }
+    void OnlineJoin(const std::string& code) override { COnlineRoom::Join(code); }
+    void OnlineLeave() override { COnlineRoom::Leave(); }
+    void OnlineStart() override { COnlineRoom::StartMatch(); }
+    void OnlineChange(int maps, int players) override { COnlineRoom::ChangeMatch(maps, players); }
+    ui::SOnlineLobby RetOnlineLobby() override { return COnlineRoom::RetLobby(); }
+    void CopyText(const std::string& text) override { platform::CopyText(text); }
     int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }
     int RetChallengeThreshold(int type, int levelId, int tier) override {
         return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
@@ -413,6 +421,7 @@ void CFrontEndHost::Update(float dt) {
     }
     RoutePointer(h);
     h.frontEnd->Update(dt);
+    COnlineRoom::Update(dt);
     if (h.startGamePending) {
         h.startGamePending = false;
         StartLocalGame();
@@ -427,6 +436,7 @@ void CFrontEndHost::Update(float dt) {
 void CFrontEndHost::Destroy() {
     SHost& h = H();
     // Lua threads are killed before this, so nothing calls the hosts after.
+    COnlineRoom::Leave();
     DestroyPlayPal();
     DestroyAchievementPopup();
     h.sceneHost.reset();

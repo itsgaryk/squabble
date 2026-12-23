@@ -10,6 +10,7 @@
 #include "ui/FrontEndServices.h"
 #include "ui/HelpScenes.h"
 #include "ui/MatchSetupScenes.h"
+#include "ui/OnlineScenes.h"
 
 namespace ui {
 
@@ -424,7 +425,15 @@ void CPauseScene::OnInit() {
         defs[1].navDown = 3;
         defs[3].navUp = 1;
     }
+    if (s.networkGame) {  // KEEP(online-play): one player does not restart everybody's match
+        defs[1].y = -100.0f;
+        defs[0].navDown = defs[1].navDown;
+        defs[defs[1].navDown].navUp = 0;
+        for (int i = 2; i < 7; ++i)
+            if (defs[i].y > 0.0f) defs[i].y -= 55.0f;
+    }
     CreateBasicSetup("Title_Paused", 9, defs, 8);
+    if (s.networkGame) RetButton(1)->SetIsActive(false);
     ScaleTexts(*this, 0, 8, 0.8f);
     ScaleTexts(*this, 7, 8, 0.7f);
     if (!trial) RetButton(2)->SetIsActive(false);
@@ -678,6 +687,7 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
     RegisterMatchSetupScenes(frontEnd);  // MatchSetupScenes.h (DECOMP-66)
     RegisterHelpScenes(frontEnd);
     RegisterAchievementsScene(frontEnd);
+    RegisterOnlineScenes(frontEnd);
 
     // Scenes not reconstructed yet, and Xbox LIVE / marketplace scenes,
     // with the title their console version shows.
@@ -694,11 +704,9 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
         {"CLoadingScene", nullptr, -1},
         {"CGamePlayScene", nullptr, -1},
         // Xbox LIVE and marketplace: local stand-ins.
-        {"CMultiPlayerScene", "Title_MultiplayerGameType", -1},
         {"CMultiPlayerSelectScene", "Title_MultiplayerGameType", -1},
         {"CQuickMatchScene", "Title_QuickMatch", -1},
         {"CGameListScene", "Title_GameList", -1},
-        {"CGameLobbyScene", "Title_Lobby", -1},
         {"CLeaderboardScene", "Title_Leaderboards", -1},
         {"CUpsellScene", "Title_Upsell", -1},
     };

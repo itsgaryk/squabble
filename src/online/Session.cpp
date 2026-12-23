@@ -12,7 +12,7 @@ namespace {
 // ---- to and from the server (server/README.md) ----
 constexpr int kToEveryone = 0xff;
 constexpr int kToRoom = 0xfe;
-constexpr uint8_t kLockRoom = 1;
+constexpr uint8_t kLockRoom = 1, kUnlockRoom = 2;
 enum EFromServer : uint32_t { kMessage = 1, kWelcome = 2, kJoined = 3, kLeft = 4 };
 
 // ---- between the copies: the first byte of a message ----
@@ -135,10 +135,15 @@ void CSession::OnLeft(int iMember, int iHost) {
     const bool bHostLeft = iMember == m_iHost;
     m_iHost = iHost;
     if (bHostLeft) return End(ESessionEnd::HostLeft);
+    Forget(iMember);
     // In a match the referee's clocks go on without them.
     if (!RetIsHost() || m_eState != ESessionState::Lobby) return;
-    std::erase_if(m_aPeople, [&](const SMember& m) { return m.iMember == iMember; });
     ArrangeSeats();
+}
+
+void CSession::Forget(int iMember) {
+    for (std::vector<SMember>* list : {&m_aPeople, &m_aReturned})
+        std::erase_if(*list, [&](const SMember& m) { return m.iMember == iMember; });
 }
 
 void CSession::OnMessage(int iFrom, std::span<const uint8_t> bytes) {
@@ -160,13 +165,13 @@ void CSession::OnMessage(int iFrom, std::span<const uint8_t> bytes) {
         switch (static_cast<ESessionEnd>(r.Byte())) {
             case ESessionEnd::OtherVersion: return End(ESessionEnd::OtherVersion);
             case ESessionEnd::OtherWords: return End(ESessionEnd::OtherWords);
+            case ESessionEnd::AlreadyStarted: return End(ESessionEnd::AlreadyStarted);
             default: return End(ESessionEnd::RoomFull);
         }
     }
 }
 
 void CSession::OnHello(int iFrom, std::span<const uint8_t> bytes) {
-    if (m_eState != ESessionState::Lobby) return;
     CReader r(bytes);
     const uint32_t uVersion = r.Byte();
     ESessionEnd eRefusal = ESessionEnd::None;
@@ -179,16 +184,44 @@ void CSession::OnHello(int iFrom, std::span<const uint8_t> bytes) {
         sName = r.Text(kMaxNameBytes);
         if (!r.RetOk()) return;
         if (uDictionary != m_uDictionary) eRefusal = ESessionEnd::OtherWords;
-        else if (static_cast<int>(m_aPeople.size()) >= m_iPlayers) eRefusal = ESessionEnd::RoomFull;
+        else if (m_eState == ESessionState::Playing && !RetMatchOver()) eRefusal = ESessionEnd::AlreadyStarted;
+        else if (m_eState == ESessionState::Lobby && static_cast<int>(m_aPeople.size()) >= m_iPlayers) eRefusal = ESessionEnd::RoomFull;
     }
     if (eRefusal != ESessionEnd::None) {
         std::vector<uint8_t> out = Begin(kRefused);
         CWriter(out).Byte(static_cast<uint32_t>(eRefusal));
         return Send(iFrom, std::move(out));
     }
-    std::erase_if(m_aPeople, [&](const SMember& m) { return m.iMember == iFrom; });
+    Forget(iFrom);
+    if (m_eState == ESessionState::Playing) {
+        m_aReturned.push_back({iFrom, std::move(sName)});
+        return;
+    }
     m_aPeople.push_back({iFrom, std::move(sName)});
     ArrangeSeats();
+}
+
+bool CSession::RetMatchOver() const { return m_feed && m_feed->RetMatch().RetWait() == EWait::Over; }
+
+bool CSession::ReturnToLobby() {
+    if (m_eState != ESessionState::Playing || !RetMatchOver()) return false;
+    m_feed->Disconnect();
+    m_feed.reset();
+    m_uReceived = m_uSent = 0;
+    m_eState = ESessionState::Lobby;
+    m_lobby.aPlaces.clear();
+    if (!RetIsHost()) {
+        SendHello();
+        return true;
+    }
+    m_referee.reset();
+    m_ownRequests.clear();
+    m_aPeople = {{m_iMember, m_sName}};
+    m_aPeople.insert(m_aPeople.end(), m_aReturned.begin(), m_aReturned.end());
+    m_aReturned.clear();
+    Send(kToRoom, {kUnlockRoom});
+    ArrangeSeats();
+    return true;
 }
 
 bool CSession::SetMatch(const std::string& sLevel, const std::vector<SLobby::SPlace>& aComputerPlayers,
@@ -278,10 +311,11 @@ void CSession::OnEvents(std::span<const uint8_t> bytes) {
     const uint32_t uFirst = r.Long();
     if (!r.RetOk()) return;
     const auto events = DecodeEvents(r.RetRest());
+    // A new match may have begun without this copy, which has yet to come back from the last one.
+    if (RetMatchOver() || (!m_feed && RetSeat(m_iMember) < 0)) return;
     if (!events || uFirst > m_uReceived) return End(ESessionEnd::OutOfStep);
     if (!m_feed) {
         const int iSeat = RetSeat(m_iMember);
-        if (iSeat < 0) return End(ESessionEnd::RoomFull);
         m_feed = std::make_shared<CFeed>(m_data, iSeat, [this](const SRequest& request) {
             std::vector<uint8_t> out = Begin(kRequest);
             Encode(request, out);

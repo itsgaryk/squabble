@@ -52,7 +52,7 @@ struct SRoom {
         if (id < 0) return;
         bytes += message.size();
         if (message[0] == 0xfe) {
-            if (id == host) locked = true;
+            if (id == host) locked = message[1] == 1;
             return;
         }
         Bytes passed = {1, static_cast<uint8_t>(id)};
@@ -193,6 +193,61 @@ TEST(CopiesInARoomPlayAMatch) {
             CHECK(room.locked);
             CHECK(room.bytes < 20000);
         }
+}
+
+// The copies come back from a match one by one, the host first or last, and play another.
+TEST(AnotherMatchInTheSameRoom) {
+    for (const bool hostFirst : {true, false}) {
+        SRoom room;
+        Copies copies = MakeRoom(room, 3, 3);
+        const auto play = [&] {
+            CHECK(copies[0]->session->Start({}));
+            int now = 1;
+            for (; now < 54000; ++now) {
+                Step(copies, now);
+                CHECK(copies[1]->RetOver() || !copies[1]->session->ReturnToLobby());  // not before the end
+                if (copies[0]->RetOver() && copies[1]->RetOver() && copies[2]->RetOver()) break;
+            }
+            CHECK(now < 54000);
+        };
+        play();
+        for (const int i : {0, 1, 2}) {
+            SCopy& c = *copies[static_cast<size_t>(hostFirst ? i : 2 - i)];
+            CHECK(c.session->ReturnToLobby());
+            c.person.reset();
+            Step(copies, 0);
+        }
+        for (int i = 0; i < 3; ++i) Step(copies, 0);
+        CHECK(!room.locked);
+        for (const auto& c : copies) {
+            CHECK_EQ(c->session->RetNumPeople(), 3);
+            CHECK(c->session->RetLobby() == copies[0]->session->RetLobby());
+        }
+        play();
+        for (const auto& c : copies) CHECK(c->person->inStep);
+    }
+}
+
+// The host does not wait for somebody who is still looking at the last result.
+TEST(ANewMatchWithoutALateOne) {
+    SRoom room;
+    Copies copies = MakeRoom(room, 3, 3);
+    CHECK(copies[0]->session->Start({}));
+    for (int now = 1; now < 54000 && !(copies[0]->RetOver() && copies[1]->RetOver() && copies[2]->RetOver()); ++now)
+        Step(copies, now);
+    for (const size_t i : {0, 1}) {
+        CHECK(copies[i]->session->ReturnToLobby());
+        copies[i]->person.reset();
+    }
+    for (int i = 0; i < 3; ++i) Step(copies, 0);
+    CHECK_EQ(copies[0]->session->RetNumPeople(), 2);
+    CHECK(copies[0]->session->Start({}));
+    for (int i = 1; i < 50; ++i) Step(copies, i);
+    CHECK(copies[1]->session->RetState() == ESessionState::Playing);
+    CHECK(copies[2]->session->RetMatchOver());
+    CHECK(copies[2]->session->ReturnToLobby());
+    for (int i = 50; i < 55; ++i) Step(copies, i);
+    CHECK(copies[2]->session->RetEnd() == ESessionEnd::AlreadyStarted);
 }
 
 TEST(PlacesFollowWhoIsThere) {

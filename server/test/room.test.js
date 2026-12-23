@@ -130,6 +130,17 @@ test("a started match only lets its members back in", async () => {
   assert.equal((await again.welcome()).you, 1);
 });
 
+test("after a match others may join again, in the places of those who left", async () => {
+  const { code, players } = await open(3);
+  players[0].send(0xfe, 1);
+  await new Promise((r) => setTimeout(r, 100));
+  players[1].socket.close();
+  assert.deepEqual(await players[0].next(), [4, 1, 0]);
+  players[0].send(0xfe, 2);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await new Player(`join/${code}`).welcome()).you, 1);
+});
+
 test("another member becomes the host when the host leaves", async () => {
   const { players } = await open(3);
   players[0].socket.close();

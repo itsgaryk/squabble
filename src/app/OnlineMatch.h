@@ -15,6 +15,8 @@ namespace app {
 
 // The imported game's words and levels, for a referee and the feeds.
 online::SMatchData RetOnlineMatchData();
+// The name another copy sent for the person in that seat, as this one can show it.
+std::string RetSeatName(const std::string& name, int seat);
 // A computer player as AIData describes it.
 game::CPlayerArtificial MakeArtificialPlayer(int owner, int persona);
 

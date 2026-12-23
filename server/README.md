@@ -35,6 +35,7 @@ Binary messages from a member start with whom they are for:
 | 0 to 3 | to that member |
 | 255 | to everybody else |
 | 254, then 1 | from the host: the match starts. Nobody new gets in, and members keep their places |
+| 254, then 2 | from the host: the match is over. Others may join again, and the places of those who left are free |
 
 Binary messages from the server:
 

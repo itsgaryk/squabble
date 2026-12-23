@@ -46,7 +46,7 @@ struct SFrontEndState {
     bool gamePaused = false;           // 0x821301d8(0x8283fe50, 1) while the pause menu is up
     bool restartFromPause = false;     // 0x8284b6de: PlayAgainScene opened from the pause menu (game flow clears it)
     bool rankedMatch = false;          // 0x8284b6d1: PlayAgainScene offers Yes / New / No
-    bool networkGame = false;          // 0x8284b6a2: always false locally
+    bool networkGame = false;          // 0x8284b6a2: an online match is on
     bool tutorialAvailable = false;    // 0x8284b6a1: shifts the pause options up by 55
     int confirmMode = 0;               // 0x82847afc: 0 quit match, 1 exit product, 2 camera
     // Match setup chosen in the menus.

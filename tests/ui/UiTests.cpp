@@ -28,6 +28,7 @@
 #include "ui/HelpScenes.h"
 #include "ui/MatchSetupScenes.h"
 #include "ui/NameEntryScene.h"
+#include "ui/OnlineScenes.h"
 #include "ui/Scene.h"
 #include "ui/Scenes.h"
 #include "ui/Xui.h"
@@ -119,6 +120,18 @@ public:
     }
     int quickMatches = 0;
     void SetUpQuickMatch(SFrontEndState&) override { ++quickMatches; }
+
+    SOnlineLobby lobby;
+    std::vector<std::string> online;  // what the scenes asked for
+    void OnlineCreate() override { online.push_back("create"); }
+    void OnlineJoin(const std::string& code) override { online.push_back("join " + code); }
+    void OnlineLeave() override { online.push_back("leave"); }
+    void OnlineStart() override { online.push_back("start"); }
+    void OnlineChange(int maps, int players) override {
+        online.push_back("change " + std::to_string(maps) + " " + std::to_string(players));
+    }
+    SOnlineLobby RetOnlineLobby() override { return lobby; }
+    void CopyText(const std::string& text) override { online.push_back("copy " + text); }
 
     bool Played(const std::string& cue) const {
         for (auto& s : sounds)
@@ -496,7 +509,7 @@ TEST(NoMenuButtonIsADeadEnd) {
         "GameReadyScene",       "MultiPlayerScene",     "MultiPlayerSelectScene",
         "QuickMatchScene",     "GameListScene",        "GameLobbyScene",       "LeaderboardScene",
         "UpsellScene",         "GameOptionsScene",     "GameTypeScene",        "SettingsCameraScene",
-        "NameEntryScene",      "AchievementsScene"};
+        "NameEntryScene",      "AchievementsScene",    "JoinCodeScene"};
     for (const char* name : kScenes) {
         const std::string file = std::string(name) + ".xur";
         int buttons = 1;
@@ -945,6 +958,114 @@ TEST(PickedLevelShowsWhoPlays) {
     fe.OnKeyDown(VK_PAD_A, 0);  // the match connects
     Frames(fe, 5);
     CHECK(!scene->RetShowsPreview());
+}
+
+// ---- online matches ------------------------------------------------------------------
+
+namespace {
+std::string Class(CFrontEnd& fe) { return fe.RetCurrentScene()->RetClassName(); }
+
+SOnlineLobby MakeLobby(bool host, int people, int players) {
+    SOnlineLobby lobby;
+    lobby.state = SOnlineLobby::EState::Waiting;
+    lobby.code = "BCDFGH";
+    lobby.host = host;
+    lobby.levelName = "Q1_Forest_" + std::to_string(players) + "Player";
+    for (int i = 0; i < players; ++i) lobby.players.push_back({"P" + std::to_string(i), i < people, i == 0});
+    return lobby;
+}
+}  // namespace
+
+TEST(OnlineMenusOfTheHost) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    CHECK_EQ(Class(fe), std::string("CMultiPlayerScene"));
+    Frames(fe, 60);
+    sv.lobby.state = SOnlineLobby::EState::Connecting;
+    Press(fe, VK_PAD_A);
+    CHECK_EQ(Class(fe), std::string("CGameLobbyScene"));
+    auto* lobby = static_cast<CGameLobbyScene*>(fe.RetCurrentScene());
+    Frames(fe, 60);
+    CHECK_EQ(lobby->RetStatus(), std::string("[Squabble_Online_Connecting]"));
+    CHECK(!lobby->RetButton(CGameLobbyScene::Button_Start)->RetIsActive());
+
+    // Alone: the match can be changed, and not started.
+    sv.lobby = MakeLobby(true, 1, 3);
+    Frames(fe, 2);
+    CHECK_EQ(lobby->RetStatus(), std::string("[Squabble_Online_GiveCode]"));
+    CHECK(!lobby->RetButton(CGameLobbyScene::Button_Start)->RetIsActive());
+    CHECK(lobby->RetFocusedButton() == lobby->RetButton(CGameLobbyScene::Button_Map));
+    Press(fe, VK_PAD_A);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    // Somebody is here.
+    sv.lobby = MakeLobby(true, 2, 3);
+    Frames(fe, 2);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    CHECK(lobby->RetFocusedButton() == lobby->RetButton(CGameLobbyScene::Button_Start));
+    Press(fe, VK_PAD_A);
+    Press(fe, VK_PAD_B);
+    CHECK_EQ(Class(fe), std::string("CMultiPlayerScene"));
+    CHECK(sv.online == (std::vector<std::string>{"create", "change 1 0", "change 0 1", "copy BCDFGH", "start", "leave"}));
+}
+
+TEST(OnlineMenusOfAGuest) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MultiPlayerScene.xur"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    CHECK_EQ(Class(fe), std::string("CJoinCodeScene"));
+    Frames(fe, 30);
+    auto* code = static_cast<CJoinCodeScene*>(fe.RetCurrentScene());
+    CHECK(code->WantsText());
+    Key(fe, VK_PAD_A);  // the first key, B
+    code->OnText("ca-d fgx\b\n");
+    Frames(fe, 5);
+    CHECK_EQ(code->RetCode(), std::string("BCDFG"));  // no A, and too short to join
+    CHECK_EQ(Class(fe), std::string("CJoinCodeScene"));
+    sv.lobby = MakeLobby(false, 2, 2);
+    code->OnText("H\n");
+    Frames(fe, 40);
+    CHECK_EQ(Class(fe), std::string("CGameLobbyScene"));
+    auto* lobby = static_cast<CGameLobbyScene*>(fe.RetCurrentScene());
+    Frames(fe, 40);
+    CHECK_EQ(lobby->RetStatus(), std::string("[Squabble_Online_WaitForHost]"));
+    for (const int b : {CGameLobbyScene::Button_Start, CGameLobbyScene::Button_Map, CGameLobbyScene::Button_Players})
+        CHECK(!lobby->RetButton(b)->RetIsActive());
+    sv.lobby = {};
+    sv.lobby.problem = "Squabble_Online_HostLeft";
+    Frames(fe, 2);
+    CHECK_EQ(lobby->RetStatus(), std::string("[Squabble_Online_HostLeft]"));
+    Press(fe, VK_PAD_B);
+    CHECK_EQ(Class(fe), std::string("CJoinCodeScene"));
+    CHECK(static_cast<CJoinCodeScene*>(fe.RetCurrentScene())->WantsText());
+    CHECK(sv.online == (std::vector<std::string>{"join BCDFGH", "leave"}));
+}
+
+// One player does not restart everybody's match.
+TEST(NoRestartInAnOnlineMatch) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    fe.State().networkGame = true;
+    CHECK(fe.NavigateFirst("PauseScene.xur"));
+    Frames(fe, 60);
+    CXuiScene* scene = fe.RetCurrentScene();
+    CHECK(!scene->RetButton(1)->RetIsActive());
+    Key(fe, VK_PAD_DPAD_DOWN);
+    CHECK(scene->RetFocusedButton() == scene->RetButton(3));
+    Key(fe, VK_PAD_DPAD_UP);
+    CHECK(scene->RetFocusedButton() == scene->RetButton(0));
 }
 
 TEST(SettingsPlayerName) {

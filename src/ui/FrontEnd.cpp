@@ -125,7 +125,8 @@ bool CFrontEnd::ReturnFromMatch() {
     for (size_t i = 1; i < chain.size(); ++i) NavigateForward(RetCurrentScene(), chain[i]);
     // 0x82192b10: the match's end brings the panel back.
     if (chain.size() > 1)
-        SetBackdrop(mState.challengeType == 0   ? EBackdrop::Yellow
+        SetBackdrop(ClassFromFileName(chain.back()) == "CGameLobbyScene" ? EBackdrop::Purple
+                    : mState.challengeType == 0 ? EBackdrop::Yellow
                     : mState.challengeType == 1 ? EBackdrop::Red
                     : mState.challengeType == 2 ? EBackdrop::Blue
                                                 : EBackdrop::Green);

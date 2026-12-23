@@ -21,6 +21,7 @@
 #include "app/MatchTips.h"
 #include "app/MatchTurn.h"
 #include "app/OnlineMatch.h"
+#include "app/OnlineRoom.h"
 #include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
@@ -407,11 +408,14 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     case EGameState::Finished:
         if (!h.playAgainOpened) {
             h.playAgainOpened = true;
+            h.playAgainTime = 0.0f;
             h.phase = EMatchPhase::PlayAgain;
             if (ui::CFrontEnd* fe = FrontEnd()) {
                 fe->State().restartFromPause = false;
                 fe->NavigateForward(fe->RetCurrentScene(), "PlayAgainScene.xur", 0);
             }
+        } else if (h.autoplay && IsOnline() && (h.playAgainTime += dt) > 5.0f) {
+            if (ui::CFrontEnd* fe = FrontEnd()) fe->State().restartRequested = true;  // match after match
         }
         return;
     case EGameState::SelectingTerritory:
@@ -506,6 +510,7 @@ bool CMatchHost::StartOnline(std::shared_ptr<online::CFeed> feed) {
     if (!feed || !feed->Take(start)) return false;
     Stop();
     H().feed = std::move(feed);
+    if (ui::CFrontEnd* fe = FrontEnd()) fe->State().networkGame = true;
     return StartMatch(RetOnlineSetup(start, H().feed->RetOwner()));
 }
 
@@ -606,6 +611,7 @@ void CMatchHost::Stop() {
     h.ai.reset();
     h.autoAi.reset();
     h.feed.reset();
+    if (ui::CFrontEnd* fe = FrontEnd()) fe->State().networkGame = false;
     XBJam::CGameInput::Get().gameAllowed = false;
     XBJam::CGameInput::Get().allowed = false;
 }
@@ -631,9 +637,13 @@ void CMatchHost::Update(float dt) {
     // Front-end flags set by PauseScene, ConfirmScene and PlayAgainScene.
     if (fe) {
         ui::SFrontEndState& s = fe->State();
-        if (IsOnline() && (s.newMatchRequested || s.restartRequested)) {  // not up to one player
+        if (IsOnline() && (s.newMatchRequested || s.restartRequested || s.quitGameRequested)) {
+            const bool again = s.newMatchRequested || s.restartRequested;
             s.newMatchRequested = s.restartRequested = s.restartFromPause = false;
-            s.quitGameRequested = true;
+            s.quitGameRequested = s.quitToMainMenu = s.matchOverHandled = s.gamePaused = false;
+            Stop();
+            COnlineRoom::OnMatchLeft(again);
+            return;
         }
         if (s.newMatchRequested || s.restartRequested) {
             const bool another = s.newMatchRequested && s.rankedMatch && !s.restartFromPause;

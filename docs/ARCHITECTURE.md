@@ -45,6 +45,7 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
 * A **room server** ([server/](../server/README.md)) passes the copies' messages on. `online/Session.h` is a
   copy's place in a room: the host's runs the referee. `app/OnlineRoom.h` puts its match on screen, where
   `app/OnlineMatch.h` lets the events (`online/Feed.h`) decide what a local match decides itself.
+  `ui/OnlineScenes.h` has its menus: make a match, join with a code, and the lobby.
 * An offline match does not use any of this.
 
 ## Build layout

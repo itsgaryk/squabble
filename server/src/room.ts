@@ -19,7 +19,9 @@ const enum From {
   Joined = 3,
   Left = 4,
 }
-const kLock = 1; // To.Room: only members may come back from now on
+// To.Room, from the host:
+const kLock = 1; // the match starts: only members may come back from now on
+const kUnlock = 2; // it is over: anybody may join again
 
 interface Member {
   id: number;
@@ -98,9 +100,10 @@ export class Room extends DurableObject<Env> {
     const to = bytes[0];
     if (to === undefined) return;
     if (to === To.Room) {
-      if (bytes[1] === kLock && from === this.state.host && !this.state.locked) {
-        this.state.locked = true;
-        // Who left before the match has no place in it.
+      const lock = bytes[1] === kLock;
+      if ((lock || bytes[1] === kUnlock) && from === this.state.host && this.state.locked !== lock) {
+        this.state.locked = lock;
+        // Who left before the match has no place in it, and who left during it has none afterwards.
         const here = this.connected();
         this.state.members = this.state.members.filter((m) => here.includes(m.id));
         await this.save();

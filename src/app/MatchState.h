@@ -64,6 +64,7 @@ struct SHost {
     bool pausedLastFrame = false;  // 0x8284b6b4
     int inputHold = 0;       // frames to ignore input after a menu closes
     bool playAgainOpened = false;
+    float playAgainTime = 0.0f;  // since then
 
     // Local player's turn.
     game::CPlayerHuman human;

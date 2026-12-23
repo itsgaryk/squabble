@@ -37,6 +37,29 @@ struct SAchievement {
     int progress = 0, target = 0;  // of those that count something; target 0: no count
 };
 
+// The room of an online match, as the lobby shows it.
+struct SOnlineLobby {
+    enum class EState { Connecting, Waiting, Playing, Ended };
+    struct SPlayer {
+        std::string name;
+        bool person = false, host = false;
+        bool operator==(const SPlayer&) const = default;
+    };
+    EState state = EState::Ended;
+    std::string code;
+    bool host = false;             // this player is the host
+    std::string levelName;         // "Q0_Paradise_2Player"
+    std::vector<SPlayer> players;  // empty until the host has said who plays
+    std::string problem;           // Ended: a GameText key that says why
+
+    int RetNumPeople() const {
+        int people = 0;
+        for (const SPlayer& p : players) people += p.person ? 1 : 0;
+        return people;
+    }
+    bool operator==(const SOnlineLobby&) const = default;
+};
+
 class IFrontEndServices {
 public:
     virtual ~IFrontEndServices() = default;
@@ -128,6 +151,14 @@ public:
     }
     // The list behind Achievements, in order. The console kept its own.
     virtual std::vector<SAchievement> RetAchievements() { return {}; }
+    // Squabble additions: online matches (app/OnlineRoom.h).
+    virtual void OnlineCreate() {}
+    virtual void OnlineJoin(const std::string& code) { (void)code; }
+    virtual void OnlineLeave() {}
+    virtual void OnlineStart() {}
+    virtual void OnlineChange(int maps, int players) { (void)maps; (void)players; }
+    virtual SOnlineLobby RetOnlineLobby() { return {}; }
+    virtual void CopyText(const std::string& text) { (void)text; }  // to the clipboard
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 

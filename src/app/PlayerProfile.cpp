@@ -91,6 +91,8 @@ std::string CPlayerProfile::RetPlayerName(int slot) {
     return P().name.empty() ? "Player " + std::to_string(slot + 1) : P().name;
 }
 
+const std::string& CPlayerProfile::RetChosenName() { return P().name; }
+
 void CPlayerProfile::Collect(const ui::SFrontEndState& state) {
     if (SProfile& p = P(); state.playerName != p.name) {
         p.name = state.playerName;
