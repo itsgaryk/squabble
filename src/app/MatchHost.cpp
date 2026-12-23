@@ -31,6 +31,7 @@
 #include "effects/Context.h"
 #include "game/ArtificialController.h"
 #include "game/PlayerArtificial.h"
+#include "game/StartingPositions.h"
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
 #include "ui/CeremonyHud.h"
@@ -455,16 +456,10 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
     if (next != state) OnStateEntered(state, next);
 }
 
-// 0x82131c98: which player starts from each of the level's positions. Random, except in the tutorial
-// (0x821a2ff0).
+// Which player starts from each of the level's positions. Random, except in the tutorial (0x821a2ff0).
 std::vector<int> StartingPositions(const SMatchSetup& setup) {
     if (setup.tutorial) return {1, 2, 0};
-    std::vector<int> positions;
-    while (static_cast<int>(positions.size()) < setup.numPlayers) {
-        const int position = CGameGlobals::RetRandom().RetRandInt(setup.numPlayers - 1);
-        if (std::find(positions.begin(), positions.end(), position) == positions.end()) positions.push_back(position);
-    }
-    return positions;
+    return game::DrawStartingPositions(CGameGlobals::RetRandom(), setup.numPlayers);
 }
 
 // 0x821a2740: the pause menu holds the entities and the scripts, with its sounds (0x8218e3b8).

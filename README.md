@@ -38,7 +38,8 @@ an ordinary fix.
 | Quarrel screen and ceremonies | ✅ Done | Quarrels filmed; large functions read twice | — |
 | Front end, play pal and tutorial | ✅ Done | The tutorial played to its end; menus filmed, also going Back; large functions read twice | — |
 | Audio | ✅ Done | Tests | — |
-| Xbox Live services | ➖ Left out | — | Online play is planned for later |
+| Online matches | 🟠 Started | Tests: whole matches between a referee and up to four copies of the game | Connecting it to the game, the room server, the menus |
+| Xbox Live services | ➖ Left out | — | — |
 
 ### Ports
 
@@ -51,7 +52,7 @@ an ordinary fix.
 | Android | 🟠 APK builds; crashes on first launch on a test phone | 106 |
 | iOS | ⚪ Not started | 107 |
 
-Planned after the port: widescreen, online multiplayer.
+Planned after the port: widescreen.
 
 ## Building
 

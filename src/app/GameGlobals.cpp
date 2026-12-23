@@ -29,6 +29,7 @@
 #include "engine/System.h"
 #include "engine/data/Dictionary.h"
 #include "game/EngineData.h"
+#include "game/StartingPositions.h"
 #include "input/SdlInputDevices.h"
 #include "render/FontGlyphs.h"
 #include "render/RenderManager.h"
@@ -354,24 +355,6 @@ void DestroyGameObjects() {
 void UpdateBeforeEntities(float dt) {
     S().tactileFeedback.Update(dt);
     if (CMusicManager* music = S().musicManager.get()) music->Update(dt);
-}
-
-// 0x821c1d20: the k-th of the owner numbers the level uses (some levels count from 1) is the player
-// positions[k], or player k.
-void AssignPositions(game::SLevelData& data, const std::vector<int>& positions) {
-    std::array<bool, game::kMaxOwners> used{};
-    const auto valid = [&used](int owner) { return owner >= 0 && owner < static_cast<int>(used.size()); };
-    for (const game::STerritoryInfo& t : data.aTerritories)
-        if (valid(t.iPlayer)) used[t.iPlayer] = true;
-    std::array<int, game::kMaxOwners> player{};
-    int k = 0;
-    for (size_t owner = 0; owner < used.size(); ++owner) {
-        if (!used[owner]) continue;
-        player[owner] = k < static_cast<int>(positions.size()) ? positions[k] : k;
-        ++k;
-    }
-    for (game::STerritoryInfo& t : data.aTerritories)
-        if (valid(t.iPlayer)) t.iPlayer = player[t.iPlayer];
 }
 
 // The camera state each game state enters (CGame::EnterState 0x8218e4a8,
@@ -701,9 +684,7 @@ bool CGameGlobals::LoadLevel(std::string_view name, bool assemble, const std::ve
     }
     CGameAudio::Attach(*s.game, name);  // DECOMP-61: ambience and state cues
     game::SLevelData data = game::LevelDataFromLevel(*s.level);
-    AssignPositions(data, positions);
-    for (game::STerritoryInfo& t : data.aTerritories)
-        t.iStartingPeople = std::clamp(t.iStartingPeople + s.nextStartingPeople, 2, game::kMaxTroops);
+    game::SetStartingPositions(data, positions, s.nextStartingPeople);
     s.nextStartingPeople = 0;
     s.game->Create(data);
     s.gameHost->ResetLevelAssemble();

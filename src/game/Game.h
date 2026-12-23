@@ -78,6 +78,10 @@ struct SGameOptions {
     bool bKeepOrder = false;        // AIData.SetPlayerOrder (0x82170ba8): play in the order given
     int iLocalOwner = kNoOwner;     // the local (human) player (0x821a2348)
     bool bLocalMultiplayer = false;  // 0x8284b6a1: losing a local player does not end the game
+    // An online match (src/online), which several people play, each on a copy of the game. iLocalOwner is
+    // still the one at this copy, but the rules go by abPeople, so that every copy decides the same.
+    bool bOnline = false;
+    std::array<bool, kMaxOwners> abPeople{};
     bool bTrial = false;            // 0x821a2158: free trial, players take turns in seat order
     bool bTutorial = false;         // match type 8 (0x82139478): Game.SetNextAnagram / SetNextAIMove apply
     // The order of the match before (0x827e4208); a random order never repeats it.
@@ -159,6 +163,10 @@ public:
     // follow after up to two seconds.
     void VoteSuddenDeath(int iOwner);
     bool RetHasVoted(int iOwner) const { return m_abVoted[iOwner]; }  // +0x213
+    // Every player with territories has voted.
+    bool RetEveryoneVoted() const;
+    // The next Update goes to SuddenDeathCeremony. An online match's referee says when, instead of UpdateVotes.
+    void BeginSuddenDeath();
     // Every frame of the selecting states. A second after the last vote
     // the next Update goes to SuddenDeathCeremony; returns true then.
     bool UpdateVotes(float fDeltaTime);
@@ -174,6 +182,11 @@ public:
     void SetPeopleListener(PeopleListener listener) { m_peopleListener = std::move(listener); }
 
     int RetNumPlayers() const { return static_cast<int>(m_aiOrder.size()); }  // +0x1f4
+    // Played by a person: the local player, or in an online match any of abPeople.
+    bool RetIsPerson(int iOwner) const;
+    // State PlayerWipedOut: the match stops here although two or more computer players are left, and their
+    // words decide it (ForceWinner asks for them).
+    bool RetWinnerIsForced() const;
     // 0x821a36b0: an owner is out once it holds no territory.
     bool RetIsEliminated(int iOwner) const { return !m_map.HasTerritories(iOwner); }
     // Final placings (+0x280): index 0 is the winner. Eliminated owners
