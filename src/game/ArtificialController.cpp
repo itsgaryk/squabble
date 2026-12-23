@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 
+#include "game/QuarrelOutcome.h"
 #include "game/Random.h"
 #include "game/WordList.h"
 
@@ -176,22 +177,14 @@ SQuarrelResult CArtificialController::PlayQuarrel(CGame& game, int iFrom, int iT
         s.fTime = AnswerTime(p, s.iTroops);
         return s;
     };
-    SQuarrelSide attacker = side(iAttacker, iFrom);
-    SQuarrelSide defender = side(iDefender, iTo);
-    SQuarrelResult result = CQuarrel::Resolve(attacker, defender);
-    CQuarrel::SetBestScores(result, m_wordList, sRack, iAttackerStartTroops, iDefenderStartTroops);
-    if (result.eWinner != EQuarrelWinner::None) {
-        // 0x821e0cac / 0x821e0d34: both sides remember the quarrel; the
-        // points use the attacking territory's troops for both words.
-        const bool bAttackerWon = result.eWinner == EQuarrelWinner::Attacker;
-        CPlayerData& data = map.RetPlayerData();
-        data.SetQuarrelHistory(iAttacker, iDefender, bAttackerWon, false,
-                               CQuarrel::RetQuarrelPoints(attacker.sWord, attacker.iTroops),
-                               m_iBonusMultiplier);
-        data.SetQuarrelHistory(iDefender, iAttacker, !bAttackerWon, true,
-                               CQuarrel::RetQuarrelPoints(defender.sWord, attacker.iTroops),
-                               m_iBonusMultiplier);
-    }
+    SQuarrelAnswers answers;
+    answers.iAttacker = iAttacker;
+    answers.iDefender = iDefender;
+    answers.attacker = side(iAttacker, iFrom);
+    answers.defender = side(iDefender, iTo);
+    answers.iAttackerStartTroops = iAttackerStartTroops;
+    answers.iDefenderStartTroops = iDefenderStartTroops;
+    SQuarrelResult result = DecideQuarrel(map, m_wordList, sRack, answers, m_iBonusMultiplier);
     // The computer players who are watching build a word from the same rack too.
     for (int iOwner = 0; iOwner < kMaxOwners; ++iOwner) {
         const CPlayerArtificial* p = RetPlayer(iOwner);

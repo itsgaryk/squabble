@@ -176,16 +176,28 @@ void CGame::ClearVotes() {
     m_fVotedTime = 0.0f;
 }
 
+bool CGame::RetIsPerson(int iOwner) const {
+    if (iOwner < 0 || iOwner >= kMaxOwners) return false;
+    if (m_options.bOnline) return m_options.abPeople[iOwner];
+    return iOwner == m_options.iLocalOwner || m_options.bLocalMultiplayer;
+}
+
+bool CGame::RetEveryoneVoted() const {
+    return std::all_of(m_aiOrder.begin(), m_aiOrder.end(),
+                       [this](int i) { return m_abVoted[i] || !m_map.HasTerritories(i); });
+}
+
+void CGame::BeginSuddenDeath() { m_fVotedTime = 2.0f * kSuddenDeathWait; }
+
 // 0x82188b90
 void CGame::VoteSuddenDeath(int iOwner) {
     if (iOwner < 0 || iOwner >= kMaxOwners) return;
     m_abVoted[iOwner] = true;
-    auto isHuman = [&](int i) { return i == m_options.iLocalOwner || m_options.bLocalMultiplayer; };
-    if (!isHuman(iOwner)) return;
+    if (m_options.bOnline || !RetIsPerson(iOwner)) return;  // online the referee votes for the computers
     for (int i : m_aiOrder)
-        if (isHuman(i) && m_map.HasTerritories(i) && !m_abVoted[i]) return;
+        if (RetIsPerson(i) && m_map.HasTerritories(i) && !m_abVoted[i]) return;
     for (int i : m_aiOrder) {
-        if (m_abVoted[i] || (isHuman(i) && m_map.HasTerritories(i))) continue;
+        if (m_abVoted[i] || (RetIsPerson(i) && m_map.HasTerritories(i))) continue;
         const bool bWait = m_map.HasTerritories(m_options.iLocalOwner) || m_options.bLocalMultiplayer;
         m_afVoteDelay[i] = bWait && m_pRandom ? m_pRandom->RetRandFloat(kVoteDelay) : 0.0f;
         m_abVotePending[i] = true;
@@ -208,8 +220,7 @@ bool CGame::UpdateVotes(float fDeltaTime) {
         VoteSuddenDeath(i);
     }
     if (m_eState == EGameState::TerritorySelected) return false;
-    for (int i : m_aiOrder)
-        if (!m_abVoted[i] && m_map.HasTerritories(i)) return false;
+    if (!RetEveryoneVoted()) return false;
     m_fVotedTime += fDeltaTime;
     return m_fVotedTime > kSuddenDeathWait;
 }
@@ -386,7 +397,8 @@ EGameState CGame::SelectingTerritory(IGameController& controller) {
     // EnterState(SelectingTerritory) 0x821bbf78: nothing left to move ends a
     // computer's turn. The local player only gets the end-of-turn prompt for
     // it (0x8218fba0), in challenge mode not even that.
-    if (m_map.IsTurnOver(iCurrent) && iCurrent != m_options.iLocalOwner)
+    const bool bPrompted = m_options.bOnline ? RetIsPerson(iCurrent) : iCurrent == m_options.iLocalOwner;
+    if (m_map.IsTurnOver(iCurrent) && !bPrompted)
         return EGameState::Reinforcements;
     m_move = controller.ChooseMove(*this, iCurrent);
     const int n = m_map.RetNumTerritories();
@@ -512,6 +524,17 @@ void CGame::SuddenDeathResults() {
     if (it != m_aiOrder.end()) m_iOrderIndex = static_cast<int>(it - m_aiOrder.begin());
 }
 
+// Update 0x82195540: the match goes on while two or more owners survive, unless a local player was wiped
+// out in a single-screen match. Online it goes on until the last person is out.
+bool CGame::RetWinnerIsForced() const {
+    if (m_map.RetActiveOwners().size() <= 1 || m_options.bLocalMultiplayer) return false;
+    if (m_options.bOnline)
+        return std::none_of(m_aiOrder.begin(), m_aiOrder.end(),
+                            [this](int i) { return RetIsPerson(i) && !RetIsEliminated(i); });
+    return std::any_of(m_aiOrder.begin(), m_aiOrder.end(),
+                       [this](int i) { return i == m_options.iLocalOwner && RetIsEliminated(i); });
+}
+
 // 0x8218ad50: the local player is out, so the rest is not played. Each
 // computer player's word score is multiplied by its troops and powerups; the
 // lowest drop out until one is left, who becomes the current player.
@@ -618,19 +641,17 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
         break;
     case EGameState::RampageEnded: eNext = EGameState::SelectingTerritory; break;
     case EGameState::PlayerWipedOut: {
-        // Update 0x82195540: play on while two or more owners survive, unless
-        // a local player was wiped out in a single-screen match.
-        int iSurvivors = 0;
-        bool bLocalOut = false;
-        for (int iOwner : m_aiOrder) {
-            if (!RetIsEliminated(iOwner)) ++iSurvivors;
-            else if (iOwner == m_options.iLocalOwner) bLocalOut = true;
-        }
-        if (iSurvivors > 1 && (!bLocalOut || m_options.bLocalMultiplayer)) {
+        const bool bForced = RetWinnerIsForced();
+        if (!bForced && !IsGameOver()) {
             eNext = EGameState::SelectingTerritory;
             break;
         }
-        if (bLocalOut && !m_options.bLocalMultiplayer) ForceWinner(controller);
+        // With the local player out and one computer left, ForceWinner only makes that one the current player.
+        const bool bLocalOut = !m_options.bOnline && !m_options.bLocalMultiplayer &&
+                               std::any_of(m_aiOrder.begin(), m_aiOrder.end(), [this](int i) {
+                                   return i == m_options.iLocalOwner && RetIsEliminated(i);
+                               });
+        if (bForced || bLocalOut) ForceWinner(controller);
         eNext = EGameState::GameOver;
         break;
     }

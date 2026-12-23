@@ -11,7 +11,9 @@ add_library(squabble_game STATIC
     PlayerData.cpp
     PlayerHuman.cpp
     Quarrel.cpp
+    QuarrelOutcome.cpp
     Random.cpp
+    StartingPositions.cpp
     WordList.cpp)
 target_include_directories(squabble_game PUBLIC ${PROJECT_SOURCE_DIR}/src)
 # squabble_engine provides the imported-asset loaders used by EngineData.cpp.

@@ -19,6 +19,7 @@
 #include "app/QuarrelScreen.h"
 #include "effects/Props.h"
 #include "render/Camera.h"
+#include "game/QuarrelOutcome.h"
 #include "game/WordList.h"
 
 namespace app::match {
@@ -121,19 +122,17 @@ void Resolve() {
         q.outcome = game::CQuarrel::RankSuddenDeath(q.ranked);
         return;
     }
-    game::SQuarrelSide a, d;
-    a.sWord = q.sides[0].word;
-    a.fTime = q.sides[0].time;
-    a.iTroops = q.sides[0].troops;
-    a.bFlag08 = q.sides[0].flag08;
-    d.sWord = q.sides[1].word;
-    d.fTime = q.sides[1].time;
-    d.iTroops = q.sides[1].troops;
-    d.bFlag08 = q.sides[1].flag08;
-    q.result = game::CQuarrel::Resolve(a, d);
+    const auto side = [](const SQuarrelSideUi& s) { return game::SQuarrelSide{s.word, s.time, s.troops, s.flag08}; };
+    game::SQuarrelAnswers answers;
+    answers.iAttacker = q.sides[0].owner;
+    answers.iDefender = q.sides[1].owner;
+    answers.attacker = side(q.sides[0]);
+    answers.defender = side(q.sides[1]);
     // A backup troop called in this quarrel does not count towards the best score.
-    game::CQuarrel::SetBestScores(q.result, CGameGlobals::RetWordList(), q.rack, q.sides[0].startTroops,
-                                  q.sides[1].startTroops);
+    answers.iAttackerStartTroops = q.sides[0].startTroops;
+    answers.iDefenderStartTroops = q.sides[1].startTroops;
+    q.result = game::DecideQuarrel(Game()->RetMap(), CGameGlobals::RetWordList(), q.rack, answers,
+                                   CGameGlobals::RetAIData().RetBonusMultiplier());
     // The players watching: the local one typed a word, the computer players choose theirs.
     {
         game::CGame* g = Game();
@@ -149,16 +148,6 @@ void Resolve() {
             w.iScore = game::CWordList::RetScoreForWord(w.sWord);
             q.result.aOnlookers.push_back(w);
         }
-    }
-    if (q.result.eWinner != game::EQuarrelWinner::None) {
-        // As CArtificialController::PlayQuarrel (0x821e0cac / 0x821e0d34).
-        const bool attackerWon = q.result.eWinner == game::EQuarrelWinner::Attacker;
-        game::CPlayerData& data = Game()->RetMap().RetPlayerData();
-        const int bonus = CGameGlobals::RetAIData().RetBonusMultiplier();
-        data.SetQuarrelHistory(q.sides[0].owner, q.sides[1].owner, attackerWon, false,
-                               game::CQuarrel::RetQuarrelPoints(a.sWord, a.iTroops), bonus);
-        data.SetQuarrelHistory(q.sides[1].owner, q.sides[0].owner, !attackerWon, true,
-                               game::CQuarrel::RetQuarrelPoints(d.sWord, a.iTroops), bonus);
     }
 }
 
