@@ -65,7 +65,9 @@ class CLittlePeopleView;
 class CScriptRenderer;
 
 struct SStartupOptions {
-    bool intro = false;         // the start-up logos before the first scene
+    // KEEP(no-logos): the start-up logos (app/IntroView.h) before the first scene are off, as the
+    // owner chose. The original always plays them; Main.cpp's --intro does here.
+    bool intro = false;
     bool headless = false;      // no render manager (the engine's no-op one runs)
     bool audioDevice = true;    // open an SDL audio device
     std::string language = "English";  // Text/GameText/GameText<language>.json

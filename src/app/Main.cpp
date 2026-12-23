@@ -12,6 +12,7 @@
 //                       instead of the front end, e.g. Q1_Forest_2Player
 //   --scene FILE        first front-end scene (default MainMenuScene.xur)
 //   --no-frontend       do not run the front end
+//   --intro             play the original's start-up logos before the main menu
 //   --press KEYS        front-end keystrokes, comma separated (up, down, left,
 //                       right, a, b, x, y, lb, rb), one every --press-interval
 //                       frames (default 45) from frame 60: scripted menu runs
@@ -131,6 +132,7 @@ int main(int argc, char** argv) {
     std::vector<std::array<long, 3>> clicks;  // x, y, frame
     long pressInterval = 45;
     bool frontEnd = true;
+    bool intro = false;
     std::string matchLevel;
     int matchPlayers = 0;
     bool autoplay = false;
@@ -146,6 +148,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--scene") == 0 && i + 1 < argc) scene = argv[++i];
         else if (std::strcmp(argv[i], "--language") == 0 && i + 1 < argc) language = argv[++i];  // e.g. German
         else if (std::strcmp(argv[i], "--no-frontend") == 0) frontEnd = false;
+        else if (std::strcmp(argv[i], "--intro") == 0) intro = true;
         else if (std::strcmp(argv[i], "--press") == 0 && i + 1 < argc) press = argv[++i];
         else if (std::strcmp(argv[i], "--click") == 0 && i + 1 < argc) {
             long x = 0, y = 0, f = 60;
@@ -174,7 +177,7 @@ int main(int argc, char** argv) {
     options.frontEnd = frontEnd && level.empty();
     if (!scene.empty()) options.firstScene = scene;
     if (!language.empty()) options.language = language;
-    options.intro = scene.empty() && matchLevel.empty();  // naming a scene skips the logos
+    options.intro = intro && scene.empty() && matchLevel.empty();  // naming a scene skips the logos
     app::CGameGlobals::Install(options);
     app::CPlayerProfile::Install();  // saved settings and progress
     if (!level.empty()) {

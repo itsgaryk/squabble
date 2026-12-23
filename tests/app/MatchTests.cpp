@@ -11,6 +11,7 @@
 #include <queue>
 #include <string>
 
+#include "audio/GameSounds.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "app/MatchHost.h"
@@ -154,6 +155,28 @@ TEST(SeededMatchPlaysToCompletion) {
     CHECK(app::CFrontEndHost::InjectKey(XBJam::VK_PAD_A));
     CHECK(RunUntil([] { return app::CMatchHost::RetPhase() == app::EMatchPhase::Playing; }, 600));
     CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));
+    Shutdown();
+}
+
+// Quitting from the pause menu: the level's loops stop, and only the menu music is left.
+TEST(QuittingAMatchStopsTheStageSounds) {
+    if (!HaveAssets("QuittingAMatchStopsTheStageSounds")) return;
+    CHECK(Boot());
+    app::SMatchSetup setup;
+    setup.level = "Q1_Forest_2Player";
+    setup.numPlayers = 2;
+    setup.seed = 99;
+    app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+    CHECK(app::CMatchHost::Start(setup));
+    Frames(120);
+    CHECK(audio::CGameSounds::IsPlaying(audio::ESound::PlayAmbience03));
+    CHECK(audio::CGameSounds::IsPlaying(audio::ESound::PlayAmbienceNatural03));
+    app::CFrontEndHost::RetFrontEnd()->State().quitGameRequested = true;  // ConfirmScene's "Yes"
+    Frames(180);
+    CHECK_EQ(CurrentScene(), std::string("CMainMenuScene"));
+    CHECK(!audio::CGameSounds::IsPlaying(audio::ESound::PlayAmbience03));
+    CHECK(!audio::CGameSounds::IsPlaying(audio::ESound::PlayAmbienceNatural03));
+    CHECK(audio::CGameSounds::IsPlaying(audio::ESound::ProductAmbience));
     Shutdown();
 }
 
