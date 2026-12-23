@@ -7,6 +7,7 @@
 
 #include "engine/System.h"
 #include "input/InputManager.h"
+#include "input/TextInput.h"
 
 namespace XBJam {
 
@@ -142,7 +143,21 @@ CSdlInputDevices::~CSdlInputDevices() {
     }
 }
 
+// An event's text does not outlive it, so typing goes straight to CTextInput, in order.
+void CSdlInputDevices::FeedText(const SDL_Event& event) const {
+    CTextInput& text = CTextInput::Get();
+    if (mOptions.keyboardPad < 0 || !text.RetActive()) return;
+    if (event.type == SDL_EVENT_TEXT_INPUT) {
+        if (event.text.text) text.Push(event.text.text);
+    } else if (event.type == SDL_EVENT_KEY_DOWN) {
+        const SDL_Scancode key = event.key.scancode;
+        if (key == SDL_SCANCODE_BACKSPACE) text.Push("\b");
+        else if ((key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) && !event.key.repeat) text.Push("\n");
+    }
+}
+
 bool CSdlInputDevices::Watch(void* userdata, SDL_Event* event) {
+    static_cast<CSdlInputDevices*>(userdata)->FeedText(*event);
     switch (event->type) {
     case SDL_EVENT_GAMEPAD_ADDED:
     case SDL_EVENT_GAMEPAD_REMOVED:
@@ -175,6 +190,11 @@ void CSdlInputDevices::BeginFrame() {
     {
         std::lock_guard lock(mQueueMutex);
         events.swap(mQueue);
+    }
+    // A key held across the change, such as the Enter that finished the name, must not press a button.
+    if (const bool text = CTextInput::Get().RetActive(); text != mTextMode) {
+        mTextMode = text;
+        mHeldKeys.clear();
     }
     for (const auto& e : events) HandleEvent(*e);
 
@@ -244,8 +264,9 @@ bool CSdlInputDevices::NormaliseMouse(const SDL_Event& event, float x, float y, 
 
 void CSdlInputDevices::KeyEvent(const SDL_Event& event, bool down) {
     const int scancode = int(event.key.scancode);
-    if (down) mHeldKeys.insert(scancode);
-    else mHeldKeys.erase(scancode);
+    if (!down) mHeldKeys.erase(scancode);
+    else if (!event.key.repeat) mHeldKeys.insert(scancode);
+    if (mTextMode) return;
 
     const std::uint16_t vk = VirtualKeyFor(scancode, std::uint32_t(event.key.key));
     if (vk == 0) return;
@@ -328,6 +349,9 @@ void CSdlInputDevices::HandleEvent(const SDL_Event& event) {
 void CSdlInputDevices::ApplyKeyboard(SPadRawState& state) const {
     for (const SKeyBinding& b : DefaultKeyBindings()) {
         if (!mHeldKeys.count(b.scancode)) continue;
+        if (mTextMode && b.scancode != SDL_SCANCODE_UP && b.scancode != SDL_SCANCODE_DOWN &&
+            b.scancode != SDL_SCANCODE_LEFT && b.scancode != SDL_SCANCODE_RIGHT && b.scancode != SDL_SCANCODE_ESCAPE)
+            continue;
         if (mEnterWaits && (b.scancode == SDL_SCANCODE_RETURN || b.scancode == SDL_SCANCODE_KP_ENTER)) continue;
         state.buttons |= b.xinputButton;
         if (b.trigger == 1) state.leftTrigger = 255;

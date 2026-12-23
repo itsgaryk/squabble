@@ -65,6 +65,7 @@ struct SFrontEndState {
     int progressType = -1;
     std::vector<int> progressBefore;
     bool vibration = true;             // profile setting 1 (SettingsScene)
+    std::string playerName;            // squabble: empty = "Player 1" (engine/PlayerName.h)
     bool inGameMenus = false;          // 0x8284b6a3: Settings offers the camera settings
 };
 

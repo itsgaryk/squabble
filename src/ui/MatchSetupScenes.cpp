@@ -14,6 +14,7 @@
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
 #include "ui/HudCanvas.h"
+#include "ui/NameEntryScene.h"
 
 namespace ui {
 
@@ -63,14 +64,17 @@ const SButtonDef kGameReadyButtons[3] = {FOOTER(150, 25, "Option_ConfirmSetup"),
                                          FOOTER(650, 25, "Option_QuickMatchShuffle"),
                                          FOOTER(350, 25, "Option_Back")};
 const SButtonDef kCupSelectButtons[2] = {FOOTER(150, 25, "Option_Select"), FOOTER(350, 25, "Option_Back")};
-const SButtonDef kSettingsButtons[3] = {
-    {460, 205, 290, 48, 5, "Settings_Vibration", -1, -1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+// KEEP(player-name): the original has no name to set, the console had the gamertag.
+const SButtonDef kSettingsButtons[4] = {
+    {460, 205, 290, 48, 5, "Settings_Vibration", 1, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+    {460, 260, 290, 48, 5, "", 0, 0, -1, -1, true, 0, "Squabble_Name_PlayPal"},
     FOOTER(150, 48, "Option_Select"),
     FOOTER(350, 48, "Option_Back"),
 };
-const SButtonDef kSettingsInGameButtons[4] = {
-    {460, 205, 350, 48, 5, "Settings_Vibration", 1, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
-    {460, 260, 350, 48, 5, "Settings_CameraSettings", 0, 0, -1, -1, true, 0, "PlayPal_Settings_CameraSettings"},
+const SButtonDef kSettingsInGameButtons[5] = {
+    {460, 205, 350, 48, 5, "Settings_Vibration", 2, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+    {460, 260, 350, 48, 5, "Settings_CameraSettings", 0, 2, -1, -1, true, 0, "PlayPal_Settings_CameraSettings"},
+    {460, 315, 350, 48, 5, "", 1, 0, -1, -1, true, 0, "Squabble_Name_PlayPal"},
     FOOTER(150, 48, "Option_Select"),
     FOOTER(350, 48, "Option_Back"),
 };
@@ -541,7 +545,13 @@ void CGameReadyScene::ShowMatch() {
     for (int i = 0; i < miPlayers; ++i) {
         maPlayers[i].slide.x = kOffScreenX;
         maPlayers[i].slide.MoveTo(kPlayerFirstX + offset + i * kPlayerSpacing, kSlideTime);
-        if (maPlayers[i].name) maPlayers[i].name->SetText(names[i]);
+        if (XBJam::CBitmapText* name = maPlayers[i].name) {
+            name->SetText(names[i]);
+            // The player's own name can be wider than its place.
+            const float width = name->RetTextSize().x;
+            const float scale = std::min(0.3f, (kPlayerSpacing - 8.0f) / std::max(width, 1.0f));
+            name->SetScale(XBJam::Vec2{scale, scale});
+        }
     }
     RefreshSprites();
 }
@@ -785,6 +795,7 @@ constexpr XBJam::CVector2 kPlayerPlace{200.0f, 507.0f};
 constexpr XBJam::CVector2 kVersusPlace{450.0f, 507.0f};
 constexpr float kVersusScale = 0.8f;
 constexpr float kNameScale = 0.35f;  // squabble's own
+constexpr float kOwnNameWidth = 320.0f;
 constexpr int kVersusDepth = 0x21;
 
 }  // namespace
@@ -887,7 +898,11 @@ void CChallengeSelectScene::ShowPreview() {
     mpcVersus->SetStyle(3);
     mpcVersus->SetState(CEntityText::State_Appear);
 
-    mNames.push_back(text(Services().RetPlayerTypeName(kSlotLocalHuman, 0), kPlayerPlace, kNameScale, false));
+    const std::string own = Services().RetPlayerTypeName(kSlotLocalHuman, 0);
+    XBJam::CBitmapText* measure = rm->CreateBitmapText(FrontEnd().RetTree(), Services().RetMenuFont(), own);
+    const float ownScale = std::min(kNameScale, kOwnNameWidth / std::max(measure->RetTextSize().x, 1.0f));
+    rm->DestroyBitmapText(measure);
+    mNames.push_back(text(own, kPlayerPlace, ownScale, false));
     std::vector<int> opponents;
     for (int i = 0; i < 3; ++i) {
         const int type = Services().RetChallengeOpponent(miChallengeType, mpcList->RetValue(), i);
@@ -1146,23 +1161,37 @@ void CSettingsScene::OnInit() {
     mbDisassembleOnPress = false;  // +0x80 = 0
     const bool inGame = FrontEnd().State().inGameMenus;  // 0x8284b6a3
     if (!inGame) {
-        CreateBasicSetup("Title_Settings", 3, kSettingsButtons, 2);
+        CreateBasicSetup("Title_Settings", 4, kSettingsButtons, 3);
         RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
         ScaleTexts(*this, kOptionScale);
-        RetButton(1)->SetTextScale(kFooterScale, kFooterScale);
-        RetButton(2)->SetTextScale(kFooterScale, kFooterScale);
     } else {
-        CreateBasicSetup("Title_Settings", 4, kSettingsInGameButtons, 3);
+        CreateBasicSetup("Title_Settings", 5, kSettingsInGameButtons, 4);
         RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
         RetButton(1)->SetIndicateSound("Product_Option_Indicated_Multiplayer");
         ScaleTexts(*this, kOptionScale);
-        RetButton(2)->SetTextScale(kFooterScale, kFooterScale);
-        RetButton(3)->SetTextScale(kFooterScale, kFooterScale);
     }
+    const int footer = inGame ? 3 : 2;
+    RetButton(footer)->SetTextScale(kFooterScale, kFooterScale);
+    RetButton(footer + 1)->SetTextScale(kFooterScale, kFooterScale);
+    ShowName();
     // Profile setting 1 (0x821ee378): vibration on or off, shown by the
     // option's tick icon.
     mbVibration = FrontEnd().State().vibration;
     RetButton(0)->SetIconPressed(mbVibration);
+}
+
+void CSettingsScene::ShowName() {
+    const SFrontEndState& s = FrontEnd().State();
+    std::string label = Services().RetGameText("Squabble_Name");
+    const std::string name = s.playerName.empty() ? Services().RetPlayerTypeName(kSlotLocalHuman, 0) : s.playerName;
+    if (const size_t at = label.find("%s"); at != std::string::npos) label.replace(at, 2, name);
+    CMenuButton* button = RetButton(s.inGameMenus ? 2 : 1);
+    button->SetText(label, button->RetWidth() + 16.0f);  // inside the bar's round ends
+}
+
+void CSettingsScene::OnNavReturn(bool* handled) {
+    CXuiScene::OnNavReturn(handled);
+    ShowName();
 }
 
 // 0x821489f8
@@ -1170,7 +1199,7 @@ void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;
     SFrontEndState& s = FrontEnd().State();
-    const int backIndex = s.inGameMenus ? 3 : 2;
+    const int backIndex = s.inGameMenus ? 4 : 3;
     if (button == RetButton(backIndex)) {
         // The profile is written (0x821eee28) as the scene closes.
         s.vibration = mbVibration;
@@ -1187,6 +1216,7 @@ void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
         Services().OnAction(EFrontEndAction::ResumeGame);  // 0x821d29d8
         NavigateForward("SettingsCameraScene.xur");
     }
+    if (button == RetButton(s.inGameMenus ? 2 : 1)) NavigateForward("NameEntryScene.xur");
     *handled = true;
 }
 
@@ -1245,6 +1275,7 @@ void RegisterMatchSetupScenes(CFrontEnd& frontEnd) {
     add("CTimerSelectScene", [](CFrontEnd& f) { return std::make_unique<CTimerSelectScene>(f); });
     add("CGameReadyScene", [](CFrontEnd& f) { return std::make_unique<CGameReadyScene>(f); });
     add("CSettingsScene", [](CFrontEnd& f) { return std::make_unique<CSettingsScene>(f); });
+    add("CNameEntryScene", [](CFrontEnd& f) { return std::make_unique<CNameEntryScene>(f); });
     add("CGameConnectScene", [](CFrontEnd& f) { return std::make_unique<CGameConnectScene>(f); });
     add("CCupSelectScene", [](CFrontEnd& f) {
         return std::make_unique<CChallengeSelectScene>(f, "CCupSelectScene", "Title_CupSelect", kCupList, 12,

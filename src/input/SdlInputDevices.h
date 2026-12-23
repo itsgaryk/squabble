@@ -79,6 +79,9 @@ public:
     // Queues an event as the watch does (thread safe).
     void QueueEvent(const SDL_Event& event);
 
+    // Passes typed text to CTextInput while that is on, as the watch does.
+    void FeedText(const SDL_Event& event) const;
+
     // Test hook: a fake gamepad in a slot (overrides SDL for that slot).
     void SetFakeGamepad(int pad, const SGamepadSnapshot* snapshot);
     // Window size used to normalise mouse coordinates when the event's window
@@ -112,6 +115,7 @@ private:
     SSlot mSlots[kMaxPads];
     std::set<int> mHeldKeys;
     bool mMouseRightHeld = false;
+    bool mTextMode = false; // CTextInput is on: most keys type
     std::deque<SKeystroke> mKeystrokes;
     bool mEnterWaits = false; // Enter is down but its key stroke is read in a later frame
     int mKeyboardUser = -1;

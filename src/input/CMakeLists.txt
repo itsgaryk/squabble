@@ -7,6 +7,7 @@ add_library(squabble_input STATIC
   InputManager.cpp
   PointerInput.cpp
   SdlInputDevices.cpp
+  TextInput.cpp
   TactileFeedback.cpp)
 target_include_directories(squabble_input PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(squabble_input PUBLIC squabble_platform squabble_engine)

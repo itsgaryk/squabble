@@ -66,13 +66,18 @@ public:
     // (RetPointerList): the arrows scroll, the picture presses. Right click is
     // B and comes from the pad layer. Coordinates are 1280x720. True = handled.
     virtual bool OnPointer(float x, float y, bool click);
-    bool RetIsSelectPrompt(const CMenuButton& button) const;
+    virtual bool RetIsSelectPrompt(const CMenuButton& button) const;
     virtual class CSelectionList* RetPointerList() const { return nullptr; }
     virtual bool MeetsSceneSigninRequirements(int user) { (void)user; return true; }  // slot 27
     virtual const char* RetClassName() const = 0;
     // The play pal says no waiting lines while the scene is up: the scenes where a player
     // chooses set 0x8284b6d0 as they arrive and clear it as they go.
     virtual bool HoldsPlayPal() const { return false; }
+
+    // Squabble addition: a scene that takes typed text. It gets the text (UTF-8, '\b' and '\n'
+    // among it), and Start as VK_PAD_START instead of A.
+    virtual bool WantsText() const { return false; }
+    virtual void OnText(const std::string& utf8) { (void)utf8; }
 
     // ---- helpers ---------------------------------------------------------
     XBJam::CSprite* RetLogo() const { return mpcLogo; }  // +0x30

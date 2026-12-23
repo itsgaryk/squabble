@@ -7,7 +7,9 @@ No game data is included. You need your own copy of Quarrel for Xbox 360.
    (a long name of letters and numbers, without an extension). The launcher
    checks it, then converts it. That takes a minute or two and is done once;
    later builds find the converted data again.
-3. Choose how the game is shown (a window, full screen or borderless full
+3. Type the name you want in the game, if you like. The Settings menu in the
+   game changes the same name.
+4. Choose how the game is shown (a window, full screen or borderless full
    screen) and the resolution, then press Play.
 
 F11 in the game switches between window and full screen.

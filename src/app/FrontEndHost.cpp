@@ -27,6 +27,7 @@
 #include "game/ChallengeData.h"
 #include "input/FrontEndInput.h"
 #include "input/TactileFeedback.h"
+#include "input/TextInput.h"
 #include "render/RenderManager.h"
 #include "ui/FrontEnd.h"
 #include "ui/LuaHosts.h"
@@ -213,6 +214,7 @@ void CAppFrontEndServices::SetChallengeLevel(int type, int levelId, ui::SFrontEn
 // The same names the match shows (CMatchHost::RetPlayerName): player type t is persona t + 1.
 std::string CAppFrontEndServices::RetPlayerTypeName(int type, int slot) {
     const game::CAIData& data = CGameGlobals::RetAIData();
+    if (type == 10) return CPlayerProfile::RetPlayerName(slot);  // the local human
     if (type < 0 || type + 1 >= data.RetNumArtificialPlayers())
         return ui::IFrontEndServices::RetPlayerTypeName(type, slot);
     return CGameGlobals::RetGameText().get(data.RetArtificialPlayerData(type + 1).sName);
@@ -388,8 +390,17 @@ static void RoutePointer(SHost& h) {
 void CFrontEndHost::Update(float dt) {
     SHost& h = H();
     if (!h.frontEnd) return;
+    ui::CXuiScene* top = h.frontEnd->RetCurrentScene();
+    const bool typing = top && top->WantsText();
+    XBJam::CTextInput::Get().SetActive(typing);
+    platform::SetTextInput(typing);
+    if (typing)
+        if (const std::string text = XBJam::CTextInput::Get().Take(); !text.empty()) top->OnText(text);
     if (XBJam::ISystem* system = XBJam::ISystem::Get()) {
-        h.padRepeat.Update(system->RetInputManager(), dt, [&h](std::uint16_t vk, int pad, bool) {
+        XBJam::IInputManager& input = system->RetInputManager();
+        h.padRepeat.Update(input, dt, [&](std::uint16_t vk, int pad, bool) {
+            if (typing && vk == XBJam::VK_PAD_A && input.IsButtonPressed(XBJam::INPUT_BUTTON_START, pad))
+                vk = ui::VK_PAD_START;
             h.frontEnd->OnKeyDown(vk, pad);
         });
     }
@@ -430,6 +441,11 @@ void CFrontEndHost::StartQuickMatch() {
     SHost& h = H();
     h.services.SetUpQuickMatch(h.frontEnd->State());
     StartLocalGame();
+}
+
+void CFrontEndHost::InjectText(const std::string& text) {
+    ui::CXuiScene* scene = H().frontEnd ? H().frontEnd->RetCurrentScene() : nullptr;
+    if (scene && scene->WantsText()) scene->OnText(text);
 }
 
 ui::CFrontEnd* CFrontEndHost::RetFrontEnd() { return H().frontEnd.get(); }

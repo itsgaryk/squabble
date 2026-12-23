@@ -1,5 +1,6 @@
 #include "ui/Button.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "render/BitmapText.h"
@@ -413,6 +414,39 @@ void CMenuButton::SetTextScale(float x, float y) {
 void CMenuButton::SetTextKey(const std::string& key) {
     msText = mServices.RetGameText(key);
     if (mpcText) mpcText->SetText(msText);
+}
+
+void CMenuButton::SetText(const std::string& text, float maxWidth) {
+    msText = text;
+    if (!mpcText) return;
+    mpcText->SetText(text);
+    const float width = mpcText->RetTextSize().x * mfTextScale;
+    const float scale = maxWidth > 0.0f && width > maxWidth ? mfTextScale * maxWidth / width : mfTextScale;
+    mpcText->SetScale(XBJam::Vec2{scale, scale});
+}
+
+float CMenuButton::RetTextWidth(const std::string& text) const {
+    if (!mpcText) return 0.0f;
+    mpcText->SetText(text);
+    const float width = mpcText->RetTextSize().x * mpcText->RetScale().x;
+    mpcText->SetText(msText);
+    return width;
+}
+
+void CMenuButton::SetKeySize(float width, float height) {
+    mfWidth = width;
+    mfHeight = height;
+    if (!mpcBar[0]) return;
+    const XBJam::STextureImage* cap = mpcBar[0]->RetTexture() ? mpcBar[0]->RetTexture()->RetImage(0x69) : nullptr;
+    const float capWidth = cap ? static_cast<float>(cap->width) : 38.0f;
+    const float drawn = std::min(capWidth, 0.5f * width);
+    const float middle = width - 2.0f * drawn;
+    const float y = height * 0.020833334f;  // as the constructor
+    mpcBar[0]->SetPosition(XBJam::Vec2{-0.5f * middle, 0.0f});
+    mpcBar[2]->SetPosition(XBJam::Vec2{0.5f * middle, 0.0f});
+    mpcBar[0]->SetScale(XBJam::Vec2{drawn / capWidth, y});
+    mpcBar[1]->SetScale(XBJam::Vec2{middle, y});
+    mpcBar[2]->SetScale(XBJam::Vec2{drawn / capWidth, y});
 }
 
 // 0x8215d4c8

@@ -27,6 +27,7 @@
 #include "ui/LuaHosts.h"
 #include "ui/HelpScenes.h"
 #include "ui/MatchSetupScenes.h"
+#include "ui/NameEntryScene.h"
 #include "ui/Scene.h"
 #include "ui/Scenes.h"
 #include "ui/Xui.h"
@@ -468,7 +469,8 @@ TEST(NoMenuButtonIsADeadEnd) {
         "CupSelectScene",      "PlayerCupSelectScene", "ChallengeModeScene",
         "GameReadyScene",       "MultiPlayerScene",     "MultiPlayerSelectScene",
         "QuickMatchScene",     "GameListScene",        "GameLobbyScene",       "LeaderboardScene",
-        "UpsellScene",         "GameOptionsScene",     "GameTypeScene",        "SettingsCameraScene"};
+        "UpsellScene",         "GameOptionsScene",     "GameTypeScene",        "SettingsCameraScene",
+        "NameEntryScene"};
     for (const char* name : kScenes) {
         const std::string file = std::string(name) + ".xur";
         int buttons = 1;
@@ -919,6 +921,85 @@ TEST(PickedLevelShowsWhoPlays) {
     CHECK(!scene->RetShowsPreview());
 }
 
+TEST(SettingsPlayerName) {
+    for (const bool inGame : {false, true}) {
+        TestServices sv;
+        CFrontEnd fe(sv);
+        RegisterGameScenes(fe);
+        fe.State().inGameMenus = inGame;
+        CHECK(fe.NavigateFirst("SettingsScene.xur"));
+        Frames(fe, 60);
+        Key(fe, VK_PAD_DPAD_DOWN);
+        if (inGame) Key(fe, VK_PAD_DPAD_DOWN);
+        Press(fe, VK_PAD_A);
+        CXuiScene* scene = fe.RetCurrentScene();
+        CHECK_EQ(std::string(scene->RetClassName()), std::string("CNameEntryScene"));
+        CHECK(scene->WantsText());
+        scene->OnText("Zo\xC3\xAB  B");  // the second space is refused
+        CHECK(fe.State().playerName.empty());
+        scene->OnText("\n");
+        CHECK(!scene->WantsText());
+        Frames(fe, 30);
+        CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CSettingsScene"));
+        CHECK_EQ(fe.State().playerName, std::string("Zo\xC3\xAB B"));
+        // Back leaves the name as it was.
+        Press(fe, VK_PAD_A);
+        fe.RetCurrentScene()->OnText("\b\b\b");
+        Press(fe, VK_PAD_B);
+        CHECK_EQ(fe.RetDepth(), size_t(1));
+        CHECK_EQ(fe.State().playerName, std::string("Zo\xC3\xAB B"));
+        fe.OnKeyDown(VK_PAD_B, 0);
+        Frames(fe, 5);
+    }
+}
+
+TEST(NameEntryKeys) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("SettingsScene.xur"));
+    Frames(fe, 60);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
+    auto* scene = dynamic_cast<CNameEntryScene*>(fe.RetCurrentScene());
+    CHECK(scene != nullptr);
+    if (!scene) return;
+    Key(fe, VK_PAD_A);  // Q, a capital because it is the first letter
+    Key(fe, VK_PAD_DPAD_RIGHT);
+    Key(fe, VK_PAD_A);
+    Key(fe, VK_PAD_Y);
+    Key(fe, VK_PAD_Y);
+    Key(fe, VK_PAD_A);
+    CHECK(scene->RetName() == U"Qw W");
+    Key(fe, VK_PAD_X);
+    CHECK(scene->RetName() == U"Qw ");
+    // The mouse: a click on the key itself, and on the X prompt.
+    const CMenuButton* p = scene->RetButton(19);
+    fe.OnPointer(p->RetX(), p->RetY(), true);
+    CHECK(scene->RetName() == U"Qw P");
+    const CMenuButton* del = scene->RetButton(CNameEntryScene::Footer_Delete);
+    fe.OnPointer(del->RetX(), del->RetY(), true);
+    CHECK(scene->RetName() == U"Qw ");
+    Frames(fe, 1);
+    Key(fe, VK_PAD_DPAD_UP);  // from the prompt back to the keys
+    CHECK_EQ(scene->RetButtonIndex(scene->RetFocusedButton()), int(CNameEntryScene::Key_Shift));
+    Key(fe, VK_PAD_A);  // small letters
+    // Every key can be reached and led away from.
+    for (int i = 0; i <= CNameEntryScene::Key_Done; ++i) {
+        CMenuButton* b = scene->RetButton(i);
+        for (int d = 0; d < 4; ++d) {
+            const int to = b->Navigate(d == 0, d == 1, d == 2, d == 3, false);
+            CHECK(to >= 0 && to <= CNameEntryScene::Key_Done && to != i);
+        }
+    }
+    scene->OnText("aaaaaaaaaaaaaaaaaaaaaaaaaa");
+    CHECK_EQ(scene->RetName().size(), size_t(15));
+    CHECK(sv.Played("Product_Option_Selected_Unselectable"));
+    fe.OnKeyDown(VK_PAD_START, 0);
+    Frames(fe, 30);
+    CHECK_EQ(fe.State().playerName, std::string("Qw aaaaaaaaaaaa"));
+}
+
 TEST(SettingsVibrationAndHelpPages) {
     TestServices sv;
     CFrontEnd fe(sv);
@@ -930,7 +1011,7 @@ TEST(SettingsVibrationAndHelpPages) {
     Press(fe, VK_PAD_A);
     CXuiScene* settings = fe.RetCurrentScene();
     CHECK_EQ(std::string(settings->RetClassName()), std::string("CSettingsScene"));
-    CHECK_EQ(settings->RetNumButtons(), 3);  // no camera settings outside a match
+    CHECK_EQ(settings->RetNumButtons(), 4);  // no camera settings outside a match
     Frames(fe, 60);
     CHECK(fe.State().vibration);
     Press(fe, VK_PAD_A);

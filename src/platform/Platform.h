@@ -56,6 +56,8 @@ void GLSwapWindow();
 void DrawableSize(int* width, int* height);
 // Shows or hides the OS mouse cursor (desktop; the pad hides it).
 void SetCursorVisible(bool visible);
+// Whether key presses also arrive as text (SDL_EVENT_TEXT_INPUT).
+void SetTextInput(bool on);
 
 } // namespace platform
 
