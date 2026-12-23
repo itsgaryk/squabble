@@ -19,7 +19,7 @@ class CInfoBar;
 class CCeremonyHud {
 public:
     CCeremonyHud(XBJam::CRenderManager* renderManager, XBJam::CBitmapFont* barFont,
-                 XBJam::CBitmapFont* italicFont = nullptr);
+                 XBJam::CBitmapFont* italicFont, XBJam::CBitmapFont* hintFont);
     ~CCeremonyHud();
     CCeremonyHud(const CCeremonyHud&) = delete;
     CCeremonyHud& operator=(const CCeremonyHud&) = delete;
