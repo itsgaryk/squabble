@@ -469,7 +469,9 @@ TEST(APlayerComesBackIntoTheMatch) {
             CheckAgreement(copies);
             const SCopy& c = *copies[1 - leaver];
             const int owner = static_cast<int>(leaver);
-            CHECK_EQ(NumPlayerEvents(c, owner, false), NumPlayerEvents(c, owner, true));
+            // Unless the computer player was out before they came.
+            CHECK(NumPlayerEvents(c, owner, false) == NumPlayerEvents(c, owner, true) ||
+                  c.person->core.RetGame().RetIsEliminated(owner));
             if (away == 20) CHECK_EQ(NumPlayerEvents(c, owner, false), 0);
         }
 }
