@@ -137,7 +137,7 @@ bool PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
-#ifndef SDL_PLATFORM_EMSCRIPTEN  // there the page does it (web/page/page.js)
+#ifndef SDL_PLATFORM_EMSCRIPTEN  // there the page does it
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) ToggleFullScreen();
 #endif
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED) g_gamepadLost = true;

@@ -56,14 +56,9 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
 
 ## In the browser
 
-* **The page** (`web/page/`) asks for the player's Quarrel file once, and starts the game with what was made of it.
-  Nothing of Quarrel is on the web server.
-* **Importing** happens in a worker, with the desktop's importer (`web/WebImport.cpp`). A browser has no ffmpeg to
-  run, so `WaveDecoder` hands each sound to the page's scripts, and `sound.wasm` converts it: FFmpeg's XMA decoder
-  and libvorbis, a program of its own because of its licence (`web/sound/`). The importer goes over the sounds
-  twice, first to collect them, so that several workers can convert them side by side.
-* **Keeping it**: the files go into the browser's database (`storage.js`), and into the game's memory when it
-  starts. Progress and settings are in another database, which Emscripten's IDBFS writes.
+* **The page** around the game is in a private repository of its own, which builds this one with Emscripten. It fills
+  the game's memory with the imported files and starts it. Progress and settings are in the browser's database, which
+  Emscripten's IDBFS writes.
 * **The loop** belongs to the browser, so `platform::RunLoop` calls `AppClass::Step`. Out of sight the game stands
   still, except in an online match: there a worker's timer keeps it going, because the others wait for it.
 * **Online matches** use the browser's WebSocket and the same room server (`src/online/WebSocket.cpp`).

@@ -10,10 +10,6 @@ target_include_directories(squabble_import_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR
 find_package(Threads REQUIRED)
 target_link_libraries(squabble_import_lib PUBLIC Threads::Threads)
 
-if(EMSCRIPTEN)
-  return()
-endif()
-
 # Standalone front end (works on a bare media/Audio folder).
 add_executable(squabble-import-audio ${CMAKE_CURRENT_SOURCE_DIR}/AudioImportMain.cpp)
 target_link_libraries(squabble-import-audio PRIVATE squabble_import_lib)

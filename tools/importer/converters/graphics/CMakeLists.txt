@@ -8,10 +8,6 @@ target_sources(squabble_import_lib PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/GraphicsRegistry.cpp)
 target_include_directories(squabble_import_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-if(EMSCRIPTEN)
-  return()
-endif()
-
 add_executable(squabble-graphics GraphicsTool.cpp)
 target_link_libraries(squabble-graphics PRIVATE squabble_import_lib)
 
