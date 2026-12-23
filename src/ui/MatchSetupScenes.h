@@ -32,6 +32,8 @@ extern const SButtonDef kSettingsInGameButtons[5];  // 0x827e20f0
 extern const SButtonDef kBackOnlyButtons[1];        // 0x827e13ec (and the other help pages)
 
 extern const SListEntry kOpponentList[10];     // 0x827e2748
+// The General.xbjampack picture of a level file, or -1.
+int PreviewFrame(const std::string& levelName, int players);
 extern const SListEntry kMapList2Player[5];    // 0x827e2c40
 extern const SListEntry kMapList3Player[5];    // 0x827e2d30
 extern const SListEntry kMapList4Player[5];    // 0x827e2e20

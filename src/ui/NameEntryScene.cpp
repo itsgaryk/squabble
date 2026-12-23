@@ -179,7 +179,7 @@ void CNameEntryScene::OnText(const std::string& utf8) {
         if (mbDone) return;
         if (c == U'\b') Delete();
         else if (c == U'\n') Done();
-        else Type(c);
+        else if (c >= U' ') Type(c);
     }
 }
 

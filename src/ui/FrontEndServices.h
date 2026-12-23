@@ -159,6 +159,7 @@ public:
     virtual void OnlineChange(int maps, int players) { (void)maps; (void)players; }
     virtual SOnlineLobby RetOnlineLobby() { return {}; }
     virtual void CopyText(const std::string& text) { (void)text; }  // to the clipboard
+    virtual std::string PasteText() { return {}; }                  // from the clipboard
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 

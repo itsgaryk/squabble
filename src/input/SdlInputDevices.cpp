@@ -152,6 +152,8 @@ void CSdlInputDevices::FeedText(const SDL_Event& event) const {
     } else if (event.type == SDL_EVENT_KEY_DOWN) {
         const SDL_Scancode key = event.key.scancode;
         if (key == SDL_SCANCODE_BACKSPACE) text.Push("\b");
+        else if (event.key.key == SDLK_V && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !event.key.repeat)
+            text.Push("\x16");
         else if ((key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) && !event.key.repeat) text.Push("\n");
     }
 }

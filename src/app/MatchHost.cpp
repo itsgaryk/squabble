@@ -544,6 +544,11 @@ bool CMatchHost::Start(const SMatchSetup& setup) {
 bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     SHost& h = H();
     h.setup = setup;
+    if (XBJam::ISystem* system = XBJam::ISystem::Get()) {
+        XBJam::IInputManager& input = system->RetInputManager();
+        input.SetActivePad(0);  // 0x821525c8. Without it nobody's typing counts, nor does Enter.
+        input.LockToPad(0, true);
+    }
     if (setup.seed) CGameGlobals::RetRandom() = game::CRandom(setup.seed);
     CGameGlobals::SetNextStartingPeople(setup.tutorial ? -1 : 0);  // 0x821a2ff0
     // A match that is under way already.

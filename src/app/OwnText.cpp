@@ -30,6 +30,8 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
          "Du hast einen Code bekommen? Komm rein!"},
         {"Squabble_Online_JoinTitle", "ENTER THE CODE", "CODE EINGEBEN"},
         {"Squabble_Online_JoinNow", "Join", "Beitreten"},
+        {"Squabble_Online_Paste", "Paste Code", "Code einf\xC3\xBCgen"},
+        {"Squabble_Online_NoPaste", "There's no code to paste.", "Da ist kein Code zum Einf\xC3\xBCgen."},
         {"Squabble_Online_Code_PlayPal", "What's the code?", "Wie lautet der Code?"},
         {"Squabble_Online_Code", "Code: %s", "Code: %s"},
         {"Squabble_Online_Start", "Start the match", "Spiel starten"},

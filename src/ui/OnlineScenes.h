@@ -39,7 +39,7 @@ public:
     static constexpr int kCodeLength = 6;
     static constexpr char kLetters[] = "BCDFGHJKLMNPQRSTVWXZ";  // server/src/code.ts
     // Buttons 0..19 are the letters, ten in a row; then:
-    enum { Key_Delete = 20, Key_Join, Footer_Delete, Footer_Back, Field, kNumButtons };
+    enum { Key_Delete = 20, Key_Paste, Key_Join, Footer_Delete, Footer_Back, Field, kNumButtons };
 
     using CXuiScene::CXuiScene;
     const char* RetClassName() const override { return "CJoinCodeScene"; }
@@ -55,10 +55,13 @@ public:
     void OnText(const std::string& utf8) override;
 
     const std::string& RetCode() const { return msCode; }
+    // The code in a text, or "" if there is none.
+    static std::string FindCode(const std::string& text);
 
 private:
     void Type(char c);
     void Delete();
+    void Paste();
     void Join();
     void Refresh();
 

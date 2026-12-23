@@ -132,6 +132,8 @@ public:
     }
     SOnlineLobby RetOnlineLobby() override { return lobby; }
     void CopyText(const std::string& text) override { online.push_back("copy " + text); }
+    std::string PasteText() override { return clipboard; }
+    std::string clipboard;
 
     bool Played(const std::string& cue) const {
         for (auto& s : sounds)
@@ -1050,6 +1052,46 @@ TEST(OnlineMenusOfAGuest) {
     CHECK_EQ(Class(fe), std::string("CJoinCodeScene"));
     CHECK(static_cast<CJoinCodeScene*>(fe.RetCurrentScene())->WantsText());
     CHECK(sv.online == (std::vector<std::string>{"join BCDFGH", "leave"}));
+}
+
+TEST(PasteAnOnlineCode) {
+    CHECK_EQ(CJoinCodeScene::FindCode("BCDFGH"), std::string("BCDFGH"));
+    CHECK_EQ(CJoinCodeScene::FindCode(" bcdfgh\r\n"), std::string("BCDFGH"));
+    CHECK_EQ(CJoinCodeScene::FindCode("BCD-FGH"), std::string("BCDFGH"));
+    CHECK_EQ(CJoinCodeScene::FindCode("Come and play! The code is BCDFGH."), std::string("BCDFGH"));
+    for (const char* none : {"", "BCDFG", "BCDFGHJ", "BCDFGA", "hello there"})
+        CHECK_EQ(CJoinCodeScene::FindCode(none), std::string());
+
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("JoinCodeScene.xur"));
+    Frames(fe, 60);
+    auto* code = static_cast<CJoinCodeScene*>(fe.RetCurrentScene());
+    code->OnText("J");
+    code->OnText("\x16");  // Ctrl+V with nothing to paste leaves what was typed
+    CHECK_EQ(code->RetCode(), std::string("J"));
+    sv.clipboard = "Code: BCDFGH";
+    code->OnText("\x16");
+    CHECK_EQ(code->RetCode(), std::string("BCDFGH"));
+    CHECK(code->RetFocusedButton() == code->RetButton(CJoinCodeScene::Key_Join));
+    sv.clipboard = "KLMNPQ";
+    Frames(fe, 30);
+    Key(fe, VK_PAD_DPAD_LEFT);
+    Frames(fe, 10);
+    Press(fe, VK_PAD_A);  // the Paste Code button
+    CHECK_EQ(code->RetCode(), std::string("KLMNPQ"));
+}
+
+// Every map has its picture in the waiting room.
+TEST(OnlineMapPreviews) {
+    const SListEntry* const lists[3] = {kMapList2Player, kMapList3Player, kMapList4Player};
+    for (int players = 2; players <= 4; ++players)
+        for (int i = 1; i < 5; ++i) {
+            const SListEntry& e = lists[players - 2][i];
+            CHECK_EQ(PreviewFrame(LevelNameForMap(e.value, players), players), e.frame);
+        }
+    CHECK_EQ(PreviewFrame("", 2), -1);
 }
 
 // One player does not restart everybody's match.
