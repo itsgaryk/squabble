@@ -1,18 +1,24 @@
 // Unit tests for the game-backed Lua hosts and the level transform. No game data.
 #include "platform/Platform.h"
+#include "app/Achievements.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
 #include "ui/FrontEnd.h"
 #include "support/Check.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 
 #include "app/LevelView.h"
+#include "app/OwnText.h"
 #include "app/PlayerProfile.h"
 #include "app/SpoilsMeter.h"
 #include "engine/PlayerName.h"
+#include "engine/Storage.h"
 #include "engine/TitleStorage.h"
+#include "game/AIData.h"
 #include "game/WordList.h"
 #include "render/FontGlyphs.h"
 #include "script/CLuaManager.h"
@@ -420,4 +426,172 @@ TEST(PlayerNameIsSaved) {
     CHECK_EQ(app::CPlayerProfile::RetPlayerName(0), std::string("Player 1"));
     fs::remove_all(folder);
     app::CGameGlobals::Uninstall();
+}
+
+namespace {
+
+std::filesystem::path EmptyFolder(const char* name) {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / name;
+    std::filesystem::remove_all(folder);
+    return folder;
+}
+
+int NumUnlocked(const app::CAchievements& a) {
+    int n = 0;
+    for (int i = 1; i <= app::CAchievements::kNum; ++i) n += a.RetIsUnlocked(static_cast<app::EAchievement>(i));
+    return n;
+}
+
+}  // namespace
+
+TEST(AchievementsCountWordsAndPrisoners) {
+    using app::EAchievement;
+    using S = XBJam::CStorage;
+    const auto folder = EmptyFolder("squabble_app_test_achievements");
+    const XBJam::CTitleStorage files(folder);
+    S storage;
+    game::CWordList::ResetLetterScores();
+    app::CAchievements a(storage, &files);
+    a.OnWord("");
+    a.OnWord("aeiou");
+    CHECK_EQ(NumUnlocked(a), 0);
+    a.OnWord("abcdefgh");
+    CHECK(a.RetIsUnlocked(EAchievement::FirstAnagram));
+    CHECK_EQ(storage.Get(S::kAnagrams), 1);
+    for (int i = 0; i < 98; ++i) a.OnWord("abcdefgh");
+    CHECK(!a.RetIsUnlocked(EAchievement::Anagrams100));
+    a.OnWord("abcdefgh");
+    CHECK(a.RetIsUnlocked(EAchievement::Anagrams100));
+
+    a.OnPrisoners(-3);  // the winner had more troops
+    a.OnPrisoners(7);
+    a.OnPrisoners(92);
+    CHECK_EQ(storage.Get(S::kPrisoners), 99);
+    CHECK(!a.RetIsUnlocked(EAchievement::Prisoners100));
+    a.OnPrisoners(1);
+    CHECK(a.RetIsUnlocked(EAchievement::Prisoners100));
+    a.OnPrisonersFrom(2);
+    CHECK(!a.RetIsUnlocked(EAchievement::PrisonerFromEach));
+    a.OnPrisonersFrom(3);
+    CHECK(a.RetIsUnlocked(EAchievement::PrisonerFromEach));
+
+    // Each is announced once, in the order they were earned.
+    CHECK(!a.Unlock(EAchievement::PrisonerFromEach));
+    std::vector<int> told;
+    while (const int id = a.TakeUnlocked()) told.push_back(id);
+    CHECK_EQ(std::count(told.begin(), told.end(), 4), 1);
+    CHECK_EQ(static_cast<int>(told.size()), NumUnlocked(a));
+    CHECK_EQ(told.back(), 4);
+
+    // They are there the next time, with the counts, and not announced again.
+    S again;
+    CHECK(again.Load(files));
+    app::CAchievements later(again, &files);
+    CHECK_EQ(NumUnlocked(later), NumUnlocked(a));
+    CHECK_EQ(again.Get(S::kAnagrams), 100);
+    CHECK_EQ(later.TakeUnlocked(), 0);
+    std::filesystem::remove_all(folder);
+}
+
+// 0x821d4a00 counts the letters' values: 19 is not enough and 20 is.
+TEST(AchievementForABigWord) {
+    XBJam::CStorage storage;
+    app::CAchievements a(storage, nullptr);
+    game::CWordList::ResetLetterScores();
+    a.OnWord(std::string(19, 'a'));
+    CHECK(!a.RetIsUnlocked(app::EAchievement::BigWord));
+    a.OnWord(std::string(20, 'a'));
+    CHECK(a.RetIsUnlocked(app::EAchievement::BigWord));
+}
+
+TEST(AchievementsForWinning) {
+    using app::EAchievement;
+    const auto earns = [](app::SWonMatch match, std::vector<EAchievement> wanted) {
+        XBJam::CStorage storage;
+        app::CAchievements a(storage, nullptr);
+        a.OnMatchWon(match);
+        CHECK_EQ(NumUnlocked(a), static_cast<int>(wanted.size()));
+        for (const EAchievement id : wanted) CHECK(a.RetIsUnlocked(id));
+    };
+    app::SWonMatch cove;
+    cove.level = "Q0_Paradise_4Player";
+    cove.personas = {game::kPersonaPrince, game::kPersonaMoron, game::kPersonaImpulsive};
+    earns(cove, {EAchievement::OneRound});
+    app::SWonMatch m = cove;
+    m.round = 1;
+    earns(m, {});
+    m = cove;
+    m.suddenDeath = true;
+    earns(m, {});
+    m = cove;
+    m.personas[0] = game::kPersonaGood;
+    earns(m, {});
+    m = cove;
+    m.level = "Q1_Forest_4Player";
+    earns(m, {});
+
+    app::SWonMatch bay;
+    bay.level = "Q0_Paradise_3Player";
+    bay.domination = bay.unbeaten = true;
+    earns(bay, {EAchievement::Unbeaten});
+    m = bay;
+    m.unbeaten = false;
+    earns(m, {});
+    m = bay;
+    m.domination = false;
+    earns(m, {});
+    m = bay;
+    m.suddenDeath = true;
+    earns(m, {});
+
+    app::SWonMatch elite;
+    elite.level = "Q3_Lava_4Player";
+    elite.personas = {game::kPersonaNightmare, game::kPersonaBookworm, game::kPersonaDestroyer};
+    earns(elite, {});
+    elite.timer = true;
+    elite.wordIQ = 199;
+    earns(elite, {EAchievement::Elite});
+    elite.wordIQ = 200;
+    earns(elite, {EAchievement::Elite, EAchievement::PerfectWordIQ});
+}
+
+TEST(AchievementsForProgress) {
+    using app::EAchievement;
+    using S = XBJam::CStorage;
+    S storage;
+    app::CAchievements a(storage, nullptr);
+    std::array<int, 12> gold;
+    gold.fill(10);
+    storage.Set(S::kShowdownsBeaten, 8);
+    for (int i = 0; i < 11; ++i) {
+        storage.Set(S::kDominationWon + i, 1);
+        storage.Set(S::kChallengeBest + i, 10);
+    }
+    storage.Set(S::kChallengeBest + 11, 9);
+    a.OnProgress(gold);
+    CHECK_EQ(NumUnlocked(a), 0);
+    storage.Set(S::kShowdownsBeaten, 9);
+    a.OnProgress(gold);
+    CHECK(a.RetIsUnlocked(EAchievement::Showdowns));
+    storage.Set(S::kDominationWon + 11, 1);
+    a.OnProgress(gold);
+    CHECK(a.RetIsUnlocked(EAchievement::Domination));
+    CHECK(!a.RetIsUnlocked(EAchievement::GoldChallenges));
+    a.OnProgress({});  // no challenge data
+    CHECK(!a.RetIsUnlocked(EAchievement::GoldChallenges));
+    storage.Set(S::kChallengeBest + 11, 10);
+    a.OnProgress(gold);
+    CHECK(a.RetIsUnlocked(EAchievement::GoldChallenges));
+}
+
+// Both languages have a name and a description for each.
+TEST(AchievementTexts) {
+    for (const bool german : {false, true}) {
+        engine::data::StringTable table;
+        app::AddOwnText(table, german);
+        for (int i = 1; i <= app::CAchievements::kNum; ++i) {
+            const std::string key = std::string("Squabble_Achievement_") + (i < 10 ? "0" : "") + std::to_string(i);
+            for (const std::string& k : {key, key + "_How"}) CHECK(!table.get(k).empty() && table.get(k) != k);
+        }
+    }
 }

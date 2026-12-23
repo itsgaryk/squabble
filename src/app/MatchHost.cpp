@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 
+#include "app/Achievements.h"
 #include "app/FrontEndHost.h"
 #include "app/GameCamera.h"
 #include "app/GameAudio.h"
@@ -301,6 +302,26 @@ void UpdateInfoBar(EGameState prev, EGameState next) {
     }
 }
 
+// 0x8218d400 runs when the local player is the only one left.
+void TellAchievements(const game::CGame& g) {
+    const SMatchSetup& setup = H().setup;
+    if (g.RetIsDraw() || !IsLocal(g.RetGameWinner())) return;
+    SWonMatch won;
+    for (int owner = 0; owner < setup.numPlayers; ++owner) {
+        if (owner == setup.localOwner) continue;
+        if (!g.RetIsEliminated(owner)) return;
+        won.personas.push_back(setup.personas[static_cast<size_t>(owner)]);
+    }
+    won.level = setup.level;
+    won.round = g.RetRound();
+    won.wordIQ = g.RetMap().RetPlayerData().RetWordIQ(setup.localOwner);
+    won.timer = setup.timer;
+    won.suddenDeath = g.RetIsSuddenDeathPlayed();
+    won.domination = g.RetIsChallengeLevel() && g.RetChallengeType() == game::EChallengeType::Domination;
+    won.unbeaten = g.RetIsUnbeaten();
+    CPlayerProfile::RetAchievements().OnMatchWon(won);
+}
+
 void OnStateEntered(EGameState prev, EGameState next) {
     SHost& h = H();
     game::CGame* g = Game();
@@ -361,6 +382,7 @@ void OnStateEntered(EGameState prev, EGameState next) {
             CPlayerProfile::RetStorage().RecordWordIQ(g->RetMap().RetPlayerData().RetWordIQ(h.setup.localOwner));
         }
         CPlayerProfile::Save();
+        TellAchievements(*g);
         break;
     case EGameState::Finished:
         ++h.matchesFinished;

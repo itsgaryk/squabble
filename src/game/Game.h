@@ -211,6 +211,7 @@ public:
     // matches count the local player's attacks (the showdown score).
     int RetChallengeCount() const { return m_iChallengeCount; }
     // +0x2ac: the local player has not lost a quarrel it attacked in.
+    bool RetIsSuddenDeathPlayed() const { return m_bSuddenDeathPlayed; }  // +0x23a
     bool RetIsUnbeaten() const { return m_bUnbeaten; }
     // Ceremony_ChallengeOver: challenge mode ended because the current
     // player had nothing left to attack.

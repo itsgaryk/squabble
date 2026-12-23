@@ -2,6 +2,7 @@
 # (UI/<Scene>.json from GameProject.xzp), the CXuiScene / CMenuButton
 # framework and the game's menu scenes, drawn with squabble_render.
 add_library(squabble_ui STATIC
+  AchievementsScene.cpp
   AvatarHud.cpp
   BadgeFlight.cpp
   Button.cpp

@@ -86,6 +86,7 @@ struct SHost {
 
     SQuarrelUi quarrel;
     SLastQuarrel last;
+    bool countPrisoners = false;  // the people of a quarrel the local player fought are about to move
     std::vector<XBJam::EInputButton> injected;
     std::string injectedText;
     // Mouse state from CFrontEndHost (PushPointer).

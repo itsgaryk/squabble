@@ -5,6 +5,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "ui/AchievementsScene.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
 #include "ui/HelpScenes.h"
@@ -259,13 +260,13 @@ void CMainMenuScene::OnTransitionEnd(int type) {
     }
 }
 
-// 0x82146f20. Achievements and Unlock Full Game open a screen of the console's over the menu, so the
-// other buttons stay where they are: nothing would bring them back. The rest of the original's
-// function checks who is signed in to Xbox Live.
+// 0x82146f20. Unlock Full Game opens a screen of the console's over the menu, so the other buttons
+// stay where they are: nothing would bring them back. Achievements did too, but squabble's is a
+// scene (AchievementsScene). The rest of the original's function checks who is signed in to Xbox Live.
 bool CMainMenuScene::HandlePress(CButton* button, int user) {
     (void)user;
     const int pressed = RetButtonIndex(button);
-    SetDisassembleOnPress(pressed != 3 && pressed != 5);
+    SetDisassembleOnPress(pressed != 5);
     return false;
 }
 
@@ -274,12 +275,12 @@ void CMainMenuScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;
     const int pressed = RetButtonIndex(button);
-    if (pressed == 1 || pressed == 2 || pressed == 4) FrontEnd().SetBackdrop(EBackdrop::Purple);
+    if (pressed >= 1 && pressed <= 4) FrontEnd().SetBackdrop(EBackdrop::Purple);
     switch (pressed) {
         case 0: NavigateForward("MatchTypeScene.xur"); break;
         case 1: NavigateForward(Services().RetIsTrial() ? "UpsellScene.xur" : "MultiPlayerScene.xur"); break;
         case 2: NavigateForward("LeaderboardScene.xur"); break;
-        case 3: Action(*this, EFrontEndAction::ShowAchievements); break;   // XShowAchievementsUI 0x82483b78
+        case 3: NavigateForward("AchievementsScene.xur"); break;  // the console's own screen, 0x82483b78
         case 4: NavigateForward("HelpOptionsScene.xur"); break;
         case 5: Action(*this, EFrontEndAction::ShowMarketplace); break;    // 0x82483b80
         case 6:
@@ -456,11 +457,11 @@ void CPauseScene::OnTransitionStart(int type) {
     }
 }
 
-// 0x821533c8, as the main menu's: Unlock Full Game and Achievements leave the menu up.
+// 0x821533c8, as the main menu's: Unlock Full Game leaves the menu up.
 bool CPauseScene::HandlePress(CButton* button, int user) {
     (void)user;
     const int pressed = RetButtonIndex(button);
-    SetDisassembleOnPress(pressed != 2 && pressed != 4);
+    SetDisassembleOnPress(pressed != 2);
     return false;
 }
 
@@ -482,7 +483,7 @@ void CPauseScene::OnButtonPressed(CButton* button, int user, bool* handled) {
             break;
         case 2: Action(*this, EFrontEndAction::ShowMarketplace); break;
         case 3: NavigateForward("LeaderboardScene.xur"); break;
-        case 4: Action(*this, EFrontEndAction::ShowAchievements); break;
+        case 4: NavigateForward("AchievementsScene.xur"); break;
         case 5: NavigateForward("HelpOptionsScene.xur"); break;
         case 6:
             s.confirmMode = 0;
@@ -676,6 +677,7 @@ void RegisterGameScenes(CFrontEnd& frontEnd) {
     add("CPlayAgainScene", [](CFrontEnd& f) { return std::make_unique<CPlayAgainScene>(f); });
     RegisterMatchSetupScenes(frontEnd);  // MatchSetupScenes.h (DECOMP-66)
     RegisterHelpScenes(frontEnd);
+    RegisterAchievementsScene(frontEnd);
 
     // Scenes not reconstructed yet, and Xbox LIVE / marketplace scenes,
     // with the title their console version shows.

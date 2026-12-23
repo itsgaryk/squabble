@@ -26,7 +26,7 @@ where they are known from the binary, and swaps only the console services undern
 * Deliberate differences from the original are listed in [DIFFERENCES.md](DIFFERENCES.md) and stay.
 * Platform-specific code only in `src/platform/` and render/audio backends.
 * Data is big-endian in the original files; the importer converts to native formats so the runtime never byte-swaps.
-* Xbox Live services (achievements, leaderboards, avatars, matchmaking) are stubbed behind interfaces; online multiplayer is a later feature.
+* Xbox Live services (leaderboards, avatars, matchmaking) are stubbed behind interfaces; achievements are earned and kept offline; online multiplayer is a later feature.
 
 ## Build layout
 

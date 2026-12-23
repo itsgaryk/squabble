@@ -13,6 +13,10 @@
 #include "ui/HudModel.h"
 #include "ui/WordEntry.h"
 
+namespace app {
+class CLittlePeopleView;
+}
+
 namespace app::match {
 
 using game::EQuarrelState;
@@ -140,5 +144,8 @@ void FightersToCorners();
 // Runs the states from the first word on screen to the end of the fight.
 void EnterResultState(EQuarrelState state);
 void UpdateResultState(float dt);
+
+// 0x821bbb78, once the people have moved after a quarrel the local player fought.
+void CountPrisoners(const CLittlePeopleView& people);
 
 }  // namespace app::match

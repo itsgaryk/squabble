@@ -1163,6 +1163,20 @@ void CLittlePeopleView::Join(SGuy& guy, int owner) {
     guy.shownFrame = -1;
 }
 
+// 0x821b6d50 looks for one player's people in one squad.
+int CLittlePeopleView::RetPrisonerOwners(int owner) const {
+    int count = 0;
+    for (int other = 0; other < static_cast<int>(maSkins.size()); ++other) {
+        if (other == owner) continue;
+        count += std::any_of(mTerritories.begin(), mTerritories.end(), [&](const STerritory& t) {
+            return t.owner == owner && std::any_of(t.guys.begin(), t.guys.end(), [&](const auto& guy) {
+                       return guy->captor >= 0 && guy->skin == maSkins[static_cast<size_t>(other)];
+                   });
+        });
+    }
+    return count;
+}
+
 // 0x821b81e8, 0x821b18d0: the squad's people do not sparkle in step.
 void CLittlePeopleView::SetStreak(STerritory& territory, int wins) {
     territory.streak = std::max(wins, 0);

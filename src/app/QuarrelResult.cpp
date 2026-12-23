@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "app/Achievements.h"
 #include "app/GameCamera.h"
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
@@ -14,6 +15,7 @@
 #include "app/MatchAvatars.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
+#include "app/PlayerProfile.h"
 #include "app/QuarrelScreen.h"
 #include "effects/Props.h"
 #include "render/Camera.h"
@@ -402,6 +404,7 @@ void RecordStatistics() {
     }
     for (const SQuarrelSideUi& s : q.sides) {
         const int score = game::CWordList::RetScoreForWord(s.word);
+        if (IsLocal(s.owner)) CPlayerProfile::RetAchievements().OnWord(s.word);
         RecordWord(s.owner, s.word);
         data.SetGameReviewStat(E::AverageAnswerTime, s.owner, static_cast<int>(s.time * kReviewTimeScale));
         if (q.multi) data.AddWordIQSample(s.owner, best, score);
@@ -410,6 +413,7 @@ void RecordStatistics() {
     if (q.multi) return;
     for (const game::SOnlookerWord& w : q.result.aOnlookers) {
         if (w.sWord.empty()) continue;
+        if (IsLocal(w.iOwner)) CPlayerProfile::RetAchievements().OnWord(w.sWord);
         data.SetGameReviewStat(E::QuarrelPoints, w.iOwner, static_cast<int>(static_cast<float>(w.iScore) * kOnlookerShare));
         if (w.sWord.size() < 2) continue;
         if (map.HasTerritories(w.iOwner)) {
@@ -801,6 +805,8 @@ void ApplyQuarrelResult() {
 
     // Troops beyond the winner's number change sides.
     const int prisoners = loser.troops - winner.troops;
+    if (IsLocal(winner.owner)) CPlayerProfile::RetAchievements().OnPrisoners(prisoners);
+    if (IsLocal(winner.owner) || IsLocal(loser.owner)) h.countPrisoners = true;
     cs.ceremonyName = RetNameInQuarrel(winner.owner);
     if (prisoners <= 0) RunCeremony("Ceremony_Transfer");
     else if (attackerWon && owners == 1) RunCeremony("Ceremony_TookPrisonerDelay");
@@ -818,6 +824,13 @@ void ApplyQuarrelResult() {
     if (!people) return;
     people->PlayTerritoryAction(q.sides[0].territory, attackerWon ? kVictoryAction : kLostToFewerAction);
     people->PlayTerritoryAction(q.sides[1].territory, kVictoryAction);
+}
+
+void CountPrisoners(const CLittlePeopleView& people) {
+    SHost& h = H();
+    if (!h.countPrisoners) return;
+    h.countPrisoners = false;
+    CPlayerProfile::RetAchievements().OnPrisonersFrom(people.RetPrisonerOwners(h.setup.localOwner));
 }
 
 }  // namespace app::match

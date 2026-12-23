@@ -46,6 +46,8 @@ public:
     static constexpr int kDominationBest = 67;
     static constexpr int kShowdownBest = 79;
     static constexpr int kChallengeBest = 88;
+    static constexpr int kAnagrams = 101;   // the player's eight-letter words
+    static constexpr int kPrisoners = 102;  // and the troops taken prisoner
 
     // 0x821ee790 CStorage::Initialise
     CStorage() { ResetToDefaults(); }

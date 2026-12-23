@@ -16,6 +16,8 @@ struct SFrontEndState;
 
 namespace app {
 
+class CAchievements;
+
 class CPlayerProfile {
 public:
     // Call once after CGameGlobals::Install. `folder` empty uses the
@@ -23,6 +25,7 @@ public:
     static void Install(std::filesystem::path folder = {});
     static XBJam::CStorage& RetStorage();
     static bool Save();
+    static CAchievements& RetAchievements();
     // KEEP(player-name): the chosen name, or "Player 1" (by slot 0..3).
     static std::string RetPlayerName(int slot);
 

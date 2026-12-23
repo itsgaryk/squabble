@@ -13,6 +13,7 @@
 #include "app/MatchHost.h"
 #include "app/OwnText.h"
 #include "app/PlayerProfile.h"
+#include "app/QuarrelScreen.h"
 #include "input/TactileFeedback.h"
 #include "app/ScriptRenderer.h"
 #include "audio/AudioManager.h"
@@ -447,6 +448,7 @@ void UpdateLevelView(float dt) {
     if (s.levelView) s.levelView->Update(dt);
     if (s.littlePeople && s.game) {
         s.littlePeople->Sync(s.game->RetMap(), RetArrival(s.game->RetState()), RetShownWinner(*s.game));
+        match::CountPrisoners(*s.littlePeople);
         if (changed) SettlePeople(*s.littlePeople, *s.game, previous);
         s.littlePeople->Update(dt);
     }

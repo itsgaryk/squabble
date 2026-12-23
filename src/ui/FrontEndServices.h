@@ -5,6 +5,7 @@
 // hands it to CFrontEnd, see FrontEnd.h).
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace XBJam {
 class CBitmapFont;
@@ -24,8 +25,16 @@ enum class EFrontEndAction {
     ResumeGame,        // pause: Resume (0x82147aa8 -> 0x821d29d8)
     StartGame,         // the game setup chosen in the front end is complete
     ExitToDashboard,   // ConfirmScene yes on "exit product" (XLNI_DASH_ARCADE): quit the app
-    ShowAchievements,  // XShowAchievementsUI: no local equivalent yet
     ShowMarketplace,   // XShowMarketplaceUI: never needed (full game)
+};
+
+// An achievement as the list shows it.
+struct SAchievement {
+    std::string name, description;
+    std::string picture;  // a texture's name
+    int points = 0;
+    bool unlocked = false;
+    int progress = 0, target = 0;  // of those that count something; target 0: no count
 };
 
 class IFrontEndServices {
@@ -117,6 +126,8 @@ public:
         (void)type;
         return "Player " + std::to_string(slot + 1);
     }
+    // The list behind Achievements, in order. The console kept its own.
+    virtual std::vector<SAchievement> RetAchievements() { return {}; }
     virtual void OnAction(EFrontEndAction action) { (void)action; }
 };
 
