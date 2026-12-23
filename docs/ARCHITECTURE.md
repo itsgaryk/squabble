@@ -16,7 +16,7 @@ where they are known from the binary, and swaps only the console services undern
 | `src/input/` | XInput, XAM keystrokes | XBJam input manager (4 pads, edge detection, dead zones, keystrokes) over an SDL3 device layer: gamepads, keyboard and mouse as virtual pad 0, touch/mouse pointer events. Bindings: [controls.md](controls.md). |
 | `src/script/` | Lua 5.1.4 + bindings | Vendored Lua 5.1.x; reimplemented engine tables called by the game scripts (`Script`, `Game`, `Quarrel`, `EntityManager`, `GameText`, `AIData`, …). |
 | `src/game/` | Quarrel game code | Rules, territories, word validation and scoring, turns, AI players, ceremonies, challenge levels, tutorial. |
-| `src/online/` | Xbox Live matches | Online matches: the referee that decides them, the events and requests that travel between the copies of the game, and the match each copy keeps from them. No graphics; not connected to the game yet. See [Online matches](#online-matches). |
+| `src/online/` | Xbox Live matches | Online matches: the referee that decides them, the events and requests that travel between the copies of the game, and the match each copy keeps from them. And the connection to the room server (`server/`). No graphics. See [Online matches](#online-matches). |
 | `src/ui/` | XUI (`GameProject.xzp`) | Front-end screens rebuilt from the imported XUI scene data. |
 | `tools/importer/` | — | Reads the original STFS package / zip / folder and writes open formats (PNG/KTX, WAV/OGG, JSON, Lua) to the asset folder. |
 | `tools/launcher/` | — | Windows launcher: checks and imports the game file, then starts the game in the chosen window mode and resolution. `tools/ffmpeg/` builds the sound converter it ships. |
@@ -27,7 +27,7 @@ where they are known from the binary, and swaps only the console services undern
 * Deliberate differences from the original are listed in [DIFFERENCES.md](DIFFERENCES.md) and stay.
 * Platform-specific code only in `src/platform/` and render/audio backends.
 * Data is big-endian in the original files; the importer converts to native formats so the runtime never byte-swaps.
-* Xbox Live services (leaderboards, avatars, matchmaking) are stubbed behind interfaces; achievements are earned and kept offline; online multiplayer is a later feature.
+* Xbox Live services (leaderboards, avatars, matchmaking) are stubbed behind interfaces; achievements are earned and kept offline; online matches do not use Xbox Live (see below).
 
 ## Online matches
 
@@ -42,6 +42,9 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
 * A quarrel's time is measured on each player's own copy, from when the letters appear there. The others
   only hear that a word is in until all of them are.
 * Anything that changes an event, a request or a rule raises `kProtocolVersion`.
+* A **room server** ([server/](../server/README.md)) passes the copies' messages on. `online/Session.h` is a
+  copy's place in a room: the host's runs the referee. `app/OnlineRoom.h` puts its match on screen, where
+  `app/OnlineMatch.h` lets the events (`online/Feed.h`) decide what a local match decides itself.
 * An offline match does not use any of this.
 
 ## Build layout

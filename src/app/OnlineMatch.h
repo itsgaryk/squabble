@@ -1,0 +1,46 @@
+#pragma once
+// An online match on this screen. The referee's events (online::CFeed) take the place of what a local match
+// decides by itself: the other players' moves, the letters, the words and who called a backup troop. The
+// local player's choices go to the referee, and count once they come back as events.
+#include <vector>
+
+#include "app/MatchHost.h"
+#include "app/MatchInput.h"
+#include "game/PlayerArtificial.h"
+#include "game/Quarrel.h"
+#include "online/Feed.h"
+#include "online/MatchCore.h"
+
+namespace app {
+
+// The imported game's words and levels, for a referee and the feeds.
+online::SMatchData RetOnlineMatchData();
+// A computer player as AIData describes it.
+game::CPlayerArtificial MakeArtificialPlayer(int owner, int persona);
+
+namespace match {
+
+// Whether the match on screen is online.
+bool IsOnline();
+// The setup of the match that a feed is about to start.
+SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner);
+
+// One frame of a selecting state. True when CGame can go on: SHost::pendingMove is the move, if any.
+bool UpdateOnlineTurn(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt);
+// The next move of the current player, if it has arrived: for UpdateArtificialTurn, which shows it.
+bool TakeOnlineMove();
+
+// ---- in a quarrel ----
+// The fighters' backup troops and answers since the last frame, and in the end everybody's words.
+void UpdateOnlineQuarrel();
+// Takes the letters, once they are there.
+bool TakeOnlineRack();
+// The local player's part.
+void SendWord(const std::string& word, float seconds);
+void SendSurrender();
+void SendBackup();
+// The last person is out: true once the computer players' words, which decide the match, are in SHost::lastWords.
+bool TakeLastWords();
+
+}  // namespace match
+}  // namespace app

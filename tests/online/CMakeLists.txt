@@ -1,3 +1,3 @@
-add_executable(squabble_online_tests OnlineTests.cpp)
+add_executable(squabble_online_tests OnlineTests.cpp SessionTests.cpp)
 target_link_libraries(squabble_online_tests PRIVATE squabble_online squabble_test_support)
 add_test(NAME online COMMAND squabble_online_tests)

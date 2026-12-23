@@ -110,12 +110,12 @@ struct SPages {
         for (const SWord& w : words) {
             std::vector<std::string> names;
             for (const int owner : w.owners)
-                if (CMatchHost::RetPersona(owner) < 0) {
+                if (IsLocal(owner)) {
                     names.push_back(text.get("DICTIONARY_YOU"));
                     *yours = static_cast<int>(pages.size());
                 }
             for (const int owner : w.owners)
-                if (CMatchHost::RetPersona(owner) >= 0) names.push_back(CMatchHost::RetPlayerName(owner));
+                if (!IsLocal(owner)) names.push_back(CMatchHost::RetPlayerName(owner));
             names.resize(w.owners.size());
             std::string made = text.get(kKeys[std::min(names.size(), size_t(4))]);
             for (const std::string& name : names) {

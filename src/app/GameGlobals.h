@@ -140,6 +140,8 @@ public:
     // empty, for Ceremony_LevelAssemble (Game.AddTerritory reveals them,
     // Game.AddLittlePerson fills them). Returns false if the level cannot be read.
     // `positions` gives each of the level's starting positions to a player (0x82139238).
+    // Only what the rules need of a level.
+    static bool LoadLevelData(std::string_view name, game::SLevelData& data);
     static bool LoadLevel(std::string_view name, bool assemble = false, const std::vector<int>& positions = {});
     // DECOMP-66: the challenge, showdown or domination level the next
     // LoadLevel plays (CGame::SetChallenge before Create, with the

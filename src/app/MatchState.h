@@ -4,6 +4,7 @@
 //
 //   MatchHost       the CGame state machine pump, start and stop
 //   MatchTurn       the local player's turn on the map
+//   OnlineMatch     what the referee of an online match decides instead
 //   MatchInput      pad, keyboard and mouse
 //   MatchCeremony   the Ceremony_* scripts between states
 //   MatchMap        territories on screen, raised tiles, selector arrow
@@ -30,6 +31,7 @@
 #include "game/ArtificialTurn.h"
 #include "game/PlayerHuman.h"
 #include "input/GameInput.h"
+#include "online/Feed.h"
 #include "ui/CeremonyHud.h"
 #include "ui/MatchHud.h"
 
@@ -83,6 +85,12 @@ struct SHost {
     // The move CGame took (map +0x34 / +0x30) and its sides' owners.
     int moveFrom = -1, moveTo = -1;
     int moveAttacker = -1, moveDefender = -1;
+
+    // An online match (OnlineMatch.h); null in a local one.
+    std::shared_ptr<online::CFeed> feed;
+    std::optional<game::SPlayerMove> askedMove;  // the local player's, with the referee
+    bool turnTimeUp = false;                     // ... whose turn is over as soon as the map is free
+    std::vector<game::SSuddenDeathEntry> lastWords;
 
     SQuarrelUi quarrel;
     SLastQuarrel last;

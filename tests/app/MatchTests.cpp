@@ -1,6 +1,7 @@
 // In-game screens (DECOMP-67/59): the selector helpers without data, and
 // whole matches through the HUD on the imported assets ($SQUABBLE_ASSETS;
 // skipped without them, no game data is in this repository).
+#include "AppTestHelpers.h"
 #include "support/Check.h"
 
 #include <cmath>
@@ -31,56 +32,7 @@
 
 namespace {
 
-bool HaveAssets(const char* test) {
-    const char* assets = std::getenv("SQUABBLE_ASSETS");
-    if (assets && *assets) return true;
-    std::printf("SKIP %s: SQUABBLE_ASSETS not set\n", test);
-    return false;
-}
-
-// The scripts wait on the engine clock, so it has to advance with the frames: on the real
-// clock these tests outrun every Ceremony_* and wait for its time-out instead.
-double gClock = 0.0;
-
-void Frames(int n) {
-    for (int i = 0; i < n; ++i) {
-        gClock += 1.0 / 60;
-        CGlobals::RetSystem()->Update();
-        CGlobals::Update(1.0f / 60);
-    }
-}
-
-std::string CurrentScene() {
-    ui::CXuiScene* scene = app::CFrontEndHost::RetFrontEnd()->RetCurrentScene();
-    return scene ? scene->RetClassName() : "";
-}
-
-bool Boot() {
-    XBJam::CTimer::SetClock([] { return gClock; });
-    app::SStartupOptions options;
-    options.headless = true;
-    options.audioDevice = false;
-    app::CGameGlobals::Install(options);
-    return CGlobals::Init() && app::CFrontEndHost::RetFrontEnd() != nullptr;
-}
-
-void Shutdown() {
-    app::CMatchHost::SetAutoplay(false);
-    app::CMatchHost::SetPacing(1.0f);
-    CGlobals::Shutdown();
-    app::CGameGlobals::Uninstall();
-    XBJam::CTimer::SetClock(nullptr);
-}
-
-// Runs frames until pred() or the frame budget is spent.
-template <class F>
-bool RunUntil(F pred, int maxFrames) {
-    for (int i = 0; i < maxFrames; ++i) {
-        if (pred()) return true;
-        Frames(1);
-    }
-    return pred();
-}
+using namespace apptest;
 
 // The d-pad presses that take the selector from `from` to `to`, searched
 // over the same direction rule the HUD uses.

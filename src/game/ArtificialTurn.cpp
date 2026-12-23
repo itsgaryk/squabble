@@ -1,5 +1,6 @@
 #include "game/ArtificialTurn.h"
 
+#include <cstdlib>
 #include <utility>
 
 #include "game/AIData.h"
@@ -110,7 +111,7 @@ CArtificialTurn::EStep CArtificialTurn::Update(float fDeltaTime, const CMap& map
         m_iStepsBack = 0;
         if (m_move.eType == EPlayerMove::Transfer) {
             m_ePhase = EPhase::Troops;
-            m_iTroopsLeft = m_move.iTroops;
+            m_iTroopsLeft = std::abs(m_move.iTroops);
             m_fWait = kTransferWait;
             return EStep::SelectTarget;
         }

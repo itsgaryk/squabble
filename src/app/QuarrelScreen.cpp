@@ -15,6 +15,7 @@
 #include "app/MatchAvatars.h"
 #include "app/MatchChests.h"
 #include "app/MatchState.h"
+#include "app/OnlineMatch.h"
 #include "app/MatchTips.h"
 #include "game/PlayerArtificial.h"
 #include "game/WordList.h"
@@ -251,12 +252,14 @@ void UpdateBackupWindow(SInput& in, float dt) {
     if (BackupAvailable() && (in.x || clicked)) {
         const SQuarrelSideUi& s = q.sides[q.localSide];
         game::CMap& map = Game()->RetMap();
-        if (map.AddBackupTroop(s.territory)) {
+        if (IsOnline()) {
+            if (!std::exchange(q.backupAsked, true)) SendBackup();
+        } else if (map.AddBackupTroop(s.territory)) {
             map.RetPlayerData().SetPowerupUsed(s.owner, true);
             ++called;
         }
     }
-    called += h.ai->UpdatePowerups(*Game(), h.moveFrom, h.moveTo, dt, RetBackupRequired());
+    if (!IsOnline()) called += h.ai->UpdatePowerups(*Game(), h.moveFrom, h.moveTo, dt, RetBackupRequired());
     if (called > 0) CGameGlobals::PlaySound("Powerup_Played");
     if (!Game()->RetOptions().bTutorial) q.backupWindow -= dt;
     else if (called > 0) q.backupWindow = 0.0f;
@@ -298,6 +301,7 @@ void BeginWords() {
         SQuarrelSideUi& s = q.sides[i];
         if (!q.multi) s.troops = Game()->RetMap().RetTerritory(s.territory).RetNumTroops();
         if (s.local) continue;
+        if (IsOnline()) continue;  // the referee knows
         s.flag08 = true;
         s.word = AIWord(s.owner, q.rack, s.troops);
         if (const game::CPlayerArtificial* p = h.ai->RetPlayer(s.owner))
@@ -316,6 +320,7 @@ void BeginWords() {
         q.timer.Reset(kTimeLimit);
         q.timer.Start();
     }
+    if (IsOnline()) h.feed->Ready(*Game());  // the time runs from here
     if (h.autoplay && (q.localSide >= 0 || q.onlookerOwner >= 0)) {
         game::CPlayerArtificial* p = h.autoAi ? h.autoAi->RetPlayer(h.setup.localOwner) : nullptr;
         if (p)
@@ -362,12 +367,7 @@ void UpdateAnswers(float dt) {
         if (s.local || s.answered) continue;
         if (q.timed && q.timer.RetTimeLeft() < kNearlyOver) s.answer.AnswerNow();
         if (const auto action = s.answer.Update(dt)) ShowAnswerAction(static_cast<int>(i), *action);
-        if (!s.answer.RetAnswered()) continue;
-        s.answered = true;
-        s.time = q.elapsed;
-        HoldCards(static_cast<int>(i));
-        if (q.multi) CGameGlobals::PlaySound("Word_Submit_Valid");
-        HurryEveryone();
+        if (s.answer.RetAnswered()) TakeAnswer(static_cast<int>(i));
     }
 }
 
@@ -396,7 +396,7 @@ void UpdateClock(float dt) {
         if (before >= kLastSeconds && q.timer.RetTimeLeft() < kLastSeconds && q.submitted) RumbleFighter(3);
         UpdateNerves();
     }
-    UpdateAnswers(dt);
+    if (!IsOnline()) UpdateAnswers(dt);
 }
 
 // The local onlooker is done. A word that scores gets its points at once (0x821e6c94).
@@ -404,6 +404,7 @@ void SubmitOnlooker(const std::string& word) {
     SQuarrelUi& q = H().quarrel;
     q.onlookerWord = word;
     q.onlookerDone = true;
+    SendWord(word, q.elapsed);
     FocusCamera(true);  // 0x821e2dd8
     for (SQuarrelSideUi& s : q.sides)
         if (!s.answered) s.answer.Hurry();
@@ -445,6 +446,7 @@ void SubmitFighter(const std::string& word, bool timeUp = false) {
     s.answered = true;
     if (!word.empty()) ShowLettersOnSquad();
     q.submitted = true;
+    if (!q.surrendered) SendWord(word, q.elapsed);
     FocusCamera(true);  // 0x821e39d0
     if (!word.empty()) {
         static constexpr const char* kQuick[] = {"Script_Quarrel_MakingWords_Quick_01", "Script_Quarrel_MakingWords_Quick_02",
@@ -471,13 +473,15 @@ void Surrender() {
     SQuarrelUi& q = H().quarrel;
     q.strikes = kMaxStrikes;
     if (!q.multi) {
-        q.surrendered = true;
-        SQuarrelSideUi& winner = q.sides[1 - q.localSide];
-        if (!winner.answered || winner.word.empty()) winner.word = "test";
-        if (!winner.answered) winner.time = q.elapsed;
-        winner.answered = true;
-        audio::CGameSounds::StopMusic();
-        for (const SQuarrelSideUi& s : q.sides) DropCards(s.territory);
+        TakeSurrender();
+        if (IsOnline()) {
+            SendSurrender();
+        } else {
+            SQuarrelSideUi& winner = q.sides[1 - q.localSide];
+            if (!winner.answered || winner.word.empty()) winner.word = "test";
+            if (!winner.answered) winner.time = q.elapsed;
+            winner.answered = true;
+        }
     }
     SubmitFighter(std::string());
 }
@@ -678,7 +682,7 @@ void UpdateSelecting(SInput& in, float dt) {
         HandleWordEntry(in, dt);
         ShowLettersOnSquad();
     }
-    if (q.localSide < 0 && NumAnswered() == static_cast<int>(q.sides.size()) &&
+    if (q.state == EQuarrelState::Selecting && q.localSide < 0 && NumAnswered() == static_cast<int>(q.sides.size()) &&
         (q.onlookerOwner < 0 || q.onlookerDone))
         EnterQuarrelState(EQuarrelState::WaitForAllPlayers);
 }
@@ -694,12 +698,29 @@ void SlidePrompts(float dt) {
     q.promptX += std::clamp(target - q.promptX, -step, step);
 }
 
+}  // namespace
+
 bool IsAnswering(EQuarrelState state) {
     return state == EQuarrelState::Selecting || state == EQuarrelState::Jumble ||
            state == EQuarrelState::BadWordEntered || state == EQuarrelState::WaitForAllPlayers;
 }
 
-}  // namespace
+void TakeAnswer(int side) {
+    SQuarrelUi& q = H().quarrel;
+    SQuarrelSideUi& s = q.sides[static_cast<size_t>(side)];
+    s.answered = true;
+    s.time = q.elapsed;
+    HoldCards(side);
+    if (q.multi) CGameGlobals::PlaySound("Word_Submit_Valid");
+    HurryEveryone();
+}
+
+void TakeSurrender() {
+    SQuarrelUi& q = H().quarrel;
+    q.surrendered = true;
+    audio::CGameSounds::StopMusic();
+    for (const SQuarrelSideUi& s : q.sides) DropCards(s.territory);
+}
 
 // 0x821d4050
 // 0x821d4158, without a wait between the people
@@ -839,6 +860,12 @@ void EnterQuarrelState(EQuarrelState state) {
     if (CGameGlobals::RetQuarrelHost().EnterQuarrelState(game::RetQuarrelStateName(state))) q.suspended = true;
 }
 
+void DealRack(const std::string& rack) {
+    SQuarrelUi& q = H().quarrel;
+    q.rack = rack;
+    q.anagramLine = RetAnagramLine(rack);
+}
+
 void BeginQuarrel(bool multi, bool suddenDeath) {
     SHost& h = H();
     game::CGame* g = Game();
@@ -852,9 +879,9 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     q.timed = h.setup.timer;
     q.badWordTime = kFirstBadWordTime;
     q.promptX = multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX;
-    q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
-                                          g->RetAnagramOptions());
-    q.anagramLine = RetAnagramLine(q.rack);
+    if (IsOnline()) h.feed->Ready(*g);
+    else DealRack(game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
+                                               g->RetAnagramOptions()));
     if (h.fx) h.fx->Clear();
     CGameGlobals::RetQuarrelHost().RetState().lighting = true;  // 0x821db988
     BindCeremonyCalls();
@@ -920,17 +947,21 @@ void UpdateQuarrel(SInput& in, float dt) {
     UpdateTexts(dt);
     UpdateBackupWindow(in, dt);
     SlidePrompts(dt);
+    if (IsOnline()) UpdateOnlineQuarrel();
     if (IsAnswering(q.state)) UpdateClock(dt);
     if (q.state == EQuarrelState::Selecting) q.stripX = std::min(q.stripX + kStripSpeed * dt, kCentreX);
     switch (q.state) {
     case EQuarrelState::WaitingToStart:
+        if (IsOnline() && q.multi && !TakeOnlineRack()) break;
         EnterQuarrelState(q.multi ? EQuarrelState::ShowingStartCeremony : EQuarrelState::ShowingFaceOffCeremony);
         break;
     case EQuarrelState::ShowingFaceOffCeremony:
         if (!RetScriptRunning()) EnterQuarrelState(EQuarrelState::ZoomToFormation);
         break;
     case EQuarrelState::ZoomToFormation:
-        if (RetCameraFinished() && !(Game()->RetOptions().bTutorial && BackupAvailable()))
+        // Online the letters come once nobody can call a backup troop any more.
+        if (RetCameraFinished() && !(Game()->RetOptions().bTutorial && BackupAvailable()) &&
+            (!IsOnline() || TakeOnlineRack()))
             EnterQuarrelState(EQuarrelState::ShowingStartCeremony);
         break;
     case EQuarrelState::ShowingStartCeremony:
@@ -954,7 +985,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         EnterQuarrelState(EQuarrelState::Selecting);
         break;
     case EQuarrelState::WaitForAllPlayers:
-        if (NumAnswered() < static_cast<int>(q.sides.size())) break;
+        if (NumAnswered() < static_cast<int>(q.sides.size()) || (IsOnline() && !q.wordsIn)) break;
         HideAllTexts();
         EnterQuarrelState(EQuarrelState::TransitionAfterBothWords);
         break;
