@@ -212,6 +212,7 @@ void UpdateOnlinePause(float dt, bool inGame) {
     if (paused && inGame) fe->NavigateForward(fe->RetCurrentScene(), "OnlinePauseScene.xur", 0);
     if (!paused && h.pausedOnline) {
         fe->State().gamePaused = false;
+        CGameGlobals::RetGameHost().RetPlayPalTips().Disappear();  // it may be asking about leaving
         fe->NavigateFirst("GamePlayScene.xur");
     }
     h.pausedOnline = paused;
