@@ -391,9 +391,13 @@ bool ConvertAudioFile(const std::string& fileName, std::span<const uint8_t> data
             }
             fs::remove(tmpOut, ec);
         };
+#ifdef __EMSCRIPTEN__
+        worker(0);  // no threads there
+#else
         std::vector<std::thread> pool;
         for (unsigned t = 0; t < threads; ++t) pool.emplace_back(worker, t);
         for (auto& t : pool) t.join();
+#endif
         log("audio: " + fileName + ": " + std::to_string(wb.entries.size()) + " waves");
         return true;
     } catch (const std::exception& ex) {

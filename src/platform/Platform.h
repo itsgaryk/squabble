@@ -2,6 +2,8 @@
 // Platform layer: the only code that talks to the OS. It replaces the Xbox 360
 // kernel/XAM/Direct3D/XAudio2 services the original XBJam engine used.
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -35,8 +37,15 @@ bool TakeGamepadLost();
 
 // Puts text on the clipboard.
 void CopyText(const std::string& text);
-// The text on the clipboard, or "".
-std::string PasteText();
+// The text on the clipboard, or "". Nothing when it is not here yet: a browser asks the player first. Another
+// Ctrl+V arrives when it is.
+std::optional<std::string> PasteText();
+
+// The browser's loop: calls `step` for every frame, at most 60 times a second, until it returns false, and then
+// `done`. Returns at once. In other places the program has its own loop.
+void RunLoop(std::function<bool()> step, std::function<void()> done);
+// Whether the loop goes on while the page is out of sight (otherwise it stands still, and the sound with it).
+void SetRunHidden(bool on);
 
 // Seconds since Init, monotonic.
 double TimeSeconds();

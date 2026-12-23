@@ -30,25 +30,34 @@ float AppClass::ClampFrameTime(float dt) {
 
 // 0x82133188 AppClass::Run
 int AppClass::Run(const XBJam::SSystemDesc& desc, long maxFrames) {
-    if (!CGlobals::RetInitialised() && !CGlobals::Init(desc)) return 1;
+    if (!Begin(desc)) return 1;
+    while (Step(maxFrames)) {}
+    End();
+    return 0;
+}
+
+bool AppClass::Begin(const XBJam::SSystemDesc& desc) {
+    if (!CGlobals::RetInitialised() && !CGlobals::Init(desc)) return false;
     if (!InitialiseFrontEnd()) {
         XBJam::Debug_SetChannel("Game");
         XBJam::Debug_Printf("Failed to load the scene.");
         CGlobals::Shutdown();
-        return 1;
+        return false;
     }
     CGlobals::RetSystem()->RetRenderManager().SetRenderCallback([this] { RenderFrontEnd(); });
+    return true;
+}
 
-    while (!mQuit) {
-        if (mPump && !mPump()) break;
-        RunFrame();
-        if (maxFrames > 0 && mFrameCount >= maxFrames) break;
-    }
+bool AppClass::Step(long maxFrames) {
+    if (mQuit || (mPump && !mPump())) return false;
+    RunFrame();
+    return !mQuit && (maxFrames <= 0 || mFrameCount < maxFrames);
+}
 
+void AppClass::End() {
     CGlobals::RetSystem()->RetRenderManager().SetRenderCallback({});
     ShutdownFrontEnd();
     CGlobals::Shutdown();
-    return 0;
 }
 
 float AppClass::RunFrame() {

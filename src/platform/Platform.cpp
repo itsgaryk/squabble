@@ -1,8 +1,12 @@
 #include "platform/Platform.h"
 
 #include <SDL3/SDL.h>
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+#include <emscripten.h>
+#endif
 
 #include <charconv>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -91,8 +95,13 @@ bool Init(const Config& config) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return false;
     }
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+    // The whole page is the window.
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_FILL_DOCUMENT;
+#else
     // Hidden until it has its final place and size.
     SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
     if (config.openGL) flags |= SDL_WINDOW_OPENGL;
     g_window = SDL_CreateWindow(config.title.c_str(), config.width, config.height, flags);
     if (!g_window && config.openGL) {
@@ -105,8 +114,10 @@ bool Init(const Config& config) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+#ifndef SDL_PLATFORM_EMSCRIPTEN
     if (config.mode == DisplayMode::Windowed) FitWindowToDesktop();
     else EnterFullScreen(config);
+#endif
     SDL_ShowWindow(g_window);
     SDL_SyncWindow(g_window);
     g_startTicks = SDL_GetTicksNS();
@@ -126,11 +137,70 @@ bool PumpEvents() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_EVENT_QUIT) return false;
+#ifndef SDL_PLATFORM_EMSCRIPTEN  // there the page does it (web/page/page.js)
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) ToggleFullScreen();
+#endif
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED) g_gamepadLost = true;
     }
     return true;
 }
+
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+namespace {
+struct SLoop {
+    std::function<bool()> step;
+    std::function<void()> done;
+    Uint64 next = 0;
+};
+SLoop g_loop;
+
+void LoopFrame() {
+    if (!g_loop.step) return;
+    // Screens can be faster than the console's 60 Hz. A frame that is a little early is not one too many.
+    constexpr Uint64 kFrameNS = 1'000'000'000ull / 60, kEarlyNS = 3'000'000;
+    const Uint64 now = SDL_GetTicksNS();
+    if (now + kEarlyNS < g_loop.next) return;
+    g_loop.next = (now > g_loop.next + kFrameNS ? now : g_loop.next) + kFrameNS;
+    if (g_loop.step()) return;
+    emscripten_cancel_main_loop();
+    g_loop.step = nullptr;
+    std::exchange(g_loop.done, nullptr)();
+    EM_ASM({ Module.onQuit?.(); });
+}
+} // namespace
+
+// Browsers draw no frames for a page that is out of sight, and hold back its timers; not those of a worker.
+extern "C" EMSCRIPTEN_KEEPALIVE void OnHiddenFrame() { LoopFrame(); }
+
+void RunLoop(std::function<bool()> step, std::function<void()> done) {
+    g_loop = {std::move(step), std::move(done)};
+    emscripten_set_main_loop(LoopFrame, 0, false);
+    EM_ASM({
+        // Each tick is asked for when the frame before is done: a slow computer must not fall behind.
+        const code = "let t; onmessage = (e) => { clearTimeout(t); if (e.data) t = setTimeout(postMessage, 14, 0); };";
+        const ticker = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+        const ask = () => ticker.postMessage(document.hidden && !!Module.runHidden);
+        ticker.onmessage = () => {
+            if (document.hidden) _OnHiddenFrame();
+            ask();
+        };
+        Module.setHidden = () => {
+            const run = !document.hidden || Module.runHidden;
+            ask();
+            const sound = Module.SDL3?.audioContext;
+            if (run) sound?.resume();
+            else sound?.suspend();
+        };
+        document.addEventListener("visibilitychange", Module.setHidden);
+    });
+}
+
+void SetRunHidden(bool on) {
+    static bool now = false;
+    if (on == std::exchange(now, on)) return;
+    EM_ASM({ Module.runHidden = $0; Module.setHidden?.(); }, on);
+}
+#endif
 
 double TimeSeconds() {
     return double(SDL_GetTicksNS() - g_startTicks) / 1e9;
@@ -286,14 +356,49 @@ void SetTextInput(bool on) {
     else SDL_StopTextInput(g_window);
 }
 
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+void CopyText(const std::string& text) {
+    EM_ASM({ navigator.clipboard?.writeText(UTF8ToString($0)).catch((e) => console.warn(e)); }, text.c_str());
+}
+
+namespace {
+std::optional<std::string> g_pasted;
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void OnPasted(char* text) {
+    g_pasted = text;
+    std::free(text);
+    SDL_Event e{};
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.scancode = SDL_SCANCODE_V;
+    e.key.key = SDLK_V;
+    e.key.mod = SDL_KMOD_LCTRL;
+    e.key.down = true;
+    SDL_PushEvent(&e);
+}
+
+EM_JS_DEPS(paste, "$stringToNewUTF8");
+
+std::optional<std::string> PasteText() {
+    if (g_pasted) return std::exchange(g_pasted, std::nullopt);
+    EM_ASM({
+        const give = (text) => _OnPasted(stringToNewUTF8(text));
+        // Refused, or not there: as if the clipboard were empty.
+        if (navigator.clipboard?.readText) navigator.clipboard.readText().then(give, () => give(""));
+        else setTimeout(give, 0, "");
+    });
+    return std::nullopt;
+}
+#else
 void CopyText(const std::string& text) { SDL_SetClipboardText(text.c_str()); }
 
-std::string PasteText() {
+std::optional<std::string> PasteText() {
     char* text = SDL_GetClipboardText();
     std::string result = text ? text : "";
     SDL_free(text);
     return result;
 }
+#endif
 
 void SetCursorVisible(bool visible) {
     if (visible) SDL_ShowCursor();

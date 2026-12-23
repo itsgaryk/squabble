@@ -48,7 +48,7 @@ an ordinary fix.
 | Windows x64 | 🟡 Builds and runs; second round of testing by the owner starts with the build of 22 December 2026 | 102 |
 | Linux | 🟡 Built and passed its tests in CI (22 December 2026); runs headless; not built automatically for now | 103 |
 | macOS | 🟡 Built and passed its tests in CI (21 December 2026); not yet run on a Mac; not built automatically for now | 104 |
-| Web (WebGL2) | 🟠 Compiles with Emscripten; not yet run in a browser | 105 |
+| Web (WebGL2) | 🟡 Runs in Chromium (23 December 2026): importing the game file, menus, matches, sound, saving, touch, and an online match with the PC version. Not yet tried on real phones, or in Firefox and Safari | 105 |
 | Android | 🟠 APK builds; crashes on first launch on a test phone | 106 |
 | iOS | ⚪ Not started | 107 |
 
@@ -67,7 +67,13 @@ ctest --test-dir build
 
 On Linux, install SDL3's [build dependencies](https://wiki.libsdl.org/SDL3/README-linux#build-dependencies) first.
 
+The web version is a page that any web server can hand out. `web/build.sh <output-dir>` builds it, and fetches
+Emscripten if it is not there. Vercel does so for every change to `main` that touches it ([web/vercel.json](web/vercel.json)).
+
 ## Importing your game data
+
+In the browser, choose your Quarrel game file on the page. It is converted on your own device, kept in the
+browser and not uploaded.
 
 On Windows, start `Squabble Launcher.exe` from the [test build](tools/launcher/README.txt). Choose your
 Quarrel game file (the zip, or the package inside it) and the launcher checks it and imports it. Then

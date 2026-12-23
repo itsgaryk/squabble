@@ -183,3 +183,14 @@ test("rooms that do not exist are refused", async () => {
   }
   assert.equal((await fetch(`http://127.0.0.1:${kPort}/v1/new`)).status, 426);
 });
+
+test("a browser is told why it is refused", async () => {
+  const { code, players } = await open(4);
+  assert.equal(await new Player("join/BBBBBB?refuse=close").closed, 4404);
+  assert.equal(await new Player("join/hello?refuse=close").closed, 4404);
+  assert.equal(await new Player(`join/${code}?refuse=close`).closed, 4423);
+  players[0].send(0xfe, 1);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await new Player(`join/${code}?refuse=close`).closed, 4403);
+  assert.equal((await new Player("new?refuse=close").welcome()).you, 0);
+});

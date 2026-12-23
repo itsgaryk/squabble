@@ -115,7 +115,7 @@ public:
     void OnlineResume() override { COnlineRoom::Resume(); }
     void OnlineReplace() override { COnlineRoom::Replace(); }
     void CopyText(const std::string& text) override { platform::CopyText(text); }
-    std::string PasteText() override { return platform::PasteText(); }
+    std::optional<std::string> PasteText() override { return platform::PasteText(); }
     int RetProfileValue(int index) override { return CPlayerProfile::RetStorage().Get(index); }
     int RetChallengeThreshold(int type, int levelId, int tier) override {
         return CGameGlobals::RetChallengeData().RetData().RetTreshhold(static_cast<game::EChallengeType>(type),
@@ -387,9 +387,9 @@ static void RoutePointer(SHost& h) {
         used = true;
     }
     for (const XBJam::SPointerEvent& e : events) {
-        if (e.source != XBJam::EPointerSource::Mouse || e.type != XBJam::EPointerEventType::Down) continue;
-        send(e.x, e.y, true, true);
-        used = true;
+        if (e.type != XBJam::EPointerEventType::Down) continue;
+        send(e.x, e.y, true, true);  // a finger presses what it touches, as the mouse does
+        used |= e.source == XBJam::EPointerSource::Mouse;
     }
     if (used) {
         if (!h.cursorShown) platform::SetCursorVisible(h.cursorShown = true);

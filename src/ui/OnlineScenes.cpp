@@ -176,7 +176,9 @@ void CJoinCodeScene::Delete() {
 
 // The code may be alone on the clipboard or in the middle of a friend's message.
 void CJoinCodeScene::Paste() {
-    const std::string code = FindCode(Services().PasteText());
+    const std::optional<std::string> text = Services().PasteText();
+    if (!text) return;
+    const std::string code = FindCode(*text);
     if (code.empty()) {
         Services().PlaySound("Product_Option_Selected_Unselectable");
         Services().PlayPal("Squabble_Online_NoPaste", false);
