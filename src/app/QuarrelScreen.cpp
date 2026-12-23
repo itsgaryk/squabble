@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "app/QuarrelCeremony.h"
 #include "app/GameCamera.h"
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
@@ -852,7 +853,8 @@ void BeginQuarrel(bool multi, bool suddenDeath) {
     q.badWordTime = kFirstBadWordTime;
     q.promptX = multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX;
     q.rack = game::CQuarrel::GenerateRack(CGameGlobals::RetWordList(), CGameGlobals::RetRandom(),
-                                          g->RetAnagramOptions(), &q.anagram);
+                                          g->RetAnagramOptions());
+    q.anagramLine = RetAnagramLine(q.rack);
     if (h.fx) h.fx->Clear();
     CGameGlobals::RetQuarrelHost().RetState().lighting = true;  // 0x821db988
     BindCeremonyCalls();

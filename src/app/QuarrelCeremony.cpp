@@ -178,6 +178,21 @@ static void UpdateLighting() {
             people->SetTerritoryColour(i, view->RetLightCompensation(i));
 }
 
+// Part of 0x821dd200: every word that takes all the letters, "A", "A and B" or "A, B and C". They
+// are looked up from the letters, because the tutorial's letters come in alphabetical order.
+std::string RetAnagramLine(const std::string& rack) {
+    const game::CWordList& list = CGameGlobals::RetWordList();
+    const std::vector<std::string> words = list.RetAnagrams(list.RetMaxRating(), rack);
+    if (words.empty()) return {};
+    std::string all = UpperWord(words[0]);
+    for (size_t i = 1; i < words.size(); ++i) {
+        const bool last = i + 1 == words.size();
+        all += last ? " " + CGameGlobals::RetGameText().get("Script_And") + " " : ", ";
+        all += UpperWord(words[i]);
+    }
+    return FormatText(CGameGlobals::RetGameText().get(words.size() > 1 ? "InfoBar_AnagramRevealed2" : "InfoBar_AnagramRevealed1"), all);
+}
+
 void UpdateCeremonyFx(float dt) {
     UpdateLighting();
     SHost& h = H();
@@ -196,13 +211,10 @@ void UpdateCeremonyFx(float dt) {
     // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the
     // definitions scroll; the winner animation grows the bar into two lines with pages
     // (LB previous / RB next). It stays on the map until the next quarrel starts.
-    const std::string anagramLine =
-        q.anagram.empty() ? std::string()
-                          : FormatText(CGameGlobals::RetGameText().get("InfoBar_AnagramRevealed1"), UpperWord(q.anagram));
     auto showPages = [&](const SPages& words) {
         int yours = -1;
         const std::vector<std::string> pages = words.Text(&yours);
-        h.fx->ShowInfoPages(anagramLine, pages, yours);
+        h.fx->ShowInfoPages(q.anagramLine, pages, yours);
     };
     if (q.active && !q.done && !q.multi && q.sides.size() == 2) {
         const bool attacker = q.state == EQuarrelState::ShowAttackerWord;
@@ -213,7 +225,7 @@ void UpdateCeremonyFx(float dt) {
             if (!attacker) words.Add(q.sides[1].word, q.sides[1].owner);
             showPages(words);
         }
-    } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagram.empty()) {
+    } else if (q.active && !q.done && q.multi && q.state == EQuarrelState::ShowWinner && !q.anagramLine.empty()) {
         SPages words;
         for (const game::SSuddenDeathEntry& e : q.ranked) words.Add(e.sWord, e.iOwner);
         // With no winner, every word the letters make is there to read.
