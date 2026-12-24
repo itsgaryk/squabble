@@ -145,7 +145,7 @@ void CMatchReview::TogglePage() {
     Fill();
 }
 
-void CMatchReview::SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey) {
+void CMatchReview::SetButtons(bool buttons, bool touch) {
     if (!mpRM) return;
     mpToggle->SetVisible(!buttons);
     mpContinue->SetVisible(!buttons);
@@ -154,9 +154,9 @@ void CMatchReview::SetButtons(bool buttons, const std::string& toggleKey, const 
         mpcContinue->Hide();
         return;
     }
-    mToggleRect = AtRight(toggleKey.empty() ? kToggleRect.Moved(kToggleTouchX) : kToggleRect);
-    mpcToggle->Show(mToggleRect, EPillLook::Other, WithoutPadButtons(mReview.toggles[miPage]), toggleKey);
-    mpcContinue->Show(AtRight(kContinueRect), EPillLook::Main, WithoutPadButtons(mReview.continuePrompt), continueKey);
+    mToggleRect = AtRight(touch ? kToggleRect.Moved(kToggleTouchX) : kToggleRect);
+    mpcToggle->Show(mToggleRect, EPillLook::Other, WithoutPadButtons(mReview.toggles[miPage]));
+    mpcContinue->Show(AtRight(kContinueRect), EPillLook::Main, WithoutPadButtons(mReview.continuePrompt));
 }
 
 bool CMatchReview::HitToggle(float x, float y) const { return mToggleRect.Contains(x, y, 8.0f); }

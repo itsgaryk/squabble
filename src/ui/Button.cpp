@@ -423,12 +423,9 @@ void CMenuButton::SyncPill() {
         mpcPillTree->SetDepth(kFooterDepth);
         mpcPill = std::make_unique<CButtonPill>(rm, mpcPillTree, mServices.RetMenuFont(), mServices.RetBlackFont(), kPillDepth);
     }
-    const bool keys = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
-    const char* key = meFooter == EFooter::Back   ? "Squabble_Key_Esc"
-                      : meFooter == EFooter::Main ? "Squabble_Key_Enter"
-                                                  : "Squabble_Key_Tab";
+    const bool mouse = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
     mpcPill->Show(RetRect(), meFooter == EFooter::Main ? EPillLook::Main : EPillLook::Other, WithoutPadButtons(msText),
-                  keys ? mServices.RetGameText(key) : std::string(), keys && mbHovered ? kHoverSize : 1.0f);
+                  mouse && mbHovered ? kHoverSize : 1.0f);
 }
 
 // 0x8215d8a8: unfocused bar frames 0x69/0x6a/0x6b, focused 0x64/0x65/0x66.

@@ -47,35 +47,35 @@ std::vector<SCornerButton> RetButtonsOnScreen(const SHudModel& m) {
     if (!m.quarrel) {
         if (m.promptTransfer) {
             if (m.promptDeselect)
-                out.push_back({EPrompt::TransferCancel, kMapLeft, EPillLook::Other, "Squabble_Button_Cancel", "Squabble_Key_Esc"});
+                out.push_back({EPrompt::TransferCancel, kMapLeft, EPillLook::Other, "Squabble_Button_Cancel"});
             if (m.promptSelect)
-                out.push_back({EPrompt::TransferConfirm, kMapRight, EPillLook::Main, "Squabble_Button_Confirm", "Squabble_Key_Enter"});
+                out.push_back({EPrompt::TransferConfirm, kMapRight, EPillLook::Main, "Squabble_Button_Confirm"});
             return out;
         }
         if (m.promptDeselect)
-            out.push_back({EPrompt::Deselect, kMapLeft, EPillLook::Other, "Squabble_Button_Deselect", "Squabble_Key_Esc"});
+            out.push_back({EPrompt::Deselect, kMapLeft, EPillLook::Other, "Squabble_Button_Deselect"});
         if (m.promptEndTurn)
-            out.push_back({EPrompt::EndTurn, kMapRight, EPillLook::Main, "Squabble_Button_EndTurn", "Squabble_Key_E"});
+            out.push_back({EPrompt::EndTurn, kMapRight, EPillLook::Main, "Squabble_Button_EndTurn"});
         return out;
     }
-    if (m.promptBackup) out.push_back({EPrompt::Backup, kBackup, EPillLook::Main, "GameOption_PlayPowerups", "Squabble_Key_Tab"});
+    if (m.promptBackup) out.push_back({EPrompt::Backup, kBackup, EPillLook::Main, "GameOption_PlayPowerups"});
     if (!m.quarrelPrompts || (m.watching && m.playPalTalks)) return out;
     const bool right = m.promptsLow || m.watching;
     // From the bottom up, the ones used most nearest to the thumb.
     float y = right ? kRightColumnY + 2.0f * kColumnStep : kColumnY;
-    const auto column = [&](EPrompt action, const char* words, const char* key) {
+    const auto column = [&](EPrompt action, const char* words) {
         const float x0 = right ? kRight : kLeft, x1 = right ? kRightEnd : kLeftEnd;
-        out.push_back({action, {x0, y, x1, y + kColumnHeight}, EPillLook::Other, words, key});
+        out.push_back({action, {x0, y, x1, y + kColumnHeight}, EPillLook::Other, words});
         y -= kColumnStep;
     };
-    column(EPrompt::Backspace, "Squabble_Button_Backspace", "Squabble_Key_Backspace");
-    if (m.promptJumble) column(EPrompt::Jumble, "Squabble_Button_Shuffle", "Squabble_Key_Tab");
-    column(EPrompt::ClearWord, "Squabble_Button_Clear", "Squabble_Key_Delete");
+    column(EPrompt::Backspace, "Squabble_Button_Backspace");
+    if (m.promptJumble) column(EPrompt::Jumble, "Squabble_Button_Shuffle");
+    column(EPrompt::ClearWord, "Squabble_Button_Clear");
     if (m.promptConcede)
-        column(EPrompt::Concede, m.concedeAsked ? "Squabble_Button_Sure" : "Squabble_Button_Concede", "");
+        column(EPrompt::Concede, m.concedeAsked ? "Squabble_Button_Sure" : "Squabble_Button_Concede");
     if (m.promptSubmit)
         out.push_back({EPrompt::SubmitWord, right ? kRightSubmit : kSubmit, EPillLook::Main,
-                       "Squabble_Button_Submit", "Squabble_Key_Enter"});
+                       "Squabble_Button_Submit"});
     return out;
 }
 
@@ -118,17 +118,17 @@ void CCornerButtons::Sync(const SHudModel& m, float dt) {
     mfPulse = m.promptEndTurnCentre ? mfPulse + dt * kPulseSpeed : 0.0f;
     size_t used = 0;
     bool pause = false;
-    const bool keys = m.controls == XBJam::EInputKind::Computer;
+    const bool mouse = m.controls == XBJam::EInputKind::Computer;
     const auto text = [&](const char* key) { return WithoutPadButtons(mServices.RetGameText(key)); };
     for (const SCornerButton& b : RetCornerButtons(m)) {
-        float size = keys && b.rect.Contains(m.pointerX, m.pointerY) ? kHoverSize : 1.0f;
+        float size = mouse && b.rect.Contains(m.pointerX, m.pointerY) ? kHoverSize : 1.0f;
         if (b.action == EPrompt::EndTurn && m.promptEndTurnCentre) size += kPulseSize * std::fabs(std::sin(mfPulse));
         if (b.action == EPrompt::Pause) {
             pause = true;
             mpPause->SetPosition(XBJam::Vec2{(b.rect.x0 + b.rect.x1) * 0.5f, (b.rect.y0 + b.rect.y1) * 0.5f});
             mpPause->SetScale(XBJam::Vec2{kPauseScale * size, kPauseScale * size});
         } else if (used < mPills.size()) {
-            mPills[used++]->Show(b.rect, b.look, text(b.words), keys ? text(b.key) : std::string(), size);
+            mPills[used++]->Show(b.rect, b.look, text(b.words), size);
         }
     }
     for (; used < mPills.size(); ++used) mPills[used]->Hide();

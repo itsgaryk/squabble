@@ -163,7 +163,7 @@ void CButtonPill::PlaceText(XBJam::CBitmapText* t, const std::string& words, con
     t->SetVisible(true);
 }
 
-void CButtonPill::Show(const SRect& rect, EPillLook look, const std::string& words, const std::string& key, float size) {
+void CButtonPill::Show(const SRect& rect, EPillLook look, const std::string& words, float size, const std::string& key) {
     if (!mpRM) return;
     const float cx = (rect.x0 + rect.x1) * 0.5f, cy = (rect.y0 + rect.y1) * 0.5f;
     const float w = (rect.x1 - rect.x0) * 0.5f * size, h = (rect.y1 - rect.y0) * 0.5f * size;

@@ -53,8 +53,8 @@ public:
 
     void Update(float dt);
     void TogglePage();
-    // KEEP(corner-buttons): the two prompts as buttons to press, with the names of their keys or none.
-    void SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey);
+    // KEEP(corner-buttons): the two prompts as buttons to press.
+    void SetButtons(bool buttons, bool touch);
     bool HitToggle(float x, float y) const;
     // Where a glint appears around the picture by the heading.
     std::function<void(XBJam::CVector2)> onSparkle;

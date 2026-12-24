@@ -94,7 +94,7 @@ the upper right corner of the picture. Back and pause are the game's own buttons
 
 The match shows the original's prompts (A, B, X, Y) while a controller is used. After a key, a mouse or a finger
 (`src/input/InputKind.h`) it shows buttons instead (`src/ui/CornerButtons.h`), the main one on the lower right and the
-others on the left. With a mouse or a keyboard they carry the names of their keys. Concede wants a second
+others on the left. The Controls pages name their keys. Concede wants a second
 press within three seconds.
 
 ### Buttons of the menus

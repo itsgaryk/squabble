@@ -17,7 +17,6 @@ struct SCornerButton {
     SRect rect;
     EPillLook look = EPillLook::Other;
     const char* words = "";  // a GameText key
-    const char* key = "";    // the GameText key of the name of the key that does the same
 };
 
 // Those the model shows; none for a pad. The drawing and the hit test share them.

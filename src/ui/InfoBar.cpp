@@ -382,8 +382,8 @@ void CInfoBar::Update(float dt, float stick) {
     if (mbHints && mbButtons) {
         const float top = lower + kHintY - kHintHalfHeight, bottom = lower + kHintY + kHintHalfHeight;
         const float m = XBJam::RetButtonMargin();
-        mpcPrevious->Show({kHintEdge - m, top, kPreviousRight - m, bottom}, EPillLook::Bar, WithoutPadButtons(mPreviousHint), "");
-        mpcNext->Show({kNextLeft + m, top, 1280.0f - kHintEdge + m, bottom}, EPillLook::Bar, WithoutPadButtons(mNextHint), "");
+        mpcPrevious->Show({kHintEdge - m, top, kPreviousRight - m, bottom}, EPillLook::Bar, WithoutPadButtons(mPreviousHint));
+        mpcNext->Show({kNextLeft + m, top, 1280.0f - kHintEdge + m, bottom}, EPillLook::Bar, WithoutPadButtons(mNextHint));
     } else {
         mpcPrevious->Hide();
         mpcNext->Hide();

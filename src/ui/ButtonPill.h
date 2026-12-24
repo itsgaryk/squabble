@@ -1,6 +1,6 @@
 #pragma once
 // KEEP(corner-buttons): a button to press with a mouse or a finger: a pill in the menus' colours with
-// its words and, for a keyboard, the key that does the same.
+// its words. The Controls page also puts the key that does the same on it.
 #include <array>
 #include <string>
 
@@ -40,8 +40,8 @@ public:
     CButtonPill(const CButtonPill&) = delete;
     CButtonPill& operator=(const CButtonPill&) = delete;
 
-    // `key` may be empty. `size` is 1, or a little more for a button that asks for attention.
-    void Show(const SRect& rect, EPillLook look, const std::string& words, const std::string& key, float size = 1.0f);
+    // `size` is 1, or a little more for a button that asks for attention.
+    void Show(const SRect& rect, EPillLook look, const std::string& words, float size = 1.0f, const std::string& key = {});
     void Hide();
 
 private:
