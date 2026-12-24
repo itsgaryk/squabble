@@ -7,6 +7,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/XuiTypes.h"
 
 namespace ui {
@@ -229,8 +230,8 @@ CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::C
 int CInfoBar::HitHint(float x, float y) const {
     if (!mbButtons || !mbHints) return 0;
     if (std::fabs(y - (mSlide.RetLowerY() + kHintY)) > kHintHalfHeight + kHintMargin) return 0;
-    if (x <= kPreviousRight + kHintMargin) return -1;
-    return x >= kNextLeft - kHintMargin ? 1 : 0;
+    if (x <= kPreviousRight + kHintMargin - XBJam::RetButtonMargin()) return -1;
+    return x >= kNextLeft - kHintMargin + XBJam::RetButtonMargin() ? 1 : 0;
 }
 
 CInfoBar::~CInfoBar() {
@@ -346,12 +347,16 @@ void CInfoBar::Update(float dt, float stick) {
     const float y = mSlide.y, lower = mSlide.RetLowerY();
     const bool visible = y < kHiddenY;
     if (mapUpper[0]) {
-        const float x[] = {640.0f, 0.0f, 1280.0f, 200.0f, 1060.0f};
+        const float margin = XBJam::RetViewMargin(), width = static_cast<float>(XBJam::RetViewWidth());
+        const float x[] = {640.0f, -margin, 1280.0f + margin, 200.0f, 1060.0f};
+        mapUpper[0]->SetScale(XBJam::Vec2{width, 1.0f});
+        for (int i : {1, 2}) mapUpper[i]->SetScale(XBJam::Vec2{200.0f + margin, 1.0f});
+        mapLower[0]->SetScale(XBJam::Vec2{width, 1.0f});
         for (int i = 0; i < 5; ++i) {
             mapUpper[i]->SetPosition(XBJam::Vec2{x[i], y - 20.0f});
             mapUpper[i]->SetVisible(visible);
         }
-        const float lx[] = {0.0f, 0.0f, 939.0f};
+        const float lx[] = {-margin, -margin, 939.0f + margin};
         for (int i = 0; i < 3; ++i) {
             mapLower[i]->SetPosition(XBJam::Vec2{lx[i], lower});
             mapLower[i]->SetVisible(visible);
@@ -376,8 +381,9 @@ void CInfoBar::Update(float dt, float stick) {
     if (!mpcPrevious) return;
     if (mbHints && mbButtons) {
         const float top = lower + kHintY - kHintHalfHeight, bottom = lower + kHintY + kHintHalfHeight;
-        mpcPrevious->Show({kHintEdge, top, kPreviousRight, bottom}, EPillLook::Bar, WithoutPadButtons(mPreviousHint), "");
-        mpcNext->Show({kNextLeft, top, 1280.0f - kHintEdge, bottom}, EPillLook::Bar, WithoutPadButtons(mNextHint), "");
+        const float m = XBJam::RetButtonMargin();
+        mpcPrevious->Show({kHintEdge - m, top, kPreviousRight - m, bottom}, EPillLook::Bar, WithoutPadButtons(mPreviousHint), "");
+        mpcNext->Show({kNextLeft + m, top, 1280.0f - kHintEdge + m, bottom}, EPillLook::Bar, WithoutPadButtons(mNextHint), "");
     } else {
         mpcPrevious->Hide();
         mpcNext->Hide();

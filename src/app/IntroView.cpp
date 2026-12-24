@@ -10,6 +10,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/XuiTypes.h"
 
 namespace app {
@@ -74,6 +75,8 @@ struct CIntroView::SImpl {
     XBJam::CTexture* people = nullptr;
     std::vector<XBJam::CSprite*> frame;    // the white sheets and black border
     std::vector<XBJam::CSprite*> logos;    // the current stage's pictures
+    XBJam::CSprite* leftEdge = nullptr;
+    XBJam::CSprite* rightEdge = nullptr;
     XBJam::CSprite* fade = nullptr;        // +0x90
     std::vector<SPerson> crowd;
     float startX[5] = {};
@@ -137,13 +140,21 @@ struct CIntroView::SImpl {
         tree->SetDepth(kTreeDepth);
         loading = rm.TextureManager().LoadTexture("Textures/Loading.xbjampack");
         people = rm.TextureManager().LoadTexture("Textures/Loading2.xbjampack");
-        Block(0, 0, 1280, 720, 101, 1);
-        Block(0, 0, 40, 720, 0, 0);
-        Block(1240, 0, 40, 720, 0, 0);
-        Block(0, 0, 1280, 40, 0, 0);
-        Block(0, 680, 1280, 40, 0, 0);
-        fade = Block(0, 0, 1280, 720, 1, 1);
+        const float left = -XBJam::kWidestMargin, wide = static_cast<float>(XBJam::kWidestView);
+        Block(left, 0, wide, 720, 101, 1);
+        leftEdge = Block(0, 0, 40, 720, 0, 0);
+        rightEdge = Block(1240, 0, 40, 720, 0, 0);
+        Block(left, 0, wide, 40, 0, 0);
+        Block(left, 680, wide, 40, 0, 0);
+        fade = Block(left, 0, wide, 720, 1, 1);
+        PlaceEdges();
         ShowPublishers();
+    }
+
+    // KEEP(wide-screen): the black border goes around a wider view.
+    void PlaceEdges() {
+        leftEdge->SetPosition(XBJam::Vec2{-XBJam::RetViewMargin(), 0});
+        rightEdge->SetPosition(XBJam::Vec2{1240 + XBJam::RetViewMargin(), 0});
     }
 
     // 0x821c5808
@@ -242,6 +253,7 @@ struct CIntroView::SImpl {
     // 0x821c6c30: people lean in from the edges, the corners turned to face in.
     void Spawn(int count) {
         const float scale = build * 0.1f * 1.5f + 0.1f;
+        const float left = -XBJam::RetViewMargin(), right = 1280 + XBJam::RetViewMargin();
         for (int n = 0; n < count; ++n) {
             XBJam::Vec2 at{0, 0};
             float turn = 0.0f;
@@ -249,10 +261,10 @@ struct CIntroView::SImpl {
                 int next = Rand(3);
                 for (int again = 0; next == side && again < 16; ++again) next = Rand(3);
                 side = next;
-                if (side == 1) at = {RandFloat(1280), 680}, turn = 0.0f;
-                else if (side == 0) at = {RandFloat(1280), 40}, turn = kFromTop;
-                else if (side == 2) at = {1240, RandFloat(720)}, turn = kFromRight;
-                else at = {40, RandFloat(720)}, turn = kFromLeft;
+                if (side == 1) at = {left + RandFloat(right - left), 680}, turn = 0.0f;
+                else if (side == 0) at = {left + RandFloat(right - left), 40}, turn = kFromTop;
+                else if (side == 2) at = {right - 40, RandFloat(720)}, turn = kFromRight;
+                else at = {left + 40, RandFloat(720)}, turn = kFromLeft;
                 const float apart = count == 20 ? 50.0f : 100.0f;
                 if (std::none_of(crowd.begin(), crowd.end(), [&](const SPerson& p) {
                         return std::hypot(p.position.x - at.x, p.position.y - at.y) < apart;
@@ -261,10 +273,10 @@ struct CIntroView::SImpl {
             }
             const float reach = scale * 100.0f;
             const auto near = [&](float x, float y) { return std::hypot(at.x - x, at.y - y) < reach; };
-            if (near(0, 0)) turn = kTopLeft;
-            else if (near(1280, 0)) turn = kTopRight;
-            else if (near(1280, 720)) turn = kBottomRight;
-            else if (near(0, 720)) turn = kBottomLeft;
+            if (near(left, 0)) turn = kTopLeft;
+            else if (near(right, 0)) turn = kTopRight;
+            else if (near(right, 720)) turn = kBottomRight;
+            else if (near(left, 720)) turn = kBottomLeft;
             AddPerson(scale, turn, at);
         }
     }
@@ -420,6 +432,7 @@ struct CIntroView::SImpl {
     void Update(float dt) {
         if (stage == EStage::Done) return;
         step = dt;
+        PlaceEdges();
         t += dt;
         switch (stage) {
         case EStage::Publishers:

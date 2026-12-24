@@ -82,6 +82,7 @@ private:
     XBJam::CBitmapText* mpToggle = nullptr;
     XBJam::CBitmapText* mpContinue = nullptr;
     std::unique_ptr<CButtonPill> mpcToggle, mpcContinue;
+    SRect mToggleRect;
     CEntityText* mpWinner = nullptr;
     int miBuilt = 0;  // rows made, one a frame; then the page is filled
     int miPage = 0;

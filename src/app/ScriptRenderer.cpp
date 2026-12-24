@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "render/Viewport.h"
+
 namespace app {
 
 CScriptRenderer::~CScriptRenderer() {
@@ -64,12 +66,31 @@ void CScriptRenderer::SetText(NodeId id, std::string_view utf8Text) {
     it->second.text->SetText(std::string(utf8Text));
 }
 
+// KEEP(wide-screen): a panel as wide as the original's screen covers a wider view too, and waits outside it.
+void CScriptRenderer::Place(const SNode& node) {
+    XBJam::Vec2 position = node.position, scale = node.scale;
+    if (node.sprite && scale.x == static_cast<float>(XBJam::kLogicalWidth)) {
+        const float centre = 0.5f * static_cast<float>(XBJam::kLogicalWidth);
+        const float wider = static_cast<float>(XBJam::kWidestView) / static_cast<float>(XBJam::kLogicalWidth);
+        position.x = centre + (position.x - centre) * wider;
+        scale.x *= wider;
+    }
+    node.Object()->SetPosition(position);
+    node.Object()->SetScale(scale);
+}
+
 void CScriptRenderer::SetPosition(NodeId id, float x, float y) {
-    if (XBJam::CRenderObject* o = Find(id)) o->SetPosition(XBJam::Vec2{x, y});
+    auto it = mNodes.find(id);
+    if (it == mNodes.end()) return;
+    it->second.position = XBJam::Vec2{x, y};
+    Place(it->second);
 }
 
 void CScriptRenderer::SetScale(NodeId id, float x, float y) {
-    if (XBJam::CRenderObject* o = Find(id)) o->SetScale(XBJam::Vec2{x, y});
+    auto it = mNodes.find(id);
+    if (it == mNodes.end()) return;
+    it->second.scale = XBJam::Vec2{x, y};
+    Place(it->second);
 }
 
 void CScriptRenderer::SetRotation(NodeId id, float radians) {

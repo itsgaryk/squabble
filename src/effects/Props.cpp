@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "render/Viewport.h"
+
 namespace effects {
 namespace {
 
@@ -384,10 +386,10 @@ CSpotlight::CSpotlight() : mpRenderer(Context().renderer), mpGroup(Context().ren
         mSprites.push_back(s);
     };
     add(0x2d, {0, 0}, {0.5f, 0.5f}, {1.0f, 0.75f});
-    add(0xb4, {0, -36}, {0.5f, 1.0f}, {2560.0f, 960.0f});
-    add(0xb4, {0, 36}, {0.5f, 0.0f}, {2560.0f, 960.0f});
-    add(0xb4, {-48, 0}, {1.0f, 0.5f}, {1280.0f, 72.0f});
-    add(0xb4, {48, 0}, {0.0f, 0.5f}, {1280.0f, 72.0f});
+    add(0xb4, {0, -36}, {0.5f, 1.0f}, {2.0f * XBJam::kWidestView, 960.0f});
+    add(0xb4, {0, 36}, {0.5f, 0.0f}, {2.0f * XBJam::kWidestView, 960.0f});
+    add(0xb4, {-48, 0}, {1.0f, 0.5f}, {float(XBJam::kWidestView), 72.0f});
+    add(0xb4, {48, 0}, {0.0f, 0.5f}, {float(XBJam::kWidestView), 72.0f});
     mpGroup->SetVisible(false);
 }
 

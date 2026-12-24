@@ -39,11 +39,13 @@ private:
     struct SNode {
         XBJam::CSprite* sprite = nullptr;
         XBJam::CBitmapText* text = nullptr;
+        XBJam::Vec2 position{0, 0}, scale{1, 1};  // as the script gave them
         XBJam::CRenderObject* Object() const {
             return sprite ? static_cast<XBJam::CRenderObject*>(sprite) : static_cast<XBJam::CRenderObject*>(text);
         }
     };
     XBJam::CRenderObject* Find(NodeId node) const;
+    static void Place(const SNode& node);
 
     XBJam::CRenderManager& mManager;
     std::unordered_map<NodeId, SNode> mNodes;

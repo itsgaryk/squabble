@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "render/Viewport.h"
 #include "support/Check.h"
 #include "ui/AvatarHud.h"
 #include "ui/ButtonPill.h"
@@ -24,6 +25,11 @@ TEST(PointerWindowToLogical) {
     CHECK(pointer::WindowToLogical(0.5f, 0.5f, 800, 800, x, y));
     CHECK(x > 639.9f && x < 640.1f && y > 359.9f && y < 360.1f);
     CHECK(!pointer::WindowToLogical(0.5f, 0.01f, 800, 800, x, y));
+    // docs/DIFFERENCES.md, wide-screen: a phone's edges are beyond the original's screen.
+    CHECK(pointer::WindowToLogical(0.0f, 0.5f, 2400, 1080, x, y));
+    CHECK(x < -159.9f && x > -160.1f);
+    CHECK(pointer::WindowToLogical(1.0f, 0.5f, 2400, 1080, x, y));
+    CHECK(x > 1439.9f && x < 1440.1f);
 }
 
 TEST(PointerHitTerritory) {
@@ -117,7 +123,7 @@ void CheckButtons(const SHudModel& m, size_t count) {
     CHECK_EQ(buttons.size(), count);
     for (const SCornerButton& b : buttons) {
         const SRect& r = b.rect;
-        CHECK(r.x0 >= 0 && r.y0 >= 0 && r.x1 <= 1280 && r.y1 <= 720);
+        CHECK(r.x0 >= -XBJam::RetButtonMargin() && r.y0 >= 0 && r.x1 <= 1280 + XBJam::RetButtonMargin() && r.y1 <= 720);
         if (b.action != pointer::EPrompt::Pause) CHECK(r.y1 - r.y0 >= 81.0f);  // 44 of the 390 points of a phone
         CHECK(pointer::HitPrompt(m, r.x0 + 1, r.y0 + 1) == b.action);
         CHECK(pointer::HitPrompt(m, r.x1 - 1, r.y1 - 1) == b.action);
@@ -172,6 +178,25 @@ TEST(CornerButtonsOfAQuarrel) {
     }
     m.watching = m.playPalTalks = true;
     CheckButtons(m, 1);
+}
+
+// docs/DIFFERENCES.md, wide-screen.
+TEST(CornerButtonsInAWideView) {
+    SHudModel m;
+    m.controls = XBJam::EInputKind::Touch;
+    m.visible = m.quarrel = m.promptPause = m.quarrelPrompts = true;
+    const SRect submit = ButtonFor(m, pointer::EPrompt::SubmitWord), clear = ButtonFor(m, pointer::EPrompt::Backspace);
+    const SRect pause = ButtonFor(m, pointer::EPrompt::Pause);
+    XBJam::SetViewWidth(1600);
+    CheckButtons(m, 5);
+    CHECK_EQ(ButtonFor(m, pointer::EPrompt::SubmitWord).x0, submit.x0 + 160.0f);
+    CHECK_EQ(ButtonFor(m, pointer::EPrompt::Backspace).x0, clear.x0 - 160.0f);
+    CHECK_EQ(ButtonFor(m, pointer::EPrompt::Pause).x0, pause.x0 - 160.0f);
+    XBJam::SetSafeInset(90, 2400, 1080);  // they stay clear of a camera at the side
+    CheckButtons(m, 5);
+    CHECK_EQ(ButtonFor(m, pointer::EPrompt::SubmitWord).x0, submit.x0 + 100.0f);
+    XBJam::SetSafeInset(0, 2400, 1080);
+    XBJam::SetViewWidth(XBJam::kLogicalWidth);
 }
 
 TEST(TransferArrowsTakePresses) {

@@ -22,6 +22,7 @@ struct SRect {
     bool Contains(float x, float y, float margin = 0.0f) const {
         return x >= x0 - margin && x <= x1 + margin && y >= y0 - margin && y <= y1 + margin;
     }
+    SRect Moved(float x) const { return {x0 + x, y0, x1 + x, y1}; }
     bool operator==(const SRect&) const = default;
 };
 

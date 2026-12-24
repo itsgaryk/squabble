@@ -5,6 +5,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/AchievementsScene.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
@@ -170,9 +171,9 @@ void CMainMenuScene::OnInit() {
         mpcVersion->SetVisible(false);
         XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
         mpcBackground = rm->CreateSprite(FrontEnd().RetTree(), general, 0xb4);
-        mpcBackground->SetPosition(XBJam::Vec2{0.0f, 0.0f});
+        mpcBackground->SetPosition(XBJam::Vec2{-XBJam::kWidestMargin, 0.0f});
         mpcBackground->SetAnchor(XBJam::Vec2{0.0f, 0.0f});
-        mpcBackground->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+        mpcBackground->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 720.0f});
         mpcBackground->SetDepth(0x56);
         std::string word, meaning;
         if (Services().RetWordOfTheDay(&word, &meaning)) {

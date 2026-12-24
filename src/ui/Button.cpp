@@ -8,6 +8,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/FrontEndServices.h"
 #include "ui/XuiTypes.h"
 
@@ -392,6 +393,7 @@ SRect CMenuButton::RetRect() const {
         return {mfX - 0.5f * mfWidth, mfY - 0.5f * mfHeight, mfX + 0.5f * mfWidth, mfY + 0.5f * mfHeight};
     if (meFooter == EFooter::Hidden) return {};
     SRect r = meFooter == EFooter::Back ? kBackRect : meFooter == EFooter::Main ? kMainRect : kExtraRect;
+    if (meFooter == EFooter::Back) r = r.Moved(-XBJam::RetButtonMargin());
     // It slides in and out with the prompt. The prompts that leave for the left pass under the screen
     // instead, where they do not cross the Back button.
     float x = mfX - mfBaseX, y = mfY - mfBaseY;

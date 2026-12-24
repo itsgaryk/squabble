@@ -6,6 +6,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/Scene.h"
 
 namespace ui {
@@ -239,11 +240,13 @@ void CFrontEnd::UpdateBackdrop(float dt) {
     if (rm && mpcTree && !mpcSheet) {
         XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
         mpcSheet = rm->CreateSprite(mpcTree, general, 0xb4);
-        mpcSheet->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+        mpcSheet->SetPosition(XBJam::Vec2{-XBJam::kWidestMargin, 0.0f});
+        mpcSheet->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 720.0f});
         mpcSheet->SetDepth(0x75);
     }
     if (mpcSheet) mpcSheet->SetVisible(!mChain.empty() && mChain.front()->file != "GamePlayScene.xur");
     if (!mpcBackdrop || !mpcBackdrop->RetVisible()) return;
+    mpcBackdrop->SetScale(XBJam::Vec2{4.0f * float(XBJam::RetViewWidth()) / 1280.0f, 4.0f});
     const bool shown = meBackdrop != EBackdrop::None;
     mfBackdropAlpha = std::clamp(mfBackdropAlpha + (shown ? 2.0f : -2.0f) * dt, 0.0f, 1.0f);
     mpcBackdrop->SetOpacity(mfBackdropAlpha);

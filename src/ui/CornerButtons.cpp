@@ -5,6 +5,7 @@
 
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
+#include "render/Viewport.h"
 #include "ui/FrontEndServices.h"
 #include "ui/HudCanvas.h"
 
@@ -37,7 +38,9 @@ constexpr float kPulseSpeed = 6.0f, kPulseSize = 0.06f, kHoverSize = 1.04f;
 
 }  // namespace
 
-std::vector<SCornerButton> RetCornerButtons(const SHudModel& m) {
+namespace {
+
+std::vector<SCornerButton> RetButtonsOnScreen(const SHudModel& m) {
     std::vector<SCornerButton> out;
     if (!m.visible || m.controls == XBJam::EInputKind::Pad) return out;
     if (m.promptPause) out.push_back({EPrompt::Pause, kPause});
@@ -76,10 +79,22 @@ std::vector<SCornerButton> RetCornerButtons(const SHudModel& m) {
     return out;
 }
 
+}  // namespace
+
+std::vector<SCornerButton> RetCornerButtons(const SHudModel& m) {
+    std::vector<SCornerButton> out = RetButtonsOnScreen(m);
+    // KEEP(wide-screen): they stay at the edges of a wider view.
+    for (SCornerButton& b : out) {
+        if (b.rect.x0 >= kRight) b.rect = b.rect.Moved(XBJam::RetButtonMargin());
+        else if (b.rect.x1 <= kLeftEnd) b.rect = b.rect.Moved(-XBJam::RetButtonMargin());
+    }
+    return out;
+}
+
 float RetShiftForWord(const SHudModel& m, float shift) {
     if (m.controls == XBJam::EInputKind::Pad || !m.quarrel || m.cardTargets.empty())
         return 0.0f;
-    return std::max(kFirstCardX - (m.cardTargets.front().x - shift), 0.0f);
+    return std::max(kFirstCardX - XBJam::RetButtonMargin() - (m.cardTargets.front().x - shift), 0.0f);
 }
 
 CCornerButtons::CCornerButtons(IFrontEndServices& services, XBJam::CRenderManager* rm, XBJam::CRenderTree* tree)
@@ -90,7 +105,6 @@ CCornerButtons::CCornerButtons(IFrontEndServices& services, XBJam::CRenderManage
     mpPause = mpRM->CreateSprite(tree, mpRM->TextureManager().LoadTexture("Textures/General.xbjampack"), kPauseFrame);
     mpPause->SetAnchor(XBJam::Vec2{0.5f, 0.5f});
     mpPause->SetDepth(kPromptDepth);
-    mpPause->SetPosition(XBJam::Vec2{(kPause.x0 + kPause.x1) * 0.5f, (kPause.y0 + kPause.y1) * 0.5f});
     mpPause->SetVisible(false);
 }
 
@@ -111,6 +125,7 @@ void CCornerButtons::Sync(const SHudModel& m, float dt) {
         if (b.action == EPrompt::EndTurn && m.promptEndTurnCentre) size += kPulseSize * std::fabs(std::sin(mfPulse));
         if (b.action == EPrompt::Pause) {
             pause = true;
+            mpPause->SetPosition(XBJam::Vec2{(b.rect.x0 + b.rect.x1) * 0.5f, (b.rect.y0 + b.rect.y1) * 0.5f});
             mpPause->SetScale(XBJam::Vec2{kPauseScale * size, kPauseScale * size});
         } else if (used < mPills.size()) {
             mPills[used++]->Show(b.rect, b.look, text(b.words), keys ? text(b.key) : std::string(), size);

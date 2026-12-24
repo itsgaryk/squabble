@@ -40,15 +40,11 @@ bool InPromptRow(float x, float y, float rowY) {
 
 bool WindowToLogical(float nx, float ny, int windowWidth, int windowHeight, float& x, float& y) {
     const float w = static_cast<float>(std::max(windowWidth, 1)), h = static_cast<float>(std::max(windowHeight, 1));
-    float boxW = w, boxH = w / XBJam::kLogicalAspect;
-    if (boxH > h) {
-        boxH = h;
-        boxW = h * XBJam::kLogicalAspect;
-    }
-    const float left = 0.5f * (w - boxW), top = 0.5f * (h - boxH);
-    x = (nx * w - left) / boxW * XBJam::kLogicalWidth;
-    y = (ny * h - top) / boxH * XBJam::kLogicalHeight;
-    return x >= 0.0f && x <= XBJam::kLogicalWidth && y >= 0.0f && y <= XBJam::kLogicalHeight;
+    const float view = static_cast<float>(XBJam::ComputeViewWidth(windowWidth, windowHeight));
+    const float scale = std::max(view / w, XBJam::kLogicalHeight / h);  // logical pixels to one of the window's
+    x = (nx - 0.5f) * w * scale + 0.5f * XBJam::kLogicalWidth;
+    y = (ny - 0.5f) * h * scale + 0.5f * XBJam::kLogicalHeight;
+    return std::fabs(x - 0.5f * XBJam::kLogicalWidth) <= 0.5f * view && y >= 0.0f && y <= XBJam::kLogicalHeight;
 }
 
 int HitTerritory(const std::vector<SHudTerritory>& territories, float x, float y, float radius) {
