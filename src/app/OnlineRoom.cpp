@@ -54,6 +54,7 @@ struct SChoice {
     int map = 0;  // ui::LevelNameForMap
     int players = 2;
     std::string level;  // named on the command line
+    bool battleForOrder = false;
 };
 
 SRoom& R() {
@@ -117,10 +118,15 @@ void Enter(online::CSession::SRoomKey room) {
                                                    CGameGlobals::RetWordList(), MakeArtificialPlayer);
 }
 
+bool RetMayChange() {
+    const SRoom& r = R();
+    return r.session && r.session->RetIsHost() && r.session->RetState() == online::ESessionState::Lobby;
+}
+
 bool SetMatch() {
     const SChoice& c = Choice();
     return R().session->SetMatch(c.level.empty() ? ui::LevelNameForMap(c.map, c.players) : c.level,
-                                 R().computerPlayers, c.players);
+                                 R().computerPlayers, c.players, c.battleForOrder);
 }
 
 void Tell(const char* title, const char* text, const std::string& name) {
@@ -193,11 +199,13 @@ void COnlineRoom::SetServer(const std::string& url) {
     else Choice().server = address;
 }
 
-void COnlineRoom::Create(const std::string& level, int players, int people, std::uint32_t seed) {
+void COnlineRoom::Create(const std::string& level, int players, int people, std::uint32_t seed,
+                         bool battleForOrder) {
     Enter({});
     SChoice& c = Choice();
     c.level = level;
     if (players > 0) c.players = players;
+    if (battleForOrder) c.battleForOrder = true;
     R().startWith = people;
     R().seed = seed;
 }
@@ -215,7 +223,7 @@ void COnlineRoom::Leave() {
 
 void COnlineRoom::ChangeMatch(int maps, int players) {
     const SRoom& r = R();
-    if (!r.session || !r.session->RetIsHost() || r.session->RetState() != online::ESessionState::Lobby) return;
+    if (!RetMayChange()) return;
     SChoice& c = Choice();
     c.level.clear();
     c.map = (c.map + maps) % 4;
@@ -223,6 +231,12 @@ void COnlineRoom::ChangeMatch(int maps, int players) {
     const int fewest = std::max(2, r.session->RetNumPeople());
     c.players += players;
     if (c.players > game::kMaxOwners) c.players = fewest;
+    SetMatch();
+}
+
+void COnlineRoom::ToggleOrder() {
+    if (!RetMayChange()) return;
+    Choice().battleForOrder = !Choice().battleForOrder;
     SetMatch();
 }
 
@@ -336,6 +350,7 @@ ui::SOnlineLobby COnlineRoom::RetLobby() {
     lobby.code = s.RetCode();
     lobby.host = s.RetIsHost();
     lobby.levelName = s.RetLobby().sLevel;
+    lobby.battleForOrder = s.RetLobby().bBattleForOrder;
     const game::CAIData& data = CGameGlobals::RetAIData();
     for (const online::SLobby::SPlace& p : s.RetLobby().aPlaces) {
         ui::SOnlineLobby::SPlayer player;

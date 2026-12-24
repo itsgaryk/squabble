@@ -65,7 +65,7 @@ public:
     virtual SQuarrelResult PlayQuarrel(CGame& game, int iFrom, int iTo) = 0;
     // One word per owner in aiOwners (word and time); CGame fills the
     // multipliers and ranks them. bSuddenDeath: the word quarrel of the
-    // SuddenDeath state. Otherwise ForceWinner wants a word of up to eight
+    // SuddenDeath state. Otherwise the battle for the order of play, or ForceWinner, wants a word of up to eight
     // letters from each computer player. The default answers nothing.
     virtual std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame& game,
                                                             const std::vector<int>& aiOwners,
@@ -76,6 +76,9 @@ public:
 struct SGameOptions {
     bool bStorm = false;            // starting troops fill to 8 (AddLittlePerson(1))
     bool bKeepOrder = false;        // AIData.SetPlayerOrder (0x82170ba8): play in the order given
+    // KEEP(order-battle): all the players make a word before the first turn, and the best plays first. The
+    // original has the state (WhoGoesFirstCeremony) and scripts for it, but never goes there.
+    bool bBattleForOrder = false;
     int iLocalOwner = kNoOwner;     // the local (human) player (0x821a2348)
     bool bLocalMultiplayer = false;  // 0x8284b6a1: losing a local player does not end the game
     // An online match (src/online), which several people play, each on a copy of the game. iLocalOwner is
@@ -281,6 +284,7 @@ private:
     EGameState SelectingTarget(IGameController& controller);
     EGameState Transfer(IGameController& controller);
     void PlaySuddenDeath(IGameController& controller);
+    void PlayForOrder(IGameController& controller);
     void EvaluateChallenge();
     // 0x82193130: a state change, diverted to TutorialSuspend when the
     // tutorial asked to stop before eNext.

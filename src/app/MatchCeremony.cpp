@@ -101,6 +101,17 @@ void QueueLevelResult(const game::CGame& g) {
 constexpr float kFadeIn = 0.5f;         // 0x82002528: StartGame fades in from black (+0x2ec)
 constexpr float kWipedOutWait = 0.25f;  // +0x378
 
+// The last one lands first, as in Ceremony_WhoGoesFirstResults.
+constexpr float kBeforeLanding = 0.5f, kLandingStep = 0.7f, kAfterLanding = 1.0f;
+
+void StartLanding(const game::CGame& g) {
+    SHost& h = H();
+    if (!h.setup.ceremonies) return;
+    h.badgesToLand = g.RetNumPlayers();
+    h.nextLanding = kBeforeLanding;
+    h.delay = kBeforeLanding + kLandingStep * static_cast<float>(h.badgesToLand) + kAfterLanding;
+}
+
 void WipedOutCeremony(const game::CGame& g) {
     int survivors = 0;
     for (const int owner : g.RetPlayerOrder())
@@ -115,6 +126,13 @@ void WipedOutCeremony(const game::CGame& g) {
 }
 
 }  // namespace
+
+void UpdateLanding(float dt) {
+    SHost& h = H();
+    if (h.badgesToLand == 0 || (h.nextLanding -= dt) > 0.0f) return;
+    CGameGlobals::RetGameHost().StartAvatarAction(h.badgesToLand--, 3);
+    h.nextLanding += kLandingStep;
+}
 
 void StartStateCeremony(game::EGameState prev, game::EGameState next) {
     SHost& h = H();
@@ -133,7 +151,12 @@ void StartStateCeremony(game::EGameState prev, game::EGameState next) {
         if (h.setup.tutorial) h.tutorialThread = CGameGlobals::StartScriptThread("Tutorial_Script");
         else RunCeremony(StartGameCeremony(g));
         break;
-    case E::WhoGoesFirst: RunCeremony("Ceremony_WhoGoesFirstResults"); break;
+    case E::WhoGoesFirstCeremony: RunCeremony("Ceremony_WhoGoesFirst"); break;
+    case E::WhoGoesFirst:
+        // The script lets chance decide, for all to see: the badges circle before they land.
+        if (prev == E::WhoGoesFirstCeremony) StartLanding(g);
+        else RunCeremony("Ceremony_WhoGoesFirstResults");
+        break;
     case E::LevelAssemble: RunCeremony("Ceremony_LevelAssemble"); break;
     case E::SuddenDeathCeremony: RunCeremony("Ceremony_SuddenDeathStart"); break;
     case E::SuddenDeathResults: RunCeremony("Ceremony_SuddenDeathResults"); break;

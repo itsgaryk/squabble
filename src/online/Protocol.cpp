@@ -39,6 +39,7 @@ struct SEventWriter {
         }
         w.Indices(e.aiPositions);
         w.Indices(e.aiOrder);
+        w.Byte(e.bBattleForOrder ? 1 : 0);
         w.Long(e.uLooks);
     }
     void operator()(const SMoveEvent& e) {
@@ -83,6 +84,7 @@ void Read(CReader& r, SStartEvent& e) {
     }
     e.aiPositions = r.Owners();
     e.aiOrder = r.Owners();
+    e.bBattleForOrder = r.Bool();
     e.uLooks = r.Long();
 }
 void Read(CReader& r, SMoveEvent& e) {

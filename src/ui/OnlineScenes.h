@@ -70,10 +70,11 @@ private:
     bool mbJoin = false;  // the next Update goes on
 };
 
-// The waiting room: the code, the map and who is there. The host chooses the map and how many play, and starts.
+// The waiting room: the code, the map and who is there. The host chooses the map, how many play
+// and how the order of play is decided, and starts.
 class CGameLobbyScene : public CXuiScene {
 public:
-    enum { Button_Start, Button_Map, Button_Players, Button_Copy, Footer_Select, Footer_Back, kNumButtons };
+    enum { Button_Start, Button_Map, Button_Players, Button_Order, Button_Copy, Footer_Select, Footer_Back, kNumButtons };
 
     using CXuiScene::CXuiScene;
     ~CGameLobbyScene() override;
@@ -108,6 +109,7 @@ private:
     XBJam::CSprite* mpcPreview = nullptr;
     XBJam::CBitmapText* mpcPreviewName = nullptr;
     XBJam::CBitmapText* mpcCode = nullptr;
+    XBJam::CBitmapText* mpcOrder = nullptr;  // for those who can't choose it
     XBJam::CBitmapText* mpcStatus = nullptr;
 };
 

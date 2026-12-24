@@ -272,17 +272,22 @@ void CJoinCodeScene::Update(float dt) {
 namespace {
 
 constexpr float kPreviewX = 250.0f, kPreviewY = 310.0f, kPreviewScale = 1.2f;
-constexpr float kPlayerFirstX = 200.0f, kPlayerSpacing = 173.0f, kPlayerY = 525.0f, kPlayerScale = 0.7f;
+constexpr float kPlayerFirstX = 200.0f, kPlayerSpacing = 173.0f, kPlayerY = 537.0f, kPlayerScale = 0.7f;
 constexpr float kNameOffset = -75.0f;  // CGameReadyScene's
 constexpr float kButtonsX = 575.0f;
-constexpr float kStatusY = 588.0f, kStatusWidth = 800.0f;
+constexpr float kStatusY = 598.0f, kStatusWidth = 800.0f;
+constexpr float kPreviewNameWidth = 300.0f;  // clear of the buttons
 constexpr int kPreviewDepth = 0x21, kTextDepth = 0x11;
 
+constexpr float kButtonsFirstY = 246.0f, kButtonsSpacing = 49.0f;
+#define OPTION(row, key, up, down, tip) \
+    {kButtonsX, kButtonsFirstY + kButtonsSpacing * (row), 330, 46, 5, key, up, down, -1, -1, true, 0, tip}
 constexpr SButtonDef kLobbyButtons[CGameLobbyScene::kNumButtons] = {
-    {kButtonsX, 245, 330, 48, 5, "Squabble_Online_Start", 3, 1, -1, -1, true, 0, "Squabble_Online_Start_PlayPal"},
-    {kButtonsX, 300, 330, 48, 5, "", 0, 2, -1, -1, true, 0, "Squabble_Online_Map_PlayPal"},
-    {kButtonsX, 355, 330, 48, 5, "", 1, 3, -1, -1, true, 0, "Squabble_Online_Players_PlayPal"},
-    {kButtonsX, 410, 330, 48, 5, "Squabble_Online_Copy", 2, 0, -1, -1, true, 0, "Squabble_Online_Copy_PlayPal"},
+    OPTION(0, "Squabble_Online_Start", 4, 1, "Squabble_Online_Start_PlayPal"),
+    OPTION(1, "", 0, 2, "Squabble_Online_Map_PlayPal"),
+    OPTION(2, "", 1, 3, "Squabble_Online_Players_PlayPal"),
+    OPTION(3, "", 2, 4, "Squabble_Online_Order_PlayPal"),
+    OPTION(4, "Squabble_Online_Copy", 3, 0, "Squabble_Online_Copy_PlayPal"),
     FOOTER(150, "Option_Select"),
     FOOTER(350, "Option_Back"),
 };
@@ -311,6 +316,7 @@ XBJam::CBitmapText* MakeText(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree
 }  // namespace
 
 #undef FOOTER
+#undef OPTION
 
 CGameLobbyScene::~CGameLobbyScene() { DestroySprites(); }
 
@@ -333,7 +339,8 @@ void CGameLobbyScene::OnInit() {
         mpcPreview->SetVisible(false);
         XBJam::CBitmapFont* font = Services().RetMenuFont();
         mpcPreviewName = MakeText(rm, tree, font, kPreviewX, kPreviewY + kNameOffset * kPreviewScale, 0.4f);
-        mpcCode = MakeText(rm, tree, font, kButtonsX, 188.0f, 0.6f);
+        mpcCode = MakeText(rm, tree, font, kButtonsX, 174.0f, 0.6f);
+        mpcOrder = MakeText(rm, tree, font, kButtonsX, kButtonsFirstY + kButtonsSpacing * static_cast<float>(Button_Order), 0.4f);
         mpcStatus = MakeText(rm, tree, font, 460.0f, kStatusY, 0.4f);
         for (int i = 0; i < 4; ++i) {
             const float x = kPlayerFirstX + static_cast<float>(i) * kPlayerSpacing;
@@ -356,7 +363,7 @@ void CGameLobbyScene::DestroySprites() {
     if (!rm || !mbHasSprites) return;
     mbHasSprites = false;
     rm->DestroySprite(mpcPreview);
-    for (XBJam::CBitmapText* text : {mpcPreviewName, mpcCode, mpcStatus}) rm->DestroyBitmapText(text);
+    for (XBJam::CBitmapText* text : {mpcPreviewName, mpcCode, mpcOrder, mpcStatus}) rm->DestroyBitmapText(text);
     for (SPlayer& p : maPlayers) {
         rm->DestroySprite(p.ring);
         rm->DestroyBitmapText(p.name);
@@ -398,13 +405,14 @@ void CGameLobbyScene::Refresh() {
         std::count_if(mLobby.players.begin(), mLobby.players.end(), [](const SOnlineLobby::SPlayer& p) { return p.person; }));
     const int players = static_cast<int>(mLobby.players.size());
 
-    const bool offered[] = {host && people > 1, host, host, waiting};
+    const bool offered[] = {host && people > 1, host, host, host, waiting};
     for (int i = Button_Start; i <= Button_Copy; ++i) Offer(i, offered[i]);
+    constexpr int kOptions = Button_Copy + 1;
     // Up and down pass over what is not offered.
     for (int i = Button_Start; i <= Button_Copy; ++i) {
         int up = i, down = i;
-        do up = (up + 3) % 4; while (up != i && !offered[up]);
-        do down = (down + 1) % 4; while (down != i && !offered[down]);
+        do up = (up + kOptions - 1) % kOptions; while (up != i && !offered[up]);
+        do down = (down + 1) % kOptions; while (down != i && !offered[down]);
         RetButton(i)->SetNavigation(up, down, -1, -1);
     }
     const int focused = RetButtonIndex(RetFocusedButton());
@@ -413,7 +421,11 @@ void CGameLobbyScene::Refresh() {
 
     // "Q1_Forest_3Player" by its picture on the map wheel.
     const std::string map = text((mLobby.levelName + ".txt").c_str());
+    const std::string order =
+        Fill(text("Squabble_Online_Order"),
+             text(mLobby.battleForOrder ? "Squabble_Online_OrderBattle" : "Squabble_Online_OrderRandom"));
     if (host) {
+        RetButton(Button_Order)->SetText(order, 320.0f);
         RetButton(Button_Map)->SetText(Fill(text("Squabble_Online_Map"), map), 320.0f);
         RetButton(Button_Players)->SetText(Fill(text("Squabble_Online_Players"), std::to_string(players)), 320.0f);
     }
@@ -437,6 +449,8 @@ void CGameLobbyScene::Refresh() {
     const bool room = mbShown && waiting;
     mpcCode->SetText(Fill(text("Squabble_Online_Code"), mLobby.code));
     mpcCode->SetVisible(room);
+    mpcOrder->SetText(order);
+    mpcOrder->SetVisible(room && !host && !mLobby.players.empty());
     mpcStatus->SetText(msStatus);
     const float statusScale = std::min(0.4f, kStatusWidth / std::max(mpcStatus->RetTextSize().x, 1.0f));
     mpcStatus->SetScale(XBJam::Vec2{statusScale, statusScale});
@@ -446,6 +460,8 @@ void CGameLobbyScene::Refresh() {
     if (known) mpcPreview->SetFrame(frame);
     mpcPreview->SetVisible(room && known);
     mpcPreviewName->SetText(map);
+    const float nameScale = std::min(0.4f, kPreviewNameWidth / std::max(mpcPreviewName->RetTextSize().x, 1.0f));
+    mpcPreviewName->SetScale(XBJam::Vec2{nameScale, nameScale});
     mpcPreviewName->SetVisible(room && known);
     for (int i = 0; i < 4; ++i) {
         const bool shown = room && i < players;
@@ -483,6 +499,11 @@ bool CGameLobbyScene::HandlePress(CButton* button, int) {
             Services().PlaySound("Product_Option_Selected");
             Services().OnlineChange(RetButtonIndex(button) == Button_Map ? 1 : 0,
                                     RetButtonIndex(button) == Button_Players ? 1 : 0);
+            Refresh();
+            return true;
+        case Button_Order:
+            Services().PlaySound("Product_Option_Selected");
+            Services().OnlineToggleOrder();
             Refresh();
             return true;
         case Button_Copy:

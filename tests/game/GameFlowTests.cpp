@@ -377,7 +377,46 @@ TEST(SuddenDeathTieIsADraw) {
     CHECK_EQ(game.RetSuddenDeathPlaces()[1], 1);
 }
 
-// KEEP(automatic-order): no mode plays a word for it (0x82189590).
+// KEEP(order-battle)
+TEST(TheBestWordPlaysFirst) {
+    struct SWords : CScriptedController {
+        std::vector<SSuddenDeathEntry> entries;
+        std::vector<SSuddenDeathEntry> PlayMultiQuarrel(CGame&, const std::vector<int>& aiOwners, bool bSuddenDeath) override {
+            CHECK(!bSuddenDeath);
+            CHECK(aiOwners == std::vector<int>({0, 1, 2, 3}));
+            return entries;
+        }
+    };
+    const auto order = [](std::vector<std::pair<std::string, float>> words) {
+        CGame game;
+        game.Create(MakeRing(8, 4, 2));
+        game.SetPlayerOrder({3, 1, 0, 2});  // what was drawn
+        SGameOptions options;
+        options.bKeepOrder = options.bBattleForOrder = true;
+        game.SetOptions(options);
+        SWords c;
+        for (int i = 0; i < 4; ++i) {
+            SSuddenDeathEntry e;
+            e.iOwner = i;
+            e.sWord = words[static_cast<size_t>(i)].first;
+            e.fTime = words[static_cast<size_t>(i)].second;
+            c.entries.push_back(e);
+        }
+        game.StartGame();
+        CHECK(game.Update(c) == EGameState::WhoGoesFirstCeremony);
+        CHECK(game.Update(c) == EGameState::WhoGoesFirst);
+        CHECK_EQ(game.RetCurrentPlayer(), game.RetPlayerOrder()[0]);
+        CHECK(game.Update(c) == EGameState::LevelAssemble);
+        return game.RetPlayerOrder();
+    };
+    CHECK(order({{"at", 1}, {"quiz", 29}, {"", 30}, {"quit", 5}}) == std::vector<int>({1, 3, 0, 2}));
+    CHECK(order({{"tone", 9}, {"note", 8}, {"tone", 7.5f}, {"at", 1}}) == std::vector<int>({2, 1, 0, 3}));
+    // Equal in everything, or no words: as drawn.
+    CHECK(order({{"tone", 9}, {"at", 1}, {"note", 9}, {"", 2}}) == std::vector<int>({0, 2, 1, 3}));
+    CHECK(order({{"", 1}, {"", 2}, {"", 3}, {"", 4}}) == std::vector<int>({3, 1, 0, 2}));
+}
+
+// KEEP(automatic-order): without that battle no mode plays a word for it (0x82189590).
 TEST(OrderOfPlayIsAutomatic) {
     CRandom rng(11);
     CScriptedController c;

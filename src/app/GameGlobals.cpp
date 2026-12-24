@@ -421,8 +421,8 @@ void UpdateLevelView(float dt) {
             if (camera >= 0) s.levelCamera->SetState(camera, state == game::EGameState::StartTurn ? 100.0f : 0.0f);
             // 0x8218e4a8: what is behind these states is blurred, until the game is over.
             using E = game::EGameState;
-            if (state == E::SuddenDeath || state == E::GameReview) s.levelCamera->SetFocused(false);
-            else if (state == E::GameOver) s.levelCamera->SetFocused(true);
+            if (state == E::SuddenDeath || state == E::WhoGoesFirstCeremony || state == E::GameReview) s.levelCamera->SetFocused(false);
+            else if (state == E::GameOver || state == E::WhoGoesFirst) s.levelCamera->SetFocused(true);
         }
     }
     if (s.levelCamera) {
@@ -451,7 +451,7 @@ void UpdateAfterEntities(float dt) {
         const game::CGame* match = CMatchHost::RetGame();
         const game::EGameState state = match ? match->RetState() : game::EGameState::NoState;
         const bool starting = state == game::EGameState::WaitForGameStart || state == game::EGameState::StartGame ||
-                              state == game::EGameState::WhoGoesFirst;
+                              state == game::EGameState::WhoGoesFirstCeremony || state == game::EGameState::WhoGoesFirst;
         s.ambient.Update(dt, s.levelCamera ? s.levelCamera->RetState() : CGameCamera::kStrategic, starting);
     }
     if (s.intro) {

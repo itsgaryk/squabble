@@ -1,5 +1,6 @@
 // Tests of src/online: whole matches between a referee and several copies of the game, which only have the
 // bytes they send each other. Synthetic maps, words and personalities; no game data.
+#include <set>
 #include <algorithm>
 #include <memory>
 #include <string>
@@ -34,12 +35,14 @@ SMatchSettings MakeSettings(int players, int people, uint32_t seed) {
 }
 
 struct STable {
-    STable(int players, int people, uint32_t seed, std::vector<int> delays = {})
+    STable(int players, int people, uint32_t seed, std::vector<int> delays = {}, bool battle = false)
         : words(MakeDictionary()), referee(MakeData(words), words, MakePlayer) {
         for (int i = 0; i < people; ++i)
             this->people.push_back(std::make_unique<SPerson>(
                 MakeData(words), i, i < static_cast<int>(delays.size()) ? delays[i] : 0, seed * 31 + static_cast<uint32_t>(i)));
-        CHECK(referee.Start(MakeSettings(players, people, seed)));
+        SMatchSettings settings = MakeSettings(players, people, seed);
+        settings.bBattleForOrder = battle;
+        CHECK(referee.Start(settings));
     }
 
     void Step() {
@@ -186,6 +189,49 @@ TEST(EveryoneVotesForSuddenDeath) {
     for (int i = 0; i < 100; ++i) other.Step();
     CHECK_EQ(other.Count<SVoteEvent>(), 1);
     CHECK_EQ(other.Count<SSuddenDeathEvent>(), 0);
+}
+
+// KEEP(order-battle)
+TEST(TheBattleForTheOrderOfPlay) {
+    std::set<int> first;
+    for (int players = 2; players <= 4; ++players)
+        for (int people = 0; people <= players; ++people)
+            for (uint32_t seed = 1; seed <= 3; ++seed) {
+                STable table(players, people, seed * 100 + static_cast<uint32_t>(players * 10 + people), {0, 7, 2, 25}, true);
+                CHECK(table.referee.RetMatch().RetWait() == EWait::Order);
+                for (int i = 0; i < 2000 && table.referee.RetMatch().RetWait() == EWait::Order; ++i) table.Step();
+                CHECK(table.referee.RetMatch().RetWait() == EWait::Move);
+                const SWordsEvent* words = nullptr;
+                for (const SEvent& e : table.referee.RetEvents())
+                    if (const auto* w = std::get_if<SWordsEvent>(&e); w && !words) words = w;
+                CHECK(words && static_cast<int>(words->aAnswers.size()) == players);
+                if (!words) return;
+                const auto score = [&](int owner) {
+                    return CWordList::RetScoreForWord(words->aAnswers[static_cast<size_t>(owner)].sWord);
+                };
+                const std::vector<int>& order = table.referee.RetMatch().RetGame().RetPlayerOrder();
+                for (size_t i = 1; i < order.size(); ++i) CHECK(score(order[i - 1]) >= score(order[i]));
+                first.insert(order[0]);
+                CHECK(table.Finish());
+                table.CheckAgreement();
+            }
+    CHECK(first.size() > 1);
+
+    // Somebody who makes no word holds nobody up for longer than the clock.
+    STable quiet(3, 2, 21, {}, true);
+    quiet.people[1]->silent = true;
+    for (int i = 0; i < 500 && quiet.referee.RetMatch().RetWait() == EWait::Order; ++i) quiet.Step();
+    CHECK(quiet.referee.RetMatch().RetWait() == EWait::Move);
+
+    // Another referee goes on in the middle of it.
+    STable table(3, 3, 5, {}, true);
+    for (auto& p : table.people) p->silent = true;
+    while (table.Count<SRackEvent>() == 0) table.Step();
+    CReferee next(MakeData(table.words), table.words, MakePlayer);
+    CHECK(next.GoOn(table.referee.RetEvents(), 6));
+    for (int i = 0; i < 3; ++i) CHECK(next.Receive(i, {static_cast<uint32_t>(next.RetEvents().size()), SWordRequest{}}));
+    next.Update(kStep);
+    CHECK(next.RetMatch().RetWait() == EWait::Move);
 }
 
 // Someone who does nothing at all, or whose copy no longer answers, does not stop the match for the others.

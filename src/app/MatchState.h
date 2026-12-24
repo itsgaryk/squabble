@@ -59,6 +59,8 @@ struct SHost {
     float ceremonyWait = 0.0f;
     int tutorialThread = -1;  // Tutorial_Script
     float delay = 0.0f;
+    int badgesToLand = 0;    // after the battle for the order of play
+    float nextLanding = 0.0f;
     std::array<int, 4> lastOrder = {-1, -1, -1, -1};  // 0x827e4208: the match before
     float clock = 0.0f;      // match time since the last CGame::Update
     bool pausedLastFrame = false;  // 0x8284b6b4

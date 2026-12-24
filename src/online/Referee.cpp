@@ -68,6 +68,7 @@ bool CReferee::Start(const SMatchSettings& settings) {
     draw.SetOptions(options);
     draw.StartGame();
     start.aiOrder = draw.RetPlayerOrder();
+    start.bBattleForOrder = settings.bBattleForOrder;
     start.uLooks = static_cast<uint32_t>(m_random.RetRandInt(0x7fff)) + 1u;
     Emit(start);
     if (m_aEvents.empty()) return false;
@@ -291,6 +292,7 @@ void CReferee::Update(float fDeltaTime) {
         UpdateVotes(fDeltaTime);
         if (bReady && m_core.RetWait() == EWait::Move) UpdateTurn();
         break;
+    case EWait::Order:
     case EWait::Quarrel:
     case EWait::SuddenDeath:
         if (m_ePhase == EPhase::Words && bReady) UpdateClock(fDeltaTime);
@@ -374,7 +376,7 @@ void CReferee::MoveArtificialPlayer() {
     Decide(move);
 }
 
-// ---- quarrels and the sudden death ----
+// ---- quarrels, the sudden death and the battle for the order of play ----
 
 void CReferee::UpdateQuarrel(float fDeltaTime) {
     if (m_ePhase == EPhase::None) {

@@ -100,7 +100,7 @@ void CGame::SetReviewStat(EReviewStat eStat, int iOwner, int iValue) {
     if (iOwner >= 0 && iOwner < kMaxOwners) m_map.RetPlayerData().SetGameReviewStat(eStat, iOwner, iValue);
 }
 
-// 0x82189590: who plays first is never played for. A normal match draws a
+// 0x82189590: who plays first is not played for here (PlayForOrder). A normal match draws a
 // random order, different from the last match's unless only two play. A
 // domination level starts with the first opponent and ends with seat 0. The
 // others go round in seat order.
@@ -473,6 +473,23 @@ EGameState CGame::Transfer(IGameController& controller) {
     return eDone == EPlayerMove::EndTurn ? EGameState::Reinforcements : EGameState::SelectingTerritory;
 }
 
+// KEEP(order-battle): the best score plays first, and of two that are equal the faster. Troops don't count. Players
+// who are still equal, such as those without a word, keep the order that was drawn.
+void CGame::PlayForOrder(IGameController& controller) {
+    std::vector<int> aiOwners = m_aiOrder;
+    std::sort(aiOwners.begin(), aiOwners.end());
+    std::vector<SSuddenDeathEntry> aEntries = controller.PlayMultiQuarrel(*this, aiOwners, false);
+    CQuarrel::RankSuddenDeath(aEntries);
+    const auto rank = [&aEntries](int iOwner) {
+        const auto it = std::find_if(aEntries.begin(), aEntries.end(),
+                                     [iOwner](const SSuddenDeathEntry& e) { return e.iOwner == iOwner; });
+        return it == aEntries.end() ? 0.0f : it->fRank;
+    };
+    std::vector<int> aiOrder = m_aiOrder;
+    std::stable_sort(aiOrder.begin(), aiOrder.end(), [&rank](int a, int b) { return rank(a) > rank(b); });
+    SetPlayerOrder(std::move(aiOrder));
+}
+
 void CGame::PlaySuddenDeath(IGameController& controller) {
     std::vector<int> aiOwners;
     for (int iOwner : m_aiOrder)
@@ -631,7 +648,12 @@ EGameState CGame::Update(IGameController& controller, float fDeltaTime) {
         StartGame();
         return m_eState;
     case EGameState::StartGame:
-    case EGameState::WhoGoesFirstCeremony: eNext = EGameState::WhoGoesFirst; break;
+        eNext = m_options.bBattleForOrder ? EGameState::WhoGoesFirstCeremony : EGameState::WhoGoesFirst;
+        break;
+    case EGameState::WhoGoesFirstCeremony:
+        PlayForOrder(controller);
+        eNext = EGameState::WhoGoesFirst;
+        break;
     case EGameState::WhoGoesFirst: eNext = EGameState::LevelAssemble; break;
     case EGameState::LevelAssemble: eNext = EGameState::StartTurn; break;
     case EGameState::StartTurn: eNext = EGameState::SelectingTerritory; break;

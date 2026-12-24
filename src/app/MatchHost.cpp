@@ -312,6 +312,7 @@ void UpdateInfoBar(EGameState prev, EGameState next) {
         (g.RetIsChallengeMode() || (g.RetIsChallengeLevel() && g.RetChallengeType() == game::EChallengeType::Showdown)))
         h.fx->SetInfoTitle(InfoBarText(g, current));
     switch (next) {
+    case EGameState::WhoGoesFirstCeremony:
     case EGameState::WhoGoesFirst:
     case EGameState::SuddenDeathCeremony:
     case EGameState::SuddenDeath:
@@ -497,9 +498,10 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
             if (!h.quarrel.done) return;
         }
         break;
+    case EGameState::WhoGoesFirstCeremony:
     case EGameState::SuddenDeath:
         if (h.setup.localOwner >= 0 && !h.quarrel.done) {
-            if (!h.quarrel.active) BeginQuarrel(true, true);
+            if (!h.quarrel.active) BeginQuarrel(true, state == EGameState::SuddenDeath);
             UpdateQuarrel(in, dt);
             if (!h.quarrel.done) return;
         }
@@ -597,6 +599,7 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     options.iLocalOwner = setup.localOwner >= 0 ? setup.localOwner : game::kNoOwner;
     options.bKeepOrder = setup.fixedOrder || setup.tutorial;
     options.bTutorial = setup.tutorial;
+    options.bBattleForOrder = setup.battleForOrder;
     options.aiLastOrder = h.lastOrder;
     options.bOnline = IsOnline();
     options.abPeople = setup.people;
@@ -637,6 +640,7 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     h.turnTimeUp = h.clockTold = false;
     h.playAgainOpened = false;
     h.delay = 0.0f;
+    h.badgesToLand = 0;
     h.clock = 0.0f;
     h.ceremonyThread = -1;
     h.cursor = -1;
@@ -798,6 +802,7 @@ void CMatchHost::Update(float dt) {
     UpdateLevelPanel(dt);
     if (h.phase == EMatchPhase::Playing || h.phase == EMatchPhase::PlayAgain) {
         h.clock += dt;
+        UpdateLanding(dt / std::max(h.pacing, 0.0001f));
         if (h.delay > 0.0f) h.delay -= dt / std::max(h.pacing, 0.0001f);
         // Up to a few state transitions per frame while nothing waits.
         // Scripted presses wait until the game is ready for them.

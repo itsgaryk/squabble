@@ -30,6 +30,7 @@ struct SMatchSettings {
     std::string sLevel;
     std::vector<SSeat> aSeats;
     uint32_t uSeed = 0;
+    bool bBattleForOrder = false;  // SStartEvent
     // The order of the match before (game::SGameOptions).
     std::array<int, game::kMaxOwners> aiLastOrder = {-1, -1, -1, -1};
 };
