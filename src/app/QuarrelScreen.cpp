@@ -842,8 +842,7 @@ void EnterQuarrelState(EQuarrelState state) {
         if (!q.zoomed) StartZoom();  // the ceremony did not run
         break;
     case EQuarrelState::ShowingStartCeremony:
-        // CMatchHost plays the start of the quarrel for the order of play itself.
-        if (!q.multi || q.suddenDeath) RunScripts({StartCeremony()});
+        RunScripts({StartCeremony()});
         break;
     case EQuarrelState::Selecting:
         TipForWord();

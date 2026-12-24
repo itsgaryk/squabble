@@ -65,6 +65,7 @@ SMatchSetup RetOnlineSetup(const online::SStartEvent& start, int localOwner) {
     }
     setup.positions = start.aiPositions;
     setup.order = start.aiOrder;
+    setup.battleForOrder = start.bBattleForOrder;
     setup.looks = start.uLooks;
     return setup;
 }

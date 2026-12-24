@@ -29,6 +29,7 @@ struct SPlan {
     bool plays = true;
     std::vector<int> breaks;  // when this copy's connection breaks: frames
     int gone = 0;             // and for how long
+    bool battle = false;      // for the order of play
     int leaver = -1;          // somebody else who leaves for half a minute, now and then
 };
 
@@ -39,6 +40,7 @@ struct STable {
         online::SMatchSettings settings;
         settings.sLevel = p.level;
         settings.uSeed = p.seed;
+        settings.bBattleForOrder = p.battle;
         for (int i = 0; i < p.players; ++i)
             settings.aSeats.push_back({"Player" + std::to_string(i), i < p.people,
                                        i < p.people ? 0 : game::kPersonaGood + i % 2});
@@ -213,4 +215,12 @@ TEST(OnlineBackIntoTheMatch) {
 TEST(OnlineSomebodyLeavesAndComesBack) {
     if (!HaveAssets("OnlineSomebodyLeavesAndComesBack")) return;
     Play({.level = "Q0_Paradise_3Player", .players = 3, .people = 2, .seat = 0, .seed = 9, .delay = 3, .leaver = 1});
+}
+
+// KEEP(order-battle)
+TEST(OnlineBattleForTheOrder) {
+    if (!HaveAssets("OnlineBattleForTheOrder")) return;
+    Play({.level = "Q1_Forest_2Player", .players = 2, .people = 2, .seat = 1, .seed = 21, .delay = 6, .battle = true});
+    Play({.level = "Q0_Paradise_4Player", .players = 4, .people = 2, .seat = 0, .seed = 22, .delay = 3,
+          .breaks = {900}, .gone = 600, .battle = true});
 }

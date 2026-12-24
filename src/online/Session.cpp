@@ -39,6 +39,7 @@ std::string RetPath(const CSession::SRoomKey& room) {
 
 void Write(CWriter& w, const SLobby& lobby) {
     w.Text(lobby.sLevel);
+    w.Byte(lobby.bBattleForOrder ? 1 : 0);
     w.Byte(static_cast<uint32_t>(lobby.aPlaces.size()));
     for (const SLobby::SPlace& p : lobby.aPlaces) {
         w.Index(p.iMember);
@@ -50,6 +51,7 @@ void Write(CWriter& w, const SLobby& lobby) {
 std::optional<SLobby> ReadLobby(CReader& r) {
     SLobby lobby;
     lobby.sLevel = r.Text(kMaxLevelBytes);
+    lobby.bBattleForOrder = r.Bool();
     lobby.aPlaces.resize(r.Byte(game::kMaxOwners));
     for (SLobby::SPlace& p : lobby.aPlaces) {
         p.iMember = r.Index();
@@ -357,11 +359,12 @@ bool CSession::ReturnToLobby() {
 }
 
 bool CSession::SetMatch(const std::string& sLevel, const std::vector<SLobby::SPlace>& aComputerPlayers,
-                        int iPlayers) {
+                        int iPlayers, bool bBattleForOrder) {
     if (!RetIsHost() || m_eState != ESessionState::Lobby || iPlayers > game::kMaxOwners ||
         static_cast<int>(m_aPeople.size()) > iPlayers)
         return false;
     m_lobby.sLevel = sLevel;
+    m_lobby.bBattleForOrder = bBattleForOrder;
     m_aComputerPlayers = aComputerPlayers;
     m_iPlayers = iPlayers;
     ArrangeSeats();
@@ -398,6 +401,7 @@ bool CSession::Start(SMatchSettings settings) {
         static_cast<int>(m_lobby.aPlaces.size()) != m_iPlayers)
         return false;
     settings.sLevel = m_lobby.sLevel;
+    settings.bBattleForOrder = m_lobby.bBattleForOrder;
     settings.aSeats.clear();
     for (const SLobby::SPlace& p : m_lobby.aPlaces) settings.aSeats.push_back({p.sName, p.iMember >= 0, p.iPersona});
     auto referee = std::make_unique<CReferee>(m_data, m_words, m_makePlayer);

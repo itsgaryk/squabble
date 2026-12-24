@@ -131,6 +131,10 @@ public:
     void OnlineChange(int maps, int players) override {
         online.push_back("change " + std::to_string(maps) + " " + std::to_string(players));
     }
+    void OnlineToggleOrder() override {
+        lobby.battleForOrder = !lobby.battleForOrder;
+        online.push_back("order");
+    }
     SOnlineLobby RetOnlineLobby() override { return lobby; }
     void CopyText(const std::string& text) override { online.push_back("copy " + text); }
     std::optional<std::string> PasteText() override { return clipboard; }
@@ -1106,6 +1110,9 @@ TEST(OnlineMenusOfTheHost) {
     Press(fe, VK_PAD_A);
     Key(fe, VK_PAD_DPAD_DOWN);
     Press(fe, VK_PAD_A);
+    CHECK(sv.lobby.battleForOrder);
+    Key(fe, VK_PAD_DPAD_DOWN);
+    Press(fe, VK_PAD_A);
     // Somebody is here.
     sv.lobby = MakeLobby(true, 2, 3);
     Frames(fe, 2);
@@ -1114,7 +1121,7 @@ TEST(OnlineMenusOfTheHost) {
     Press(fe, VK_PAD_A);
     Press(fe, VK_PAD_B);
     CHECK_EQ(Class(fe), std::string("CMultiPlayerScene"));
-    CHECK(sv.online == (std::vector<std::string>{"create", "change 1 0", "change 0 1", "copy BCDFGH", "start", "leave"}));
+    CHECK(sv.online == (std::vector<std::string>{"create", "change 1 0", "change 0 1", "order", "copy BCDFGH", "start", "leave"}));
 }
 
 TEST(OnlineMenusOfAGuest) {
@@ -1141,7 +1148,8 @@ TEST(OnlineMenusOfAGuest) {
     auto* lobby = static_cast<CGameLobbyScene*>(fe.RetCurrentScene());
     Frames(fe, 40);
     CHECK_EQ(lobby->RetStatus(), std::string("[Squabble_Online_WaitForHost]"));
-    for (const int b : {CGameLobbyScene::Button_Start, CGameLobbyScene::Button_Map, CGameLobbyScene::Button_Players})
+    for (const int b : {CGameLobbyScene::Button_Start, CGameLobbyScene::Button_Map, CGameLobbyScene::Button_Players,
+                        CGameLobbyScene::Button_Order})
         CHECK(!lobby->RetButton(b)->RetIsActive());
     sv.lobby = {};
     sv.lobby.problem = "Squabble_Online_HostLeft";

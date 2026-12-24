@@ -110,6 +110,7 @@ public:
     void OnlineLeave() override { COnlineRoom::Leave(); }
     void OnlineStart() override { COnlineRoom::StartMatch(); }
     void OnlineChange(int maps, int players) override { COnlineRoom::ChangeMatch(maps, players); }
+    void OnlineToggleOrder() override { COnlineRoom::ToggleOrder(); }
     ui::SOnlineLobby RetOnlineLobby() override { return COnlineRoom::RetLobby(); }
     ui::SOnlinePause RetOnlinePause() override { return COnlineRoom::RetPause(); }
     void OnlineResume() override { COnlineRoom::Resume(); }

@@ -37,6 +37,7 @@ struct SLobby {
     };
     std::string sLevel;
     std::vector<SPlace> aPlaces;  // the seats
+    bool bBattleForOrder = false;  // SStartEvent
     bool operator==(const SLobby&) const = default;
 };
 
@@ -90,10 +91,11 @@ public:
     int RetNumPeople() const;
 
     // ---- the host, in the lobby ----
-    // The map, and the players on it. People come first, and computer players with these personas fill up. False
-    // if there are more people than that.
-    bool SetMatch(const std::string& sLevel, const std::vector<SLobby::SPlace>& aComputerPlayers, int iPlayers);
-    // Begins. The settings' level and seats come from the lobby.
+    // The map, the players on it, and whether they battle for the order of play. People come first, and computer
+    // players with these personas fill up. False if there are more people than that.
+    bool SetMatch(const std::string& sLevel, const std::vector<SLobby::SPlace>& aComputerPlayers, int iPlayers,
+                  bool bBattleForOrder = false);
+    // Begins. The settings' level, seats and battle come from the lobby.
     bool Start(SMatchSettings settings);
 
     // Once the match is over: back to the lobby, for another one. The host waits there for the others, who

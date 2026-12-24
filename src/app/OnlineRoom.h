@@ -17,12 +17,14 @@ public:
 
     // A room of one's own. Without a level the match is the one that was chosen last. With `people` the match
     // begins by itself when so many are there.
-    static void Create(const std::string& level = {}, int players = 0, int people = 0, std::uint32_t seed = 0);
+    static void Create(const std::string& level = {}, int players = 0, int people = 0, std::uint32_t seed = 0,
+                       bool battleForOrder = false);
     static void Join(const std::string& code);
     // Out of the room. A match on screen ends.
     static void Leave();
-    // The host: the next map, or another number of players.
+    // The host: the next map, or another number of players; drawing the order of play, or battling for it.
     static void ChangeMatch(int maps, int players);
+    static void ToggleOrder();
     static void StartMatch();
     // Every frame.
     static void Update(float dt);

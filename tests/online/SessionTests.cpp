@@ -307,6 +307,30 @@ TEST(ANewMatchWithoutALateOne) {
     CHECK(copies[2]->session->RetEnd() == ESessionEnd::AlreadyStarted);
 }
 
+// KEEP(order-battle)
+TEST(TheRoomBattlesForTheOrder) {
+    SRoom room;
+    Copies copies = MakeRoom(room, 3, 3);
+    CSession& host = *copies[0]->session;
+    for (const bool battle : {true, false, true}) {
+        CHECK(!copies[1]->session->SetMatch("Ring3", kComputerPlayers, 3, !battle));
+        CHECK(host.SetMatch("Ring3", kComputerPlayers, 3, battle));
+        for (int i = 0; i < 3; ++i) Step(copies, 0);
+        for (const auto& c : copies) CHECK_EQ(c->session->RetLobby().bBattleForOrder, battle);
+    }
+    CHECK(host.Start({}));
+    int now = 1;
+    while (now < 100 && !copies[1]->person) Step(copies, now++);
+    CHECK(copies[1]->person && copies[1]->person->core.RetWait() == EWait::Order);
+    // The host leaves in the middle of it, and the others go on.
+    copies[0].reset();
+    const auto over = [&] { return copies[1]->RetOver() && copies[2]->RetOver(); };
+    for (; now < 54000 && !over(); ++now) Step(copies, now);
+    CHECK(over());
+    CHECK(copies[1]->person->inStep && copies[2]->person->inStep);
+    CHECK_EQ(copies[1]->person->core.RetStatePrint(), copies[2]->person->core.RetStatePrint());
+}
+
 TEST(PlacesFollowWhoIsThere) {
     SRoom room;
     Copies copies = MakeRoom(room, 3, 3);

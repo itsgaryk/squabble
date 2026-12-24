@@ -31,6 +31,7 @@ struct SMatchData {
 // What a match cannot go on without.
 enum class EWait {
     Start,
+    Order,        // the battle for the order of play: the letters, then the words
     Move,         // the current player's move, or votes
     Quarrel,      // backup troops, then the letters, then the words
     SuddenDeath,  // the letters, then the words
@@ -59,11 +60,11 @@ public:
     // The territories of the quarrel being fought.
     int RetFrom() const { return m_game.RetMoveFrom(); }
     int RetTo() const { return m_game.RetMoveTo(); }
-    // The letters of the quarrel or the sudden death; empty until they are there.
+    // The letters of the quarrel, the sudden death or the battle for the order of play; empty until they are there.
     const std::string& RetRack() const { return m_sRack; }
     // What holds the match up. Nobody moves or votes meanwhile.
     const SPauseEvent& RetPause() const { return m_pause; }
-    // Who fights: the attacker and the defender, or in the sudden death all the players left.
+    // Who fights: the attacker and the defender, or else all the players left.
     std::vector<int> RetFighters() const;
     // Who else makes a word in a quarrel.
     std::vector<int> RetOnlookers() const;

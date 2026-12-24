@@ -53,6 +53,10 @@ bool IsLevelName(std::string_view s) {
 
 bool Contains(const std::vector<int>& ai, int i) { return std::find(ai.begin(), ai.end(), i) != ai.end(); }
 
+bool HasLetters(EWait eWait) {
+    return eWait == EWait::Order || eWait == EWait::Quarrel || eWait == EWait::SuddenDeath;
+}
+
 float Seconds(const SAnswer& a) { return static_cast<float>(a.iMilliseconds) / 1000.0f; }
 
 }  // namespace
@@ -92,6 +96,7 @@ bool CMatchCore::On(const SStartEvent& e) {
     game::SGameOptions options;
     options.bKeepOrder = true;
     options.bOnline = true;
+    options.bBattleForOrder = e.bBattleForOrder;
     options.iLocalOwner = m_iLocalOwner;
     for (int i = 0; i < n; ++i) options.abPeople[i] = e.aSeats[i].bPerson;
     m_game.SetOptions(options);
@@ -141,8 +146,7 @@ bool CMatchCore::On(const SBackupEvent& e) {
 }
 
 bool CMatchCore::On(const SRackEvent& e) {
-    if ((m_eWait != EWait::Quarrel && m_eWait != EWait::SuddenDeath) || !m_sRack.empty() || e.sRack.empty())
-        return false;
+    if (!HasLetters(m_eWait) || !m_sRack.empty() || e.sRack.empty()) return false;
     m_sRack = e.sRack;
     return true;
 }
@@ -167,7 +171,7 @@ std::vector<int> CMatchCore::RetOnlookers() const {
 }
 
 bool CMatchCore::On(const SWordsEvent& e) {
-    const bool bRack = m_eWait == EWait::Quarrel || m_eWait == EWait::SuddenDeath;
+    const bool bRack = HasLetters(m_eWait);
     if ((bRack && m_sRack.empty()) || (!bRack && m_eWait != EWait::Winner)) return false;
     std::vector<int> aiExpected = RetFighters(), aiAnswered;
     const std::vector<int> aiOnlookers = RetOnlookers();
@@ -232,6 +236,7 @@ std::optional<EWait> CMatchCore::RetNextWait() const {
         const bool bEnds = m_game.RetMap().IsTurnOver(iCurrent) && !m_game.RetIsPerson(iCurrent);
         return bEnds ? std::nullopt : std::optional(EWait::Move);
     }
+    case EGameState::WhoGoesFirstCeremony: return EWait::Order;
     case EGameState::Quarrel: return EWait::Quarrel;
     case EGameState::SuddenDeath: return EWait::SuddenDeath;
     case EGameState::PlayerWipedOut: return m_game.RetWinnerIsForced() ? std::optional(EWait::Winner) : std::nullopt;

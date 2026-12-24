@@ -28,6 +28,7 @@
 //                       is in the log. It starts when --people N (default 2) are
 //                       there, and computer players fill up to --players N
 //   --online-join CODE  join that room
+//   --battle-for-order  in both kinds of match: a word each before the first turn, for the order of play
 //   --autoplay          the computer plays the local player too (via the input path)
 //   --seed N            seed the shared random generator for --match
 //   --ceremony NAME     with --level: start the level empty and run the Lua
@@ -150,6 +151,7 @@ int main(int argc, char** argv) {
     bool autoplay = false;
     std::string onlineServer, onlineLevel, onlineCode;
     int onlinePeople = 2;
+    bool battleForOrder = false;
     unsigned long seed = 0;
     platform::Config display;
     for (int i = 1; i < argc; ++i) {
@@ -174,6 +176,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--online-server") == 0 && i + 1 < argc) onlineServer = argv[++i];
         else if (std::strcmp(argv[i], "--online-create") == 0 && i + 1 < argc) onlineLevel = argv[++i];
         else if (std::strcmp(argv[i], "--online-join") == 0 && i + 1 < argc) onlineCode = argv[++i];
+        else if (std::strcmp(argv[i], "--battle-for-order") == 0) battleForOrder = true;
         else if (std::strcmp(argv[i], "--people") == 0 && i + 1 < argc) onlinePeople = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--autoplay") == 0) autoplay = true;
         else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc) seed = std::strtoul(argv[++i], nullptr, 10);
@@ -224,11 +227,12 @@ int main(int argc, char** argv) {
     };
     app::CMatchHost::SetAutoplay(autoplay);
     if (!matchLevel.empty()) {
-        app::CGameGlobals::AddInitStep([matchLevel, playersOn, seed] {
+        app::CGameGlobals::AddInitStep([matchLevel, playersOn, seed, battleForOrder] {
             app::SMatchSetup setup;
             setup.level = matchLevel;
             setup.numPlayers = playersOn(matchLevel);
             setup.seed = static_cast<std::uint32_t>(seed);
+            setup.battleForOrder = battleForOrder;
             if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd()) fe->NavigateFirst("GamePlayScene.xur");
             app::CMatchHost::Start(setup);
         });
@@ -238,7 +242,7 @@ int main(int argc, char** argv) {
         app::CGameGlobals::AddInitStep([=] {
             if (!onlineCode.empty()) app::COnlineRoom::Join(onlineCode);
             else app::COnlineRoom::Create(onlineLevel, playersOn(onlineLevel), onlinePeople,
-                                          static_cast<std::uint32_t>(seed));
+                                          static_cast<std::uint32_t>(seed), battleForOrder);
             if (ui::CFrontEnd* fe = app::CFrontEndHost::RetFrontEnd())
                 fe->NavigateForward(fe->RetCurrentScene(), "GameLobbyScene.xur");
         });

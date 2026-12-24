@@ -20,7 +20,7 @@
 namespace online {
 
 // Copies with another number cannot play together. Goes up when an event, a request or a rule changes.
-inline constexpr int kProtocolVersion = 3;
+inline constexpr int kProtocolVersion = 4;
 
 inline constexpr size_t kMaxNameBytes = 60;  // 15 characters of up to four bytes
 inline constexpr size_t kMaxLevelBytes = 64;
@@ -44,6 +44,7 @@ struct SStartEvent {
     std::vector<SSeat> aSeats;
     std::vector<int> aiPositions;  // game::SetStartingPositions
     std::vector<int> aiOrder;      // the owners in the order they take turns
+    bool bBattleForOrder = false;  // they battle for it first, and aiOrder settles what the battle leaves open
     uint32_t uLooks = 0;           // decides what everybody's units look like
     bool operator==(const SStartEvent&) const = default;
 };
@@ -64,7 +65,7 @@ struct SBackupEvent {
     bool operator==(const SBackupEvent&) const = default;
 };
 
-// The letters of a quarrel or of the sudden death. No more backup troops.
+// The letters of a quarrel, of the sudden death or of the battle for the order of play. No more backup troops.
 struct SRackEvent {
     std::string sRack;
     bool operator==(const SRackEvent&) const = default;
@@ -84,8 +85,8 @@ struct SAnswer {
     bool operator==(const SAnswer&) const = default;
 };
 
-// Everybody's words: the attacker's, the defender's and then the onlookers'; in the sudden death, and when
-// the last person is out of the match, those of all the players left.
+// Everybody's words: the attacker's, the defender's and then the onlookers'; in the sudden death, in
+// the battle for the order of play, and when the last person is out of the match, those of all the players left.
 struct SWordsEvent {
     std::vector<SAnswer> aAnswers;
     bool operator==(const SWordsEvent&) const = default;

@@ -340,7 +340,7 @@ void CGameLobbyScene::OnInit() {
         XBJam::CBitmapFont* font = Services().RetMenuFont();
         mpcPreviewName = MakeText(rm, tree, font, kPreviewX, kPreviewY + kNameOffset * kPreviewScale, 0.4f);
         mpcCode = MakeText(rm, tree, font, kButtonsX, 174.0f, 0.6f);
-        mpcOrder = MakeText(rm, tree, font, kButtonsX, kButtonsFirstY + kButtonsSpacing * Button_Order, 0.4f);
+        mpcOrder = MakeText(rm, tree, font, kButtonsX, kButtonsFirstY + kButtonsSpacing * static_cast<float>(Button_Order), 0.4f);
         mpcStatus = MakeText(rm, tree, font, 460.0f, kStatusY, 0.4f);
         for (int i = 0; i < 4; ++i) {
             const float x = kPlayerFirstX + static_cast<float>(i) * kPlayerSpacing;

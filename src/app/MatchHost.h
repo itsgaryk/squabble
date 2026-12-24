@@ -48,6 +48,7 @@ struct SMatchSetup {
     bool timer = true;          // 0x8284b5c1: moves and quarrels against the clock (TimerSelectScene)
     bool ceremonies = true;     // run the Ceremony_* scripts between states
     bool fixedOrder = false;    // owners play in seat order (tests); else CGame decides, as in the original
+    bool battleForOrder = false;  // game::SGameOptions
     bool tutorial = false;      // match type 8: Tutorial_Script leads the match (0x821a2ff0)
     std::uint32_t seed = 0;     // 0: keep the shared generator's state
     // An online match (StartOnline): its referee has settled these.
