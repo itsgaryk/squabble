@@ -62,6 +62,7 @@ struct SQuarrelUi {
     SQuarrelText wrongText, strikeText, noticeText;
     EQuarrelState state = EQuarrelState::NoState;
     float stateTime = 0.0f;
+    float concedeAsked = 0.0f;  // seconds in which another press gives up
     float cursorRepeat = 0.0f, deleteRepeat = 0.0f;  // +0x3a8, +0x50: until a held button acts again
     float stripX = 0.0f;  // +0xfc: the strips behind the words of a quarrel of all the players
     std::shared_ptr<CSpeechBubble> bubbles[2];  // +0x550, +0x554

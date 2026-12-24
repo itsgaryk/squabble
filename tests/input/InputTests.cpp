@@ -13,6 +13,7 @@
 #include "engine/System.h"
 #include "input/FrontEndInput.h"
 #include "input/GameInput.h"
+#include "input/InputKind.h"
 #include "input/InputManager.h"
 #include "input/PointerInput.h"
 #include "input/SdlInputDevices.h"
@@ -676,6 +677,28 @@ TEST(SdlTouchAndMouseBecomePointerGestures) {
     r.dev->HandleEvent(Finger(SDL_EVENT_FINGER_UP, 8, 0.5f, 0.5f, 1'000'000'000));
     ev = r.pointer.TakeEvents();
     CHECK_EQ(ev.size(), std::size_t(2));
+}
+
+// docs/DIFFERENCES.md, corner-buttons: what is on the screen follows what the player used last.
+TEST(InputKindFollowsTheLastDevice) {
+    SdlRig r;
+    r.dev->HandleEvent(Finger(SDL_EVENT_FINGER_DOWN, 7, 0.1f, 0.1f, 0));
+    CHECK(RetInputKind() == EInputKind::Touch);
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_ESCAPE));  // the web page's Back button
+    CHECK(RetInputKind() == EInputKind::Touch);
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_Q));
+    CHECK(RetInputKind() == EInputKind::Computer);
+    SGamepadSnapshot s;
+    r.dev->SetFakeGamepad(1, &s);
+    r.input->Update();
+    CHECK(RetInputKind() == EInputKind::Computer);  // only plugged in
+    s.buttons[SDL_GAMEPAD_BUTTON_EAST] = true;
+    r.dev->SetFakeGamepad(1, &s);
+    r.input->Update();
+    CHECK(RetInputKind() == EInputKind::Pad);
+    r.dev->HandleEvent(MouseButton(true, SDL_BUTTON_LEFT, 10, 10, 0));
+    r.dev->SetFakeGamepad(1, nullptr);
+    CHECK(RetInputKind() == EInputKind::Computer);
 }
 
 TEST(InstallInputManagerSetsFactory) {

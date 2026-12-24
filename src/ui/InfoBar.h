@@ -2,8 +2,11 @@
 // The bar along the bottom of the screen (CInfoBar, constructor 0x821aab10, update
 // 0x821acd18): a title line and, under it, one page of text at a time, in the colour of a
 // player. It slides in from below; text too wide for it scrolls under the end caps.
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "ui/ButtonPill.h"
 
 namespace XBJam {
 class CBitmapFont;
@@ -73,6 +76,9 @@ public:
     void Clear();                                                                  // 0x821ab730
     void Page(int delta);  // the page fades out, then the next or previous one comes
     void SetHints(const std::string& previous, const std::string& next);  // beside the pages
+    // KEEP(corner-buttons): the hints as buttons to press, without the pad's.
+    void SetButtons(bool buttons) { mbButtons = buttons; }
+    int HitHint(float x, float y) const;  // -1 previous, 1 next, 0 neither
     void Update(float dt, float stick = 0.0f);
 
     EMode RetMode() const { return meMode; }
@@ -95,6 +101,8 @@ private:
     XBJam::CSprite* mapSlots[kNumSlots] = {};  // for the rack, then for the word
 
     EMode meMode = kHidden;
+    std::unique_ptr<CButtonPill> mpcPrevious, mpcNext;
+    bool mbButtons = false, mbHints = false;
     int miColour = -2;
     int miPage = 0;
     int miNext = -1;  // the page to turn to, when not the one after

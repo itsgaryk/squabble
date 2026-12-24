@@ -61,6 +61,7 @@ constexpr float kFarRadius = 30.0f;     // the side shot of an onlooker
 constexpr float kFarClosest = 20.0f;    // 0x8200794c
 constexpr float kFarClosing = 60.0f;    // 0x82008cb0: units a second
 constexpr float kFarTurn = 0.3f;        // radians a second: 0.005 (at 0x821996ac) in a sixtieth
+constexpr float kShiftSpeed = 5.0f;     // squabble's own: the part of the way a second
 constexpr float kHoldCreep = 4.5f;      // 0x8200c6b0: units a second
 
 }  // namespace
@@ -392,6 +393,7 @@ void CGameCamera::Idle(float dt) {
 }
 
 void CGameCamera::Update(float dt) {
+    mfScreenShift += (mfWantedShift - mfScreenShift) * std::min(dt * kShiftSpeed, 1.0f);
     Idle(dt);
     if (miState == kOrbit && mbMoving) {
         mfOrbitTime += dt;
@@ -489,6 +491,7 @@ void CGameCamera::ApplyScene(XBJam::CRenderManager& renderer) const {
 void CGameCamera::Apply() {
     mCamera.SetPosition(mvEye);
     mCamera.SetLookAt(mvLook);
+    mCamera.SetScreenShift(mfScreenShift);
 }
 
 }  // namespace app

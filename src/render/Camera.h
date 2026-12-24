@@ -32,6 +32,8 @@ public:
     void SetOrthographic(float width, float height, float zNear, float zFar) {
         mfOrthoW = width; mfOrthoH = height; mfNear = zNear; mfFar = zFar; mbOrtho = true;
     }
+    // Moves the whole picture right by this many of the 1280 logical pixels.
+    void SetScreenShift(float pixels) { mfScreenShift = pixels; }
     float RetNear() const { return mfNear; }
     float RetFar() const { return mfFar; }
     float RetFovY() const { return mfFovY; }
@@ -58,6 +60,7 @@ private:
     float mfNear = 1.0f;
     float mfFar = 6500.0f; // 0x82016450
     float mfOrthoW = 40.0f, mfOrthoH = 40.0f;
+    float mfScreenShift = 0.0f;
     bool mbOrtho = false;
 };
 

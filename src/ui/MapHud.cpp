@@ -12,6 +12,8 @@ namespace ui {
 namespace {
 
 using hud::kPromptX;
+using hud::kTransferDistance;
+using hud::kTransferSwing;
 constexpr float kAwayX = CSlidingPrompt::kAwayX;
 constexpr float kPromptScale = 0.35f;     // 0x82003f9c
 constexpr float kSmallScale = 0.25f;      // 0x820094a4
@@ -33,8 +35,6 @@ constexpr int kTargetArrow = 0x3e, kTransferArrow = 0x3f;  // Textures/HUD.xbjam
 constexpr float kTargetDistance = 150.0f; // 0x827e40ac
 constexpr float kTargetSwing = 50.0f;     // 0x827e40b0
 constexpr float kTargetTime = 0.4f;       // 0x827e40b4
-constexpr float kTransferDistance = 150.0f;  // 0x82006f5c
-constexpr float kTransferSwing = 100.0f;  // 0x82006f7c
 constexpr float kTransferAngle = -0.78571427f, kTransferAngleMiddle = 0.39285713f;  // 0x8200b408, 0x8200b404
 constexpr float kTransferTime = 0.5f;     // 0x82002528
 
@@ -77,26 +77,27 @@ void CMapHud::Sync(const SHudModel& m, float dt) {
 // 0x82186850 places the prompts, 0x8218daa8 shows and moves them.
 void CMapHud::SyncPrompts(const SHudModel& m, bool map, float dt) {
     const bool transfer = m.promptTransfer;
+    const bool pad = m.controls == XBJam::EInputKind::Pad;  // KEEP(corner-buttons)
     // Choosing and leaving take on the transfer's words (0x8218e3b8, state 15).
     if (mSelect.text && map && transfer != mbTransferText) {
         mbTransferText = transfer;
         CHudCanvas::SetText(mSelect.text, transfer ? mConfirmText : mSelectText);
         CHudCanvas::SetText(mDeselect.text, transfer ? mCancelText : mDeselectText);
     }
-    mTransfer.motion.SetShown(map && transfer);
+    mTransfer.motion.SetShown(pad && map && transfer);
     mTransfer.motion.SetTarget({kPromptX, hud::kPromptSelectY}, kTransferScale);
-    mSelect.motion.SetShown(map && m.promptSelect);
+    mSelect.motion.SetShown(pad && map && m.promptSelect);
     mSelect.motion.SetTarget({kPromptX, transfer ? hud::kPromptDeselectY : hud::kPromptSelectY}, kPromptScale);
-    mDeselect.motion.SetShown(map && m.promptDeselect);
+    mDeselect.motion.SetShown(pad && map && m.promptDeselect);
     mDeselect.motion.SetTarget({kPromptX, transfer ? hud::kPromptCancelY : hud::kPromptDeselectY}, kSmallScale);
-    mSuddenDeath.motion.SetShown(map && m.promptSuddenDeath && !transfer);
+    mSuddenDeath.motion.SetShown(pad && map && m.promptSuddenDeath && !transfer);
     mSuddenDeath.motion.SetTarget({kPromptX, hud::kPromptSuddenDeathY}, kSmallScale);
-    mEndTurn.motion.SetShown(map && m.promptEndTurn && !transfer);
+    mEndTurn.motion.SetShown(pad && map && m.promptEndTurn && !transfer);
     SyncEndTurn(m, dt);
     for (SPrompt* prompt : {&mTransfer, &mSelect, &mDeselect, &mEndTurn, &mSuddenDeath}) {
         prompt->motion.Update(dt, m.promptsFast);
         if (!prompt->text) continue;
-        prompt->text->SetVisible(map);
+        prompt->text->SetVisible(map && pad);
         prompt->text->SetPosition(prompt->motion.RetPosition());
         prompt->text->SetScale(XBJam::Vec2{prompt->motion.RetScale(), prompt->motion.RetScale()});
     }

@@ -22,6 +22,9 @@ constexpr float kSlideTime = 0.75f;
 constexpr float kHiddenY = 730.0f, kTitleY = 660.0f, kPagesY = 615.0f, kRaisedY = 534.0f;
 constexpr float kLowerY = 720.0f;    // 0x82006f08
 constexpr float kTitleLine = 20.0f, kPageLine = 49.0f;  // under the bar's top
+// The hints as buttons.
+constexpr float kHintEdge = 36.0f, kPreviousRight = 196.0f, kNextLeft = 1084.0f;
+constexpr float kHintHalfHeight = 32.0f, kHintMargin = 10.0f;
 constexpr float kHintY = -55.0f;
 
 // 0x821a92a0: the General frames of each colour, for red, blue, yellow, green and none.
@@ -218,7 +221,16 @@ CInfoBar::CInfoBar(XBJam::CRenderManager* rm, XBJam::CRenderTree* tree, XBJam::C
     mpPage = line(font, 0.5f, 0x68);
     mpPrevious = line(hintFont, 0.23f, 0x64);
     mpNext = line(hintFont, 0.23f, 0x64);
+    mpcPrevious = std::make_unique<CButtonPill>(mpRM, tree, hintFont, font, 0x64);
+    mpcNext = std::make_unique<CButtonPill>(mpRM, tree, hintFont, font, 0x64);
     SetColour(-1);
+}
+
+int CInfoBar::HitHint(float x, float y) const {
+    if (!mbButtons || !mbHints) return 0;
+    if (std::fabs(y - (mSlide.RetLowerY() + kHintY)) > kHintHalfHeight + kHintMargin) return 0;
+    if (x <= kPreviousRight + kHintMargin) return -1;
+    return x >= kNextLeft - kHintMargin ? 1 : 0;
 }
 
 CInfoBar::~CInfoBar() {
@@ -352,15 +364,24 @@ void CInfoBar::Update(float dt, float stick) {
     }
     Place(mpTitle, mTitle, y + kTitleLine, visible && meMode != kRaised);
     Place(mpPage, mPage, y + kPageLine, visible && meMode == kPages);
-    const bool hints = visible && meMode == kPages && mPages.size() > 1;
+    mbHints = visible && meMode == kPages && mPages.size() > 1;
     auto hint = [&](XBJam::CBitmapText* t, float x) {
         if (!t) return;
         t->SetAnchor(XBJam::Vec2{0.0f, 0.5f});
         t->SetPosition(XBJam::Vec2{x, lower + kHintY});
-        t->SetVisible(hints);
+        t->SetVisible(mbHints && !mbButtons);
     };
     hint(mpPrevious, 65.0f);   // GameOption_Definitions02
     hint(mpNext, 1080.0f);        // GameOption_Definitions01
+    if (!mpcPrevious) return;
+    if (mbHints && mbButtons) {
+        const float top = lower + kHintY - kHintHalfHeight, bottom = lower + kHintY + kHintHalfHeight;
+        mpcPrevious->Show({kHintEdge, top, kPreviousRight, bottom}, EPillLook::Bar, WithoutPadButtons(mPreviousHint), "");
+        mpcNext->Show({kNextLeft, top, 1280.0f - kHintEdge, bottom}, EPillLook::Bar, WithoutPadButtons(mNextHint), "");
+    } else {
+        mpcPrevious->Hide();
+        mpcNext->Hide();
+    }
 }
 
 }  // namespace ui

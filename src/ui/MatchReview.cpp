@@ -28,6 +28,8 @@ constexpr int kHeadStrip = 43, kOwnerStrip[] = {44, 41, 45, 42};  // HUD frames
 constexpr float kColumnX[] = {584, 776, 960, 1148};
 constexpr float kUpperY = 230, kLowerY = 273, kSingleY = 251;
 constexpr float kLabelY = 175, kNameWidth = 220.0f;
+constexpr SRect kToggleRect{964.0f, 36.0f, 1264.0f, 122.0f};  // squabble's own
+constexpr SRect kContinueRect{1014.0f, 622.0f, 1264.0f, 708.0f};
 constexpr float kSparkleEvery = 1.0f / 15.0f;  // 0.06666667
 }  // namespace
 
@@ -69,8 +71,10 @@ CMatchReview::CMatchReview(XBJam::CRenderManager* rm, XBJam::CBitmapFont* menu, 
     for (int i = 0; i < 4; ++i)
         mLabels[i] = Text(mpBlack, std::string(), 5, 584.0f + 188.0f * i, kLabelY, 0.45f, 0x70);
     for (XBJam::CBitmapText* label : mLabels) label->SetHalfLines(true);  // 0x8219c940: two close lines
-    Text(mpMenu, mReview.continuePrompt, 6, 1200, 662, 0.315f, 0x6f);
+    mpContinue = Text(mpMenu, mReview.continuePrompt, 6, 1200, 662, 0.315f, 0x6f);
     mpToggle = Text(mpMenu, mReview.toggles[0], 6, 1200, 100, 0.315f, 0x6f);
+    mpcToggle = std::make_unique<CButtonPill>(mpRM, mpTree, mpMenu, mpBlack, 0x6f);
+    mpcContinue = std::make_unique<CButtonPill>(mpRM, mpTree, mpMenu, mpBlack, 0x6f);
     // In a challenge the original makes the entity and gives it no words.
     if (mReview.showPlaces && !mReview.rows.empty() && mReview.rows.front().place == 0 && CGlobals::RetEntityManager()) {
         mpWinner = new CEntityText(mpRM, shout, XBJam::CVector2(205.0f, 270.0f), mReview.winner, 0.5f, 2, false,
@@ -136,6 +140,21 @@ void CMatchReview::TogglePage() {
     miPage ^= 1;
     Fill();
 }
+
+void CMatchReview::SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey) {
+    if (!mpRM) return;
+    mpToggle->SetVisible(!buttons);
+    mpContinue->SetVisible(!buttons);
+    if (!buttons) {
+        mpcToggle->Hide();
+        mpcContinue->Hide();
+        return;
+    }
+    mpcToggle->Show(kToggleRect, EPillLook::Other, WithoutPadButtons(mReview.toggles[miPage]), toggleKey);
+    mpcContinue->Show(kContinueRect, EPillLook::Main, WithoutPadButtons(mReview.continuePrompt), continueKey);
+}
+
+bool CMatchReview::HitToggle(float x, float y) const { return kToggleRect.Contains(x, y, 8.0f); }
 
 // 0x8219e100: one row a frame, then the first page; afterwards glints play about the picture.
 void CMatchReview::Update(float dt) {

@@ -4,6 +4,8 @@
 
 #include "support/Check.h"
 #include "ui/AvatarHud.h"
+#include "ui/ButtonPill.h"
+#include "ui/CornerButtons.h"
 #include "ui/PointerHit.h"
 #include "ui/SlidingPrompt.h"
 #include "game/Random.h"
@@ -99,6 +101,116 @@ TEST(PointerHitPrompts) {
     q.quarrelPrompts = false;
     q.promptBackup = true;
     CHECK(pointer::HitPrompt(q, 640, 90) == pointer::EPrompt::Backup);
+}
+
+namespace {
+
+SRect ButtonFor(const SHudModel& m, pointer::EPrompt action) {
+    for (const SCornerButton& b : RetCornerButtons(m))
+        if (b.action == action) return b.rect;
+    return {};
+}
+
+// Big enough for a finger, on the screen, apart, and pressed where they are drawn.
+void CheckButtons(const SHudModel& m, size_t count) {
+    const std::vector<SCornerButton> buttons = RetCornerButtons(m);
+    CHECK_EQ(buttons.size(), count);
+    for (const SCornerButton& b : buttons) {
+        const SRect& r = b.rect;
+        CHECK(r.x0 >= 0 && r.y0 >= 0 && r.x1 <= 1280 && r.y1 <= 720);
+        if (b.action != pointer::EPrompt::Pause) CHECK(r.y1 - r.y0 >= 81.0f);  // 44 of the 390 points of a phone
+        CHECK(pointer::HitPrompt(m, r.x0 + 1, r.y0 + 1) == b.action);
+        CHECK(pointer::HitPrompt(m, r.x1 - 1, r.y1 - 1) == b.action);
+        for (const SCornerButton& o : buttons)
+            CHECK(&o == &b || r.x1 <= o.rect.x0 || o.rect.x1 <= r.x0 || r.y1 <= o.rect.y0 || o.rect.y1 <= r.y0);
+    }
+}
+
+}  // namespace
+
+// docs/DIFFERENCES.md, corner-buttons.
+TEST(CornerButtonsOfTheMap) {
+    SHudModel m;
+    m.controls = XBJam::EInputKind::Touch;
+    m.promptEndTurn = m.promptSelect = m.promptPause = true;
+    CheckButtons(m, 0);  // hidden HUD
+    m.visible = true;
+    CheckButtons(m, 2);
+    CHECK(ButtonFor(m, pointer::EPrompt::EndTurn).x0 > 640);
+    CHECK(pointer::HitPrompt(m, 640, 360) == pointer::EPrompt::None);
+    m.promptEndTurn = false;
+    m.promptDeselect = true;
+    CheckButtons(m, 2);
+    CHECK(ButtonFor(m, pointer::EPrompt::Deselect).x1 < 640);
+    m.promptTransfer = true;
+    CheckButtons(m, 3);
+    CHECK(ButtonFor(m, pointer::EPrompt::TransferConfirm).x0 > 640);
+    CHECK(ButtonFor(m, pointer::EPrompt::TransferCancel).x1 < 640);
+    m.controls = XBJam::EInputKind::Pad;  // a pad has its prompts, in their own places
+    CheckButtons(m, 0);
+    CHECK(pointer::HitPrompt(m, 80, 320) == pointer::EPrompt::TransferConfirm);
+}
+
+TEST(CornerButtonsOfAQuarrel) {
+    SHudModel m;
+    m.controls = XBJam::EInputKind::Computer;
+    m.visible = m.quarrel = m.promptPause = m.promptBackup = true;
+    CheckButtons(m, 2);
+    m.promptBackup = false;
+    m.quarrelPrompts = m.promptConcede = true;
+    CheckButtons(m, 6);
+    CHECK(ButtonFor(m, pointer::EPrompt::SubmitWord).x0 > 640);
+    CHECK(ButtonFor(m, pointer::EPrompt::Backspace).x1 < 640);
+    m.promptJumble = m.promptSubmit = m.promptConcede = false;  // the tutorial
+    CheckButtons(m, 3);
+    m.promptJumble = m.promptSubmit = true;
+    for (bool* right : {&m.promptsLow, &m.watching}) {  // the letters are on the left
+        *right = true;
+        CheckButtons(m, 5);
+        CHECK(ButtonFor(m, pointer::EPrompt::Backspace).x0 > 640);
+        *right = false;
+    }
+    m.watching = m.playPalTalks = true;
+    CheckButtons(m, 1);
+}
+
+TEST(TransferArrowsTakePresses) {
+    SHudModel m;
+    m.visible = m.promptTransfer = m.transferArrows = m.transferUp = true;
+    m.territories.resize(2);
+    m.territories[0].x = 600, m.territories[0].y = 300;
+    m.territories[1].x = 700, m.territories[1].y = 400;
+    m.arrowsFrom = 0;
+    m.arrowsTo = {1};
+    CHECK(pointer::HitPrompt(m, 800, 350) == pointer::EPrompt::None);  // a pad has the d-pad
+    m.controls = XBJam::EInputKind::Touch;
+    CHECK(pointer::HitPrompt(m, 800, 350) == pointer::EPrompt::TransferUp);
+    CHECK(pointer::HitPrompt(m, 500, 350) == pointer::EPrompt::None);  // not shown
+    m.transferDown = true;
+    CHECK(pointer::HitPrompt(m, 500, 350) == pointer::EPrompt::TransferDown);
+    CHECK(pointer::HitPrompt(m, 650, 350) == pointer::EPrompt::None);
+}
+
+// The picture moves right as far as the first card needs to be clear of the buttons.
+TEST(ButtonsLeaveTheWordFree) {
+    SHudModel m;
+    m.visible = m.quarrel = m.quarrelPrompts = true;
+    m.cardTargets = {{200, 250}, {320, 250}};
+    CHECK_EQ(RetShiftForWord(m, 0), 0.0f);  // a pad
+    m.controls = XBJam::EInputKind::Touch;
+    const float shift = RetShiftForWord(m, 0);
+    CHECK(200 + shift - 40 >= ButtonFor(m, pointer::EPrompt::Backspace).x1);
+    m.cardTargets[0].x += shift;  // moved: it stays there
+    CHECK(std::fabs(RetShiftForWord(m, shift) - shift) < 0.01f);
+    m.cardTargets[0].x = 420;
+    CHECK_EQ(RetShiftForWord(m, 0), 0.0f);
+}
+
+TEST(ButtonWordsWithoutPadButtons) {
+    CHECK_EQ(WithoutPadButtons("\xE2\x85\xA3 End Turn"), std::string("End Turn"));
+    CHECK_EQ(WithoutPadButtons("\xE2\x85\xA6\xE2\x85\xA7 Score Review"), std::string("Score Review"));
+    CHECK_EQ(WithoutPadButtons("\xC3\x9C" "ben"), std::string("\xC3\x9C" "ben"));
+    CHECK_EQ(WithoutPadButtons(""), std::string());
 }
 
 TEST(MapPromptsSlideIn) {

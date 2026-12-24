@@ -7,11 +7,13 @@
 
 #include "app/GameGlobals.h"
 #include "app/LittlePeople.h"
+#include "app/OwnText.h"
 #include "app/PlayerProfile.h"
 #include "engine/Storage.h"
 #include "audio/GameSounds.h"
 #include "audio/SoundBank.h"
 #include "game/Random.h"
+#include "input/InputKind.h"
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -37,6 +39,7 @@ constexpr float kPulseSize = 0.022222222f;  // 0x82010a44
 constexpr float kPausedVolume = 50.0f;     // 0x820083d8
 constexpr float kBlinkOn = 0.3f;           // 0x82002530
 constexpr float kBlinkPeriod = 0.5f;       // 0x82002528
+constexpr char32_t kGoOn = 0xBB;           // the same without a pad
 constexpr char32_t kConfirm = 0x2160;      // the A button in the font, at the end of a tip
 constexpr int kTreeDepth = -100;           // over the scenes' own render objects
 
@@ -262,19 +265,23 @@ struct CPlayPalView::SImpl {
         length = 0;
         XBJam::CBitmapFont* font = RetFont();
         if (key.empty() || !font) return;
-        lines = Wrap(*font, Filled(CGameGlobals::RetGameText().get(key), word));
+        // KEEP(corner-buttons): without a pad the tips name the buttons on the screen.
+        const bool pad = XBJam::RetInputKind() == XBJam::EInputKind::Pad;
+        const auto& gameText = CGameGlobals::RetGameText();
+        lines = Wrap(*font, Filled(gameText.get(pad ? key : PressTextKey(gameText, key)), word));
+        const char32_t goOn = pad ? kConfirm : kGoOn;
         const float height = static_cast<float>(font->RetSize()) * 0.8f;
         const float first = (static_cast<float>(lines.size()) * height - 26.0f - 20.0f) * kTextScale * -0.5f - 10.0f;
         for (size_t i = 0; i < lines.size(); ++i) {
             const bool last = tip && i + 1 == lines.size();
-            XBJam::CBitmapText* t = MakeRow(font, last ? lines[i] + kConfirm : lines[i]);
+            XBJam::CBitmapText* t = MakeRow(font, last ? lines[i] + goOn : lines[i]);
             const float half = t->RetTextSize().x * kTextScale * 0.5f;
             const float y = first + static_cast<float>(i) * height * kTextScale;
             t->SetPosition({-half, y});
             t->SetAnchor({0.0f, 0.5f});
             texts.push_back(t);
             if (last) {
-                confirm = MakeRow(font, std::u32string(1, kConfirm));
+                confirm = MakeRow(font, std::u32string(1, goOn));
                 confirm->SetPosition({half, y});
                 confirm->SetAnchor({1.0f, 0.5f});
                 confirm->SetVisible(false);

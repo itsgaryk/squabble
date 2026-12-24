@@ -4,10 +4,12 @@
 // of statistics and ranks that LB and RB turn.
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "render/RenderMath.h"
+#include "ui/ButtonPill.h"
 
 namespace game {
 class CRandom;
@@ -51,6 +53,9 @@ public:
 
     void Update(float dt);
     void TogglePage();
+    // KEEP(corner-buttons): the two prompts as buttons to press, with the names of their keys or none.
+    void SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey);
+    bool HitToggle(float x, float y) const;
     // Where a glint appears around the picture by the heading.
     std::function<void(XBJam::CVector2)> onSparkle;
     bool RetReady() const { return miBuilt > static_cast<int>(mReview.rows.size()); }
@@ -75,6 +80,8 @@ private:
     std::array<XBJam::CBitmapText*, 4> mLabels{};
     XBJam::CBitmapText* mpHeading = nullptr;
     XBJam::CBitmapText* mpToggle = nullptr;
+    XBJam::CBitmapText* mpContinue = nullptr;
+    std::unique_ptr<CButtonPill> mpcToggle, mpcContinue;
     CEntityText* mpWinner = nullptr;
     int miBuilt = 0;  // rows made, one a frame; then the page is filled
     int miPage = 0;

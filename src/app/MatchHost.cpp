@@ -28,6 +28,7 @@
 #include "engine/Debug.h"
 #include "engine/Globals.h"
 #include "engine/System.h"
+#include "input/InputKind.h"
 #include "input/TactileFeedback.h"
 #include "platform/Platform.h"
 #include "effects/Context.h"
@@ -37,7 +38,9 @@
 #include "script/CLuaManager.h"
 #include "script/EngineLuaManager.h"
 #include "ui/CeremonyHud.h"
+#include "ui/CornerButtons.h"
 #include "ui/FrontEnd.h"
+#include "ui/PointerHit.h"
 #include "ui/Scene.h"
 
 namespace app {
@@ -209,6 +212,22 @@ void SetArrows(ui::SHudModel& m, ESelect select) {
     m.arrowsFrom = h.source;
 }
 
+// 0x8218e3b8: the states Start does nothing in.
+bool MayPause(EGameState state) {
+    return state != EGameState::GameReviewSync && state != EGameState::GameReview && state != EGameState::PlayAgain &&
+           state != EGameState::Leaving && state != EGameState::Left && state != EGameState::Finished;
+}
+
+// On touch screens the web page has a pause button beside the picture.
+bool PageHasPause(XBJam::EInputKind kind) {
+#ifdef __EMSCRIPTEN__
+    return kind == XBJam::EInputKind::Touch;
+#else
+    (void)kind;
+    return false;
+#endif
+}
+
 void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     SHost& h = H();
     ui::SHudModel& m = h.model;
@@ -222,6 +241,10 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
         return;
     }
     m.visible = true;
+    m.controls = XBJam::RetInputKind();
+    m.pointerX = h.pointerX;
+    m.pointerY = h.pointerY;
+    m.promptPause = !PageHasPause(m.controls) && h.phase == EMatchPhase::Playing && MayPause(g->RetState());
     m.territories = screen;
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     BuildAvatarHud(m);
@@ -269,6 +292,8 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     const auto& spot = CGameGlobals::RetGameHost().RetSpotLight();
     if (spot.active && spot.territory >= 0) m.cursor = spot.territory;
     BuildQuarrelHud(m);
+    if (CGameCamera* camera = CGameGlobals::RetGameCamera())
+        camera->SetScreenShift(ui::RetShiftForWord(m, camera->RetScreenShift()));
 }
 
 // ---- the state machine pump ---------------------------------------------------
@@ -517,10 +542,17 @@ void StopScripts() {
     if (XBJam::CLuaManager* lua = script::RetEngineLuaManager()) lua->KillAllThreads();
 }
 
-// 0x8218e3b8: the states Start does nothing in.
-bool MayPause(EGameState state) {
-    return state != EGameState::GameReviewSync && state != EGameState::GameReview && state != EGameState::PlayAgain &&
-           state != EGameState::Leaving && state != EGameState::Left && state != EGameState::Finished;
+// KEEP(corner-buttons): the buttons that work whatever the match is doing: pause, and the pages of the info bar.
+void PressAnytimeButtons(SInput& in) {
+    SHost& h = H();
+    if (ui::pointer::HitPrompt(h.model, in.px, in.py) == ui::pointer::EPrompt::Pause) {
+        in.start = true;
+    } else if (const int page = h.fx ? h.fx->HitHint(in.px, in.py) : 0) {
+        h.fx->PageInfo(page);
+    } else {
+        return;
+    }
+    in.click = in.hover = false;
 }
 
 }  // namespace
@@ -740,6 +772,7 @@ void CMatchHost::Update(float dt) {
         h.injectedText.clear();
         in = SInput{};
     }
+    if (in.click) PressAnytimeButtons(in);
     // 0x821371f0: a match also pauses when the player's pad is gone.
     if ((in.start || (padLost && !menu)) && h.phase == EMatchPhase::Playing && MayPause(g->RetState()) && fe) {
         if (IsOnline()) {

@@ -1,6 +1,17 @@
 #include "app/OwnText.h"
 
+#include <string>
+
 namespace app {
+
+namespace {
+constexpr char kPressText[] = "Squabble_Press_";
+}  // namespace
+
+std::string PressTextKey(const engine::data::StringTable& table, const std::string& key) {
+    const std::string press = kPressText + key;
+    return table.find(press) ? press : key;
+}
 
 // The accented letters are written as UTF-8 bytes: compilers differ on \u in plain strings.
 void AddOwnText(engine::data::StringTable& table, bool german) {
@@ -17,6 +28,23 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         // The four keys after the letters on the name screen.
         {"Squabble_Name_Keys", "'-.!", "\xC3\xA4\xC3\xB6\xC3\xBC\xC3\x9F"},
         {"Squabble_Name_PlayPal", "What should I call you?", "Wie soll ich dich nennen?"},
+        // The match's buttons (ui/CornerButtons.h), and the keys that do the same.
+        {"Squabble_Button_EndTurn", "End Turn", "Runde beenden"},
+        {"Squabble_Button_Deselect", "Deselect", "Abw\xC3\xA4hlen"},
+        {"Squabble_Button_Confirm", "Confirm", "Best\xC3\xA4tigen"},
+        {"Squabble_Button_Cancel", "Cancel", "Abbrechen"},
+        {"Squabble_Button_Submit", "Submit", "Best\xC3\xA4tigen"},
+        {"Squabble_Button_Backspace", "Backspace", "Zur\xC3\xBC" "ck"},
+        {"Squabble_Button_Shuffle", "Shuffle", "Mischen"},
+        {"Squabble_Button_Clear", "Clear", "L\xC3\xB6schen"},
+        {"Squabble_Button_Concede", "Concede", "Aufgeben"},
+        {"Squabble_Button_Sure", "Sure?", "Sicher?"},
+        {"Squabble_Key_Enter", "Enter", "Enter"},
+        {"Squabble_Key_Esc", "Esc", "Esc"},
+        {"Squabble_Key_Tab", "Tab", "Tab"},
+        {"Squabble_Key_E", "E", "E"},
+        {"Squabble_Key_Backspace", "Bksp", "R\xC3\xBC" "ck"},
+        {"Squabble_Key_Delete", "Del", "Entf"},
         // Online matches (ui/OnlineScenes.h).
         {"MainMenu_XboxLiveGame", "Play Online", "Online spielen"},
         {"PlayPal_MainMenu_MultiPlayer", "Play against your friends,\nwherever they are.",
@@ -126,6 +154,28 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Achievements_Progress", "%s of %s so far.", "Bisher %s von %s."},
     };
     for (const auto& t : kTexts) table.set(t.key, german ? t.german : t.english);
+    // The play pal's tips that name a pad's button, for the buttons on the screen (PressTextKey). The
+    // German game has none of these tips. As in the game's texts, the last full stop is not shown.
+    static constexpr struct {
+        const char *key, *english;
+    } kPressTexts[] = {
+        {"PlayPal_KeyFacts_7_a", "Press Shuffle\nto see your\nletters in a\nnew order.."},
+        {"PlayPal_Backup_2_a", "Press Backspace to take back a letter held by your troops.."},
+        {"PlayPal_Transferring_1_b", "Press Confirm\nto make your\ntransfer or\nCancel to\nleave it.."},
+        {"PlayPal_EndTurn_1_a", "Use Previous\nand Next to step\nthrough the latest\nword made by\neach player.."},
+        {"PlayPal_Surrender_1_b", "Otherwise, press Concede to give up this quarrel.."},
+        {"TUTORIAL_BEGIN_05", "Press your\nhighlighted\nterritory to\nselect it.."},
+        {"TUTORIAL_QUARREL_1_04", "Pressing Submit\nhands in your word.\nRight now I'll only\nlet you submit\nRAG.."},
+        {"TUTORIAL_STRATEGY_05", "Press the arrow\nthat points UP\nTWICE to send\nacross TWO\ntroops.."},
+        {"TUTORIAL_STRATEGY_06", "That's it!\nNext you need\nto press Confirm\nto make the\ntransfer.."},
+        {"TUTORIAL_STRATEGY_10", "Transfer TWO troops forward then press Confirm.."},
+        {"TUTORIAL_STRATEGY_11", "Next, press\nEnd Turn to finish\nyour turn and\ncall in more\ntroops.."},
+        {"TUTORIAL_QUARREL_7_02", "When prompted,\npress Call Backup\nto call in a\nBackup Troop to\ngive you an\nadvantage!."},
+        {"TUTORIAL_QUARREL_MISS_01", "Pressing Backspace\nwill take back\nthe last letter\nadded to your\nword.."},
+        {"TUTORIAL_QUARREL_MISS_02", "Pressing Clear\nwill clear the\nwhole word.."},
+    };
+    if (german) return;
+    for (const auto& t : kPressTexts) table.set(kPressText + std::string(t.key), t.english);
 }
 
 }  // namespace app

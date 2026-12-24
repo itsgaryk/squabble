@@ -90,14 +90,15 @@ void CQuarrelHud::SyncScore(const SScore& score, const SHudScoreRow* row) {
 
 void CQuarrelHud::Sync(const SHudModel& m) {
     const bool on = m.visible && m.quarrel;
+    const bool pad = m.controls == XBJam::EInputKind::Pad;  // KEEP(corner-buttons)
     for (size_t i = 0; i < mQuarrelPrompts.size(); ++i) {
         const quarrel_prompts::SPrompt& prompt = quarrel_prompts::kPrompts[i];
-        CHudCanvas::Show(mQuarrelPrompts[i], on && quarrel_prompts::RetShown(prompt, m));
+        CHudCanvas::Show(mQuarrelPrompts[i], on && pad && quarrel_prompts::RetShown(prompt, m));
         if (mQuarrelPrompts[i])
             mQuarrelPrompts[i]->SetPosition(XBJam::Vec2{m.promptX, quarrel_prompts::RetY(prompt, m)});
     }
     // 0x821da7f0: the offer shrinks and, at the end, fades as its time runs out.
-    CHudCanvas::Show(mpBackup, on && m.promptBackup);
+    CHudCanvas::Show(mpBackup, on && pad && m.promptBackup);
     if (mpBackup) {
         const float scale = kBackupScale + kBackupGrowth * m.backupLeft;
         mpBackup->SetScale(XBJam::Vec2{scale, scale});

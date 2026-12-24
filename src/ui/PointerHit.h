@@ -34,6 +34,8 @@ enum class EPrompt {
     Select, Deselect, EndTurn, TransferConfirm, TransferCancel,
     // quarrel (GameOption_Quarrel_*)
     SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede, Backup,
+    // only without a pad
+    Pause, TransferUp, TransferDown,
 };
 // The on-screen prompt under the point, for the prompts the model shows.
 EPrompt HitPrompt(const SHudModel& model, float x, float y);
