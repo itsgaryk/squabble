@@ -232,6 +232,12 @@ void CRenderManager::SetDepthOfField(float nearStart, float nearRange, float far
     mScene.nearBlurPlaneRange = nearRange;
     mScene.farBlurPlaneStart = farStart;
     mScene.farBlurPlaneRange = farRange;
+    mScene.allBlurred = false;
+}
+
+void CRenderManager::SetAllBlurred() {
+    SetDepthOfField(0.0f, 1.0f, 0.0f, 1e-4f);
+    mScene.allBlurred = true;
 }
 
 namespace {

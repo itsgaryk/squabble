@@ -27,6 +27,9 @@ public:
     ~CDynamicObject3D() override;
     void SetTexture(CTexture* t, int frame = 0) { mpcTexture = t; miFrame = frame; }
     void SetBlendMode(EBlendMode b) { meBlend = b; }
+    // Sharp at any distance from the camera, unless the whole picture is blurred.
+    void SetInFocus(bool inFocus) { mbInFocus = inFocus; }
+    bool RetInFocus() const { return mbInFocus; }
     void Render(CRenderContext3D& ctx) override;
     bool RetDrawsInPass(ERenderPass3D pass) const override { return pass != ERenderPass3D::ShadowMap; }
     // Fills mVerts (triangle list) for the given camera.
@@ -50,6 +53,7 @@ protected:
     ETechnique meTechnique = ETechnique::DefaultTexturedFog;
     int miFrame = 0;
     EBlendMode meBlend = EBlendMode::Alpha;
+    bool mbInFocus = false;
     std::vector<SBatchVertex> mVerts;
     std::vector<SRun> mRuns;
 

@@ -58,6 +58,11 @@ void CDynamicObject3D::Render(CRenderContext3D& ctx) {
         dc.blend = EBlendMode::Opaque;
         dc.depth = EDepthMode::Test;
         c.diffuseColour = {0, 0, 0, 0};
+        if (mbInFocus && !ctx.Scene().allBlurred) {
+            constexpr float kOutOfReach = 1e6f;  // every depth lies between the two planes
+            c.nearBlurPlaneStart = -kOutOfReach;
+            c.farBlurPlaneStart = kOutOfReach;
+        }
     } else {
         dc.technique = meTechnique;
         c.zBias = RetZBias(ctx.Scene());

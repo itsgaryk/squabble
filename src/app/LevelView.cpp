@@ -168,6 +168,7 @@ void CLevelView::AddObject(const engine::data::LevelObject& object, int territor
             t.flag->mbCameraPlane = true;
             t.flag->mBillboards.resize(3);
             t.flag->SetCastsShadow(false);
+            t.flag->SetInFocus(true);  // KEEP(sharp-letters): the troop count can always be read
             t.flag->SetVisible(false);
             mpTree->AddRenderObject(t.flag);
         }

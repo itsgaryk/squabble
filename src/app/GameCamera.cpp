@@ -469,7 +469,7 @@ void CGameCamera::ApplyScene(XBJam::CRenderManager& renderer) const {
         const float band = (far * 0.15f + 0.35f) * distance;  // 0x82007840, 0x82003f9c
         renderer.SetDepthOfField(distance - band, band, distance + band, band);
     } else {
-        renderer.SetDepthOfField(0.0f, 1.0f, 0.0f, 1e-4f);
+        renderer.SetAllBlurred();
     }
     // The light comes down from behind the camera's right.
     constexpr double kTurn = 0.7857142686843872;    // 0x8200c6c0
