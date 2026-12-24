@@ -74,7 +74,7 @@ Positions are normalised to the window (0 to 1 from the top left), and each
 finger keeps its own id.
 
 A finger that goes down presses what it touches, as the left mouse button does: menus, prompts, territories and
-letters. On touch screens the web page adds buttons for Back (Escape), Pause (F1) and full screen.
+letters. A tap on a menu item both chooses and presses it. On touch screens the web page adds buttons for Back (Escape), Pause (F1) and full screen.
 
 ## Changing the bindings
 

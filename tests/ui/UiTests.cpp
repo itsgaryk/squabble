@@ -503,8 +503,8 @@ TEST(SelectPromptPressesTheChosenOption) {
     CHECK_EQ(std::string(fe.RetCurrentScene()->RetClassName()), std::string("CMatchTypeScene"));
 }
 
-// No button of any menu, pressed with the pad or clicked, may leave the player on a screen whose
-// buttons have gone.
+// No button of any menu, pressed with the pad, clicked or tapped, may leave the player on a screen whose
+// buttons have gone. A tap comes without a hover first and must do what a click does.
 TEST(NoMenuButtonIsADeadEnd) {
     const char* const kScenes[] = {
         "MainMenuScene",       "HelpOptionsScene",     "MatchTypeScene",       "SinglePlayerScene",
@@ -519,9 +519,10 @@ TEST(NoMenuButtonIsADeadEnd) {
     for (const char* name : kScenes) {
         const std::string file = std::string(name) + ".xur";
         int buttons = 1;
-        for (int n = 0; n < 2 * buttons; ++n) {
-            const int i = n / 2;
-            const bool mouse = n % 2 == 1;
+        std::string clicked;
+        for (int n = 0; n < 3 * buttons; ++n) {
+            const int i = n / 3;
+            const bool mouse = n % 3 == 1, tap = n % 3 == 2;
             TestServices sv;
             CFrontEnd fe(sv);
             RegisterGameScenes(fe);
@@ -540,9 +541,11 @@ TEST(NoMenuButtonIsADeadEnd) {
             for (int b = 0; b < buttons; ++b) shown.push_back(scene->RetButton(b)->RetVisible());
             CMenuButton* button = scene->RetButton(i);
             // The pad cannot reach a prompt such as "A Select"; the mouse can.
-            if (mouse) {
-                fe.OnPointer(button->RetX(), button->RetY(), false);
-                Frames(fe, 1);
+            if (mouse || tap) {
+                if (mouse) {
+                    fe.OnPointer(button->RetX(), button->RetY(), false);
+                    Frames(fe, 1);
+                }
                 fe.OnPointer(button->RetX(), button->RetY(), true);
             } else if (scene->RetIsSelectPrompt(*button)) {
                 continue;
@@ -552,10 +555,16 @@ TEST(NoMenuButtonIsADeadEnd) {
                 Press(fe, VK_PAD_A);
             }
             Frames(fe, 90);
+            const std::string opened =
+                fe.RetCurrentScene() ? std::string(fe.RetCurrentScene()->RetClassName()) + std::to_string(fe.RetDepth()) : "";
+            if (mouse) clicked = opened;
+            if (tap && opened != clicked)
+                std::printf("%s: a tap on button %d opens %s, a click %s\n", name, i, opened.c_str(), clicked.c_str());
+            if (tap) CHECK_EQ(opened, clicked);
             if (fe.RetCurrentScene() != scene) continue;
             bool same = true;
             for (int b = 0; b < buttons; ++b) same = same && scene->RetButton(b)->RetVisible() == shown[b];
-            if (!same) std::printf("%s: button %d (%s) empties its screen\n", name, i, mouse ? "mouse" : "pad");
+            if (!same) std::printf("%s: button %d (%s) empties its screen\n", name, i, tap ? "tap" : mouse ? "mouse" : "pad");
             CHECK(same);
         }
     }

@@ -266,8 +266,11 @@ bool CXuiScene::OnPointer(float x, float y, bool click) {
             return !click || mpcFocused == mpcBackButton || ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
         }
         if (b.get() != mpcFocused) SetFocusedButtonAnimated(b.get());
-        if (click) return ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
-        return true;
+        if (!click) return true;
+        // A tap chooses and presses at once. A button that has just been chosen takes no press until
+        // its next Update, so it is made ready here.
+        if (b->RetState() == CButton::State_Focus) b->SetState(CButton::State_Ready);
+        return ProcessMessage(XM_KEYDOWN, VK_PAD_A, 0);
     }
     return false;
 }
