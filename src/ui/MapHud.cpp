@@ -145,9 +145,10 @@ void CMapHud::SyncTargetArrows(const SHudModel& m, bool map, float dt) {
     }
 }
 
-// An arrow up on the right and one down on the left, between the two squads.
+// An arrow up on the right and one down on the left, between the two squads. KEEP(corner-buttons): for a pad;
+// the others have two buttons.
 void CMapHud::SyncTransferArrows(const SHudModel& m, bool map, float dt) {
-    const bool on = map && m.arrowsFrom >= 0 && !m.arrowsTo.empty();
+    const bool on = map && m.controls == XBJam::EInputKind::Pad && m.arrowsFrom >= 0 && !m.arrowsTo.empty();
     CHudCanvas::Show(mpTransferUp, on && m.transferUp);
     CHudCanvas::Show(mpTransferDown, on && m.transferDown);
     if (!on || !mpTransferUp || !mpTransferDown) return;

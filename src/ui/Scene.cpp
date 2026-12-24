@@ -4,6 +4,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
 #include "ui/SelectionList.h"
@@ -110,12 +111,12 @@ void CXuiScene::SetTitle(const char* titleKey) {
     if (rm && !mpcLogoBackgroundBar) {
         XBJam::CTexture* general = rm->TextureManager().LoadTexture(kGeneralTexture);
         mpcLogoBackgroundBar = rm->CreateSprite(tree, general, kLogoBarFrame);
-        mpcLogoBackgroundBar->SetPosition(XBJam::Vec2{0.0f, 103.0f});
+        mpcLogoBackgroundBar->SetPosition(XBJam::Vec2{-XBJam::kWidestMargin, 103.0f});
         Anchor(mpcLogoBackgroundBar, 4);
         mpcLogoBackgroundBar->SetDepth(0x17);
-        mpcLogoBackgroundBar->SetScale(XBJam::Vec2{1280.0f, 1.25f});
+        mpcLogoBackgroundBar->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 1.25f});
         mpcLogoBackgroundBar->SetVisible(false);
-        mfBarHome[0] = 0.0f;
+        mfBarHome[0] = -XBJam::kWidestMargin;
         mfBarHome[1] = 103.0f;
     }
     if (titleKey) {

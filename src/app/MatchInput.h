@@ -15,7 +15,7 @@ struct SInput {
     game::SMapInput map;      // held directions, for the selector on the map
     bool mapPressed = false;  // one of them came from InjectButton
     bool backspace = false, enter = false;
-    // KEEP(corner-buttons): the keys named on the buttons, besides those of the pad's.
+    // KEEP(corner-buttons): the keys that do what the buttons do, besides those of the pad's.
     bool endTurn = false, shuffle = false, clear = false;
     std::string typed;
     // Mouse (squabble addition): logical 1280x720 position, set when the

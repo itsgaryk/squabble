@@ -47,8 +47,6 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Key_Delete", "Del", "Entf"},
         {"Squabble_Button_PreviousPage", "Previous", "Vorige"},
         {"Squabble_Button_NextPage", "Next", "N\xC3\xA4" "chste"},
-        {"Squabble_Key_Left", "Left", "Links"},
-        {"Squabble_Key_Right", "Right", "Rechts"},
         // The Controls pages without a pad (ui/HelpScenes.cpp).
         {"Squabble_Controls_Letters", "Tap letters to make a word.", "Tippe auf Buchstaben, um ein Wort zu bilden."},
         {"Squabble_Controls_LettersKeys", "Type or click letters to make a word.",

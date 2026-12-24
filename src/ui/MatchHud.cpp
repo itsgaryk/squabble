@@ -5,6 +5,7 @@
 #include "engine/Entity.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
+#include "render/Viewport.h"
 
 namespace ui {
 
@@ -31,7 +32,7 @@ CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* re
       pPlayPal(canvas.MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth)) {
     pPaused->SetPosition(XBJam::Vec2{1168.0f, 100.0f});
     pDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
-    pDarken->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+    pDarken->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 720.0f});
     pDarken->SetColour(XBJam::Colour{0, 0, 0, 0});
     // In the game's tree, which is drawn first, so that the ceremonies' texts stay bright too.
     if (XBJam::IRenderTree* game = CEntity::DefaultRenderTree()) {

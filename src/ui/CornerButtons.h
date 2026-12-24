@@ -1,6 +1,7 @@
 #pragma once
 // KEEP(corner-buttons): the match's buttons for mouse, keyboard and touch, in place of the pad's
 // prompts: the main one on the lower right, the others on the left, where thumbs are.
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -16,8 +17,7 @@ struct SCornerButton {
     pointer::EPrompt action = pointer::EPrompt::None;
     SRect rect;
     EPillLook look = EPillLook::Other;
-    const char* words = "";  // a GameText key
-    const char* key = "";    // the GameText key of the name of the key that does the same
+    const char* words = "";  // a GameText key; none on pause and on the two that move troops
 };
 
 // Those the model shows; none for a pad. The drawing and the hit test share them.
@@ -38,6 +38,7 @@ private:
     XBJam::CRenderManager* mpRM;
     std::vector<std::unique_ptr<CButtonPill>> mPills;
     XBJam::CSprite* mpPause = nullptr;
+    std::array<XBJam::CSprite*, 2> mArrows{};  // on the buttons that move troops: up, down
     float mfPulse = 0.0f;
 };
 

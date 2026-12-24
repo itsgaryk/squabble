@@ -5,6 +5,7 @@
 #include <emscripten.h>
 #endif
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <cstring>
@@ -410,6 +411,21 @@ void DrawableSize(int* width, int* height) {
     if (g_window) SDL_GetWindowSizeInPixels(g_window, &w, &h);
     if (width) *width = w;
     if (height) *height = h;
+}
+
+int SafeInset() {
+    int width = 0;
+    DrawableSize(&width, nullptr);
+#ifdef SDL_PLATFORM_EMSCRIPTEN
+    // The page knows it (a part of its width); SDL does not.
+    return static_cast<int>(EM_ASM_DOUBLE({ return Module["safeInset"] || 0; }) * width);
+#else
+    SDL_Rect safe{};
+    int points = 0;
+    if (!g_window || !SDL_GetWindowSafeArea(g_window, &safe) || !SDL_GetWindowSize(g_window, &points, nullptr) || points <= 0)
+        return 0;
+    return std::max({safe.x, points - safe.x - safe.w, 0}) * width / points;
+#endif
 }
 
 } // namespace platform

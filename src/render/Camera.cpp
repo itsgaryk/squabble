@@ -39,7 +39,7 @@ Mat4 CCamera::RetProjectionMatrix() const {
     if (mbOrtho)
         return Mat4::OrthoOffCenterLH(-mfOrthoW * 0.5f, mfOrthoW * 0.5f, -mfOrthoH * 0.5f, mfOrthoH * 0.5f, mfNear, mfFar);
     Mat4 projection = Mat4::PerspectiveFovLH(mfFovY, CameraAspect(), mfNear, mfFar);
-    projection.At(0, 2) = 2.0f * mfScreenShift / float(kLogicalWidth);
+    projection.At(0, 2) = 2.0f * mfScreenShift / float(RetViewWidth());
     return projection;
 }
 
@@ -49,7 +49,7 @@ bool CCamera::WorldToScreen(Vec3 p, Vec2* screen) const {
     Vec4 c = RetViewProjectionMatrix() * Vec4(p, 1.0f);
     if (c.w <= 0.0f) return false;
     float nx = c.x / c.w, ny = c.y / c.w;
-    if (screen) *screen = {(nx * 0.5f + 0.5f) * float(kLogicalWidth), (0.5f - ny * 0.5f) * float(kLogicalHeight)};
+    if (screen) *screen = {(nx * 0.5f + 0.5f) * float(RetViewWidth()) - RetViewMargin(), (0.5f - ny * 0.5f) * float(kLogicalHeight)};
     return true;
 }
 

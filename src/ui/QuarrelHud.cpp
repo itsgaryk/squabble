@@ -5,6 +5,7 @@
 
 #include "render/BitmapText.h"
 #include "render/Sprite.h"
+#include "render/Viewport.h"
 #include "ui/HudCanvas.h"
 
 namespace ui {
@@ -50,17 +51,12 @@ CQuarrelHud::CQuarrelHud(CHudCanvas& canvas) {
     for (XBJam::CSprite*& strip : mStrips) {
         strip = canvas.MakeSprite(hudTexture, kNoOwnerStripFrame, kStripDepth);
         if (!strip) continue;
-        strip->SetScale(XBJam::Vec2{kStripWidth, kStripHeight});
         strip->SetColour(XBJam::Colour{1, 1, 1, kStripAlpha});
     }
     XBJam::CTexture* general = canvas.LoadTexture("Textures/General.xbjampack");
     for (size_t i = 0; i < mCorners.size(); ++i) {
         mCorners[i] = canvas.MakeSprite(general, kCornerFrame, kCornerDepth);
-        if (!mCorners[i]) continue;
-        const bool right = i % 2 == 1, bottom = i >= 2;
-        CHudCanvas::SetAnchor(mCorners[i], 0);
-        mCorners[i]->SetPosition(XBJam::Vec2{right ? 1280.0f : 0.0f, bottom ? 720.0f : 0.0f});
-        mCorners[i]->SetScale(XBJam::Vec2{right ? -kCornerScale : kCornerScale, bottom ? -kCornerScale : kCornerScale});
+        if (mCorners[i]) CHudCanvas::SetAnchor(mCorners[i], 0);
     }
     mpBackup = canvas.MakeText("GameOption_PlayPowerups", quarrel_prompts::kBackupX, quarrel_prompts::kBackupY,
                                kBackupScale, 5, kBackupDepth);
@@ -110,11 +106,18 @@ void CQuarrelHud::Sync(const SHudModel& m) {
         if (!shown || !mStrips[i]) continue;
         const int owner = m.strips[i].owner;
         mStrips[i]->SetFrame(owner >= 0 && owner < 4 ? kStripFrames[owner] : kNoOwnerStripFrame);
-        mStrips[i]->SetPosition(XBJam::Vec2{m.stripX, m.strips[i].y});
+        const float margin = XBJam::RetViewMargin();
+        mStrips[i]->SetScale(XBJam::Vec2{kStripWidth + 2.0f * margin, kStripHeight});
+        mStrips[i]->SetPosition(XBJam::Vec2{m.stripX - 2.0f * margin * (640.0f - m.stripX) / kStripWidth, m.strips[i].y});
     }
-    for (XBJam::CSprite* corner : mCorners) {
-        CHudCanvas::Show(corner, on && m.corners > 0.0f);
-        if (corner) corner->SetColour(XBJam::Colour{1, 1, 1, m.corners});
+    for (size_t i = 0; i < mCorners.size(); ++i) {
+        CHudCanvas::Show(mCorners[i], on && m.corners > 0.0f);
+        if (!mCorners[i]) continue;
+        const bool right = i % 2 == 1, bottom = i >= 2;
+        const float margin = XBJam::RetViewMargin(), wide = kCornerScale * static_cast<float>(XBJam::RetViewWidth()) / 1280.0f;
+        mCorners[i]->SetPosition(XBJam::Vec2{right ? 1280.0f + margin : -margin, bottom ? 720.0f : 0.0f});
+        mCorners[i]->SetScale(XBJam::Vec2{right ? -wide : wide, bottom ? -kCornerScale : kCornerScale});
+        mCorners[i]->SetColour(XBJam::Colour{1, 1, 1, m.corners});
     }
     for (size_t i = 0; i < mScores.size(); ++i)
         SyncScore(mScores[i], on && i < m.scoreRows.size() ? &m.scoreRows[i] : nullptr);

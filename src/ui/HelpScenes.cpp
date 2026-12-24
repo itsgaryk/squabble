@@ -258,7 +258,7 @@ void CHelpPageScene::ShowPage() {
 void CHelpPageScene::ShowForDevice() {
     if (!mTurnPills[0]) return;
     const XBJam::EInputKind kind = XBJam::RetInputKind();
-    const bool pad = kind == XBJam::EInputKind::Pad, keys = kind == XBJam::EInputKind::Computer;
+    const bool pad = kind == XBJam::EInputKind::Pad, mouse = kind == XBJam::EInputKind::Computer;
     mpcTurnPrompt->SetVisible(pad);
     for (int i = 0; i < 2; ++i) {
         if (pad) {
@@ -267,8 +267,7 @@ void CHelpPageScene::ShowForDevice() {
         }
         mTurnPills[i]->Show(kTurnRects[i], EPillLook::Other,
                             Services().RetGameText(i ? "Squabble_Button_NextPage" : "Squabble_Button_PreviousPage"),
-                            keys ? Services().RetGameText(i ? "Squabble_Key_Right" : "Squabble_Key_Left") : std::string(),
-                            keys && miHoveredPill == i ? 1.04f : 1.0f);
+                            mouse && miHoveredPill == i ? 1.04f : 1.0f);
     }
     if (meKind != Page_Controls) return;
     mpcController->SetVisible(pad);
@@ -304,7 +303,7 @@ void CHelpPageScene::ShowControlButtons() {
         rect.y0 += kControlStep * float(i);
         rect.y1 += kControlStep * float(i);
         mControlPills[i]->Show(rect, c.look, WithoutPadButtons(Services().RetGameText(c.words)),
-                               keys ? Services().RetGameText(c.key) : std::string());
+                               1.0f, keys ? Services().RetGameText(c.key) : std::string());
         write(mControlTexts[i + 1], Services().RetGameText(c.text), kControlTextScale, kControlTextWidth);
     }
 }

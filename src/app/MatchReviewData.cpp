@@ -136,8 +136,8 @@ bool UpdateMatchReview(const SInput& in, float dt) {
     s.review->Update(dt);
     if (!s.review->RetReady()) return false;
     const XBJam::EInputKind kind = XBJam::RetInputKind();
-    const bool pad = kind == XBJam::EInputKind::Pad, keys = kind == XBJam::EInputKind::Computer;
-    s.review->SetButtons(!pad, keys ? Text("Squabble_Key_Tab") : "", keys ? Text("Squabble_Key_Enter") : "");
+    const bool pad = kind == XBJam::EInputKind::Pad;
+    s.review->SetButtons(!pad, kind == XBJam::EInputKind::Touch);
     const bool toggled = !pad && in.click && s.review->HitToggle(in.px, in.py);
     if (in.lb || in.rb || in.shuffle || toggled) {
         s.review->TogglePage();

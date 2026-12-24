@@ -20,17 +20,6 @@ constexpr float kCentrePromptHalfWidth = 160.0f;
 constexpr float kCentrePromptHalfHeight = 30.0f;
 
 constexpr float kButtonMargin = 4.0f;  // half of what is between two of them
-constexpr float kArrowHalfWidth = 60.0f, kArrowEnd = 60.0f;
-
-EPrompt HitTransferArrow(const SHudModel& m, float x, float y) {
-    if (!m.transferArrows || m.arrowsFrom < 0 || m.arrowsTo.empty()) return EPrompt::None;
-    const SHudTerritory &from = m.territories[m.arrowsFrom], &to = m.territories[m.arrowsTo.front()];
-    const float dx = x - (from.x + to.x) * 0.5f, dy = y - (from.y + to.y) * 0.5f;
-    if (std::fabs(dy) > hud::kTransferSwing + kArrowEnd) return EPrompt::None;
-    if (m.transferUp && std::fabs(dx - hud::kTransferDistance) <= kArrowHalfWidth) return EPrompt::TransferUp;
-    if (m.transferDown && std::fabs(dx + hud::kTransferDistance) <= kArrowHalfWidth) return EPrompt::TransferDown;
-    return EPrompt::None;
-}
 
 bool InPromptRow(float x, float y, float rowY) {
     return x >= kPromptLeft && x <= kPromptRight && std::fabs(y - rowY) <= kPromptHalfHeight;
@@ -40,15 +29,11 @@ bool InPromptRow(float x, float y, float rowY) {
 
 bool WindowToLogical(float nx, float ny, int windowWidth, int windowHeight, float& x, float& y) {
     const float w = static_cast<float>(std::max(windowWidth, 1)), h = static_cast<float>(std::max(windowHeight, 1));
-    float boxW = w, boxH = w / XBJam::kLogicalAspect;
-    if (boxH > h) {
-        boxH = h;
-        boxW = h * XBJam::kLogicalAspect;
-    }
-    const float left = 0.5f * (w - boxW), top = 0.5f * (h - boxH);
-    x = (nx * w - left) / boxW * XBJam::kLogicalWidth;
-    y = (ny * h - top) / boxH * XBJam::kLogicalHeight;
-    return x >= 0.0f && x <= XBJam::kLogicalWidth && y >= 0.0f && y <= XBJam::kLogicalHeight;
+    const float view = static_cast<float>(XBJam::ComputeViewWidth(windowWidth, windowHeight));
+    const float scale = std::max(view / w, XBJam::kLogicalHeight / h);  // logical pixels to one of the window's
+    x = (nx - 0.5f) * w * scale + 0.5f * XBJam::kLogicalWidth;
+    y = (ny - 0.5f) * h * scale + 0.5f * XBJam::kLogicalHeight;
+    return std::fabs(x - 0.5f * XBJam::kLogicalWidth) <= 0.5f * view && y >= 0.0f && y <= XBJam::kLogicalHeight;
 }
 
 int HitTerritory(const std::vector<SHudTerritory>& territories, float x, float y, float radius) {
@@ -83,7 +68,7 @@ EPrompt HitPrompt(const SHudModel& m, float x, float y) {
     if (m.controls != XBJam::EInputKind::Pad) {
         for (const SCornerButton& b : RetCornerButtons(m))
             if (b.rect.Contains(x, y, kButtonMargin)) return b.action;
-        return HitTransferArrow(m, x, y);
+        return EPrompt::None;
     }
     if (m.quarrel) {
         if (m.promptBackup && std::fabs(x - quarrel_prompts::kBackupX) <= kCentrePromptHalfWidth &&

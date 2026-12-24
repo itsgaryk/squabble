@@ -12,6 +12,7 @@
 #include "app/MatchState.h"
 #include "effects/Context.h"
 #include "effects/Effects2DMore.h"
+#include "render/Viewport.h"
 #include "ui/BadgeFlight.h"
 
 namespace app::match {
@@ -109,7 +110,9 @@ constexpr float kGlowGrowTime = 0.2f;                          // 0x82006f6c
 constexpr float kGlowFadeTime = 0.3f;                          // a little less than CStarGlow takes to go
 constexpr float kFaceOffX[2] = {400.0f, 880.0f};               // 0x8200804c, 0x820085b4
 constexpr float kFaceOffY = 345.0f;                            // 0x82006f44
-constexpr float kAwayLeft = -200.0f, kAwayRight = 1480.0f;     // at 0x82176a30, at 0x82176a44
+// At 0x82176a30, at 0x82176a44. KEEP(wide-screen): out of sight in a wider view too.
+float AwayLeft() { return -200.0f - XBJam::RetViewMargin(); }
+float AwayRight() { return 1480.0f + XBJam::RetViewMargin(); }
 constexpr int kGlowDepth = 99;                                 // at 0x821772c4
 constexpr int kLandingStars = 30;                              // at 0x82178474
 constexpr int kLandingDepth = 0x52;                            // at 0x821784c0
@@ -269,15 +272,15 @@ void SetBadge(int owner, int state) {
         case badge::kFighterLocal: Move(a, kCorners[3][0], kCorners[3][1], 1.0f, kFlyTime); break;
         case badge::kFighterOther: Move(a, kCorners[1][0], kCorners[1][1], 1.0f, kFlyTime); break;
         case badge::kLeaveSideways:
-            LeaveTo(a, a.x == kCentreX ? a.x : a.x < kCentreX ? kAwayLeft : kAwayRight);
+            LeaveTo(a, a.x == kCentreX ? a.x : a.x < kCentreX ? AwayLeft() : AwayRight());
             DropGlow(a);
             break;
         case badge::kLeave:
-            LeaveTo(a, owner == 0 || owner == 2 ? kAwayLeft : kAwayRight);
+            LeaveTo(a, owner == 0 || owner == 2 ? AwayLeft() : AwayRight());
             DropGlow(a);
             break;
         case badge::kLeaveLeft:
-            LeaveTo(a, kAwayLeft);
+            LeaveTo(a, AwayLeft());
             DropGlow(a);
             break;
         case badge::kHome:
@@ -295,7 +298,7 @@ void SetBadge(int owner, int state) {
             break;
         case badge::kStay: Move(a, a.x, a.y, 1.0f, kFlyTime); break;
         case badge::kOnlooker:
-            a.x = kAwayLeft;
+            a.x = AwayLeft();
             a.y = 615.0f;  // 0x8200a0ec
             Move(a, kCorners[3][0], kCorners[3][1], 1.0f, kFlyTime);
             break;

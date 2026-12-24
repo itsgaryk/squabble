@@ -10,6 +10,7 @@
 #include "render/RenderObject.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/EntityText.h"
 #include "ui/XuiTypes.h"
 
@@ -22,14 +23,17 @@ constexpr int kBandFrame = 106, kPictureFrame = 90, kPlaceFrame = 37;
 constexpr float kRowStep = 116.0f;                            // 0x8200cdd4
 constexpr float kStripDrop = 133.0f;                          // 0x8200cdd8
 constexpr float kRowY[] = {0, 62, 178, 294, 410};             // the heading strip, then the rows
-constexpr float kStripX[] = {0, 492, 680, 868, 1056};
-constexpr float kStripWidth[] = {490, 186, 186, 186, 224};
+// KEEP(wide-screen): the first and the last strip go on to the edges of the widest view.
+constexpr float kStripX[] = {-XBJam::kWidestMargin, 492, 680, 868, 1056};
+constexpr float kStripWidth[] = {490 + XBJam::kWidestMargin, 186, 186, 186, 224 + XBJam::kWidestMargin};
 constexpr int kHeadStrip = 43, kOwnerStrip[] = {44, 41, 45, 42};  // HUD frames
 constexpr float kColumnX[] = {584, 776, 960, 1148};
 constexpr float kUpperY = 230, kLowerY = 273, kSingleY = 251;
 constexpr float kLabelY = 175, kNameWidth = 220.0f;
 constexpr SRect kToggleRect{964.0f, 36.0f, 1264.0f, 122.0f};  // squabble's own
+constexpr float kToggleTouchX = -76.0f;  // by touch: the web page has its full screen button in the corner
 constexpr SRect kContinueRect{1014.0f, 622.0f, 1264.0f, 708.0f};
+SRect AtRight(const SRect& r) { return r.Moved(XBJam::RetButtonMargin()); }
 constexpr float kSparkleEvery = 1.0f / 15.0f;  // 0.06666667
 }  // namespace
 
@@ -62,10 +66,10 @@ CMatchReview::CMatchReview(XBJam::CRenderManager* rm, XBJam::CBitmapFont* menu, 
     if (!mpRM) return;
     // Beside the players' badges (0x5f), which stand on the rows.
     mpTree = dynamic_cast<XBJam::CRenderTree*>(CEntity::DefaultRenderTree());
-    XBJam::CSprite* dark = Sprite(kGeneral, 177, 0, 0, 0, 0x80);  // 0x8218c4a8: the darkening sheet
-    dark->SetScale(XBJam::Vec2{1280.0f, 720.0f});
+    XBJam::CSprite* dark = Sprite(kGeneral, 177, 0, -XBJam::kWidestMargin, 0, 0x80);  // 0x8218c4a8: the darkening sheet
+    dark->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 720.0f});
     dark->SetColour(XBJam::Colour{0, 0, 0, 0.5f});
-    Sprite(kGeneral, kBandFrame, 4, 0, 103, 0x71)->SetScale(XBJam::Vec2{1280.0f, 1.25f});
+    Sprite(kGeneral, kBandFrame, 4, -XBJam::kWidestMargin, 103, 0x71)->SetScale(XBJam::Vec2{float(XBJam::kWidestView), 1.25f});
     mpHeading = Text(mpMenu, mReview.headings[0], 4, 500, 103, 0.35f, 0x70);
     Sprite(kGeneral, kPictureFrame, 5, 278, 110, 0x6f);
     for (int i = 0; i < 4; ++i)
@@ -141,7 +145,7 @@ void CMatchReview::TogglePage() {
     Fill();
 }
 
-void CMatchReview::SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey) {
+void CMatchReview::SetButtons(bool buttons, bool touch) {
     if (!mpRM) return;
     mpToggle->SetVisible(!buttons);
     mpContinue->SetVisible(!buttons);
@@ -150,11 +154,12 @@ void CMatchReview::SetButtons(bool buttons, const std::string& toggleKey, const 
         mpcContinue->Hide();
         return;
     }
-    mpcToggle->Show(kToggleRect, EPillLook::Other, WithoutPadButtons(mReview.toggles[miPage]), toggleKey);
-    mpcContinue->Show(kContinueRect, EPillLook::Main, WithoutPadButtons(mReview.continuePrompt), continueKey);
+    mToggleRect = AtRight(touch ? kToggleRect.Moved(kToggleTouchX) : kToggleRect);
+    mpcToggle->Show(mToggleRect, EPillLook::Other, WithoutPadButtons(mReview.toggles[miPage]));
+    mpcContinue->Show(AtRight(kContinueRect), EPillLook::Main, WithoutPadButtons(mReview.continuePrompt));
 }
 
-bool CMatchReview::HitToggle(float x, float y) const { return kToggleRect.Contains(x, y, 8.0f); }
+bool CMatchReview::HitToggle(float x, float y) const { return mToggleRect.Contains(x, y, 8.0f); }
 
 // 0x8219e100: one row a frame, then the first page; afterwards glints play about the picture.
 void CMatchReview::Update(float dt) {

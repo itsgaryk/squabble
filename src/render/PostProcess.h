@@ -42,6 +42,7 @@ public:
 
     // (Re)creates targets. Shadow map size 0 disables shadows.
     void Init(int shadowMapSize);
+    void FollowViewWidth();  // KEEP(wide-screen): Init again when the view's width is another
 
     RenderTargetHandle RetSceneTarget() const { return mScene; }       // main colour pass
     RenderTargetHandle RetBlurTarget() const { return mBlur; }         // glow colour + DoF factor pass
@@ -78,6 +79,7 @@ private:
     std::vector<RenderTargetHandle> mShadowSmaller;  // each half the size of the one before
     RenderTargetHandle mShadowCopies = 0;
     int miShadowSize = 0;
+    int miWidth = 0;
 };
 
 } // namespace XBJam

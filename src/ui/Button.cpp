@@ -8,6 +8,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 #include "ui/FrontEndServices.h"
 #include "ui/XuiTypes.h"
 
@@ -392,6 +393,7 @@ SRect CMenuButton::RetRect() const {
         return {mfX - 0.5f * mfWidth, mfY - 0.5f * mfHeight, mfX + 0.5f * mfWidth, mfY + 0.5f * mfHeight};
     if (meFooter == EFooter::Hidden) return {};
     SRect r = meFooter == EFooter::Back ? kBackRect : meFooter == EFooter::Main ? kMainRect : kExtraRect;
+    if (meFooter == EFooter::Back) r = r.Moved(-XBJam::RetButtonMargin());
     // It slides in and out with the prompt. The prompts that leave for the left pass under the screen
     // instead, where they do not cross the Back button.
     float x = mfX - mfBaseX, y = mfY - mfBaseY;
@@ -421,12 +423,9 @@ void CMenuButton::SyncPill() {
         mpcPillTree->SetDepth(kFooterDepth);
         mpcPill = std::make_unique<CButtonPill>(rm, mpcPillTree, mServices.RetMenuFont(), mServices.RetBlackFont(), kPillDepth);
     }
-    const bool keys = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
-    const char* key = meFooter == EFooter::Back   ? "Squabble_Key_Esc"
-                      : meFooter == EFooter::Main ? "Squabble_Key_Enter"
-                                                  : "Squabble_Key_Tab";
+    const bool mouse = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
     mpcPill->Show(RetRect(), meFooter == EFooter::Main ? EPillLook::Main : EPillLook::Other, WithoutPadButtons(msText),
-                  keys ? mServices.RetGameText(key) : std::string(), keys && mbHovered ? kHoverSize : 1.0f);
+                  mouse && mbHovered ? kHoverSize : 1.0f);
 }
 
 // 0x8215d8a8: unfocused bar frames 0x69/0x6a/0x6b, focused 0x64/0x65/0x66.

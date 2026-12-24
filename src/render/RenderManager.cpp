@@ -215,6 +215,7 @@ void CRenderManager::DrawRenderTrees() {
         w = kLogicalWidth;
         h = kLogicalHeight;
     }
+    SetSafeInset(platform::SafeInset(), w, h);
     DrawFrame(w, h);
 }
 
@@ -329,6 +330,8 @@ void CRenderManager::Render2D() {
 }
 
 void CRenderManager::DrawFrame(int drawableWidth, int drawableHeight) {
+    SetViewWidth(ComputeViewWidth(drawableWidth, drawableHeight));
+    mPost.FollowViewWidth();
     mDevice.BeginFrame(drawableWidth, drawableHeight);
     Render3D();
     Render2D();

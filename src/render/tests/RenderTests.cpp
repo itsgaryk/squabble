@@ -76,7 +76,8 @@ void TestViewport() {
     CHECK((ComputeLetterbox(1280, 720) == ViewportRect{0, 0, 1280, 720}));
     CHECK((ComputeLetterbox(1920, 1080) == ViewportRect{0, 0, 1920, 1080}));
     CHECK((ComputeLetterbox(1920, 1200) == ViewportRect{0, 60, 1920, 1080}));   // letterbox
-    CHECK((ComputeLetterbox(2560, 1080) == ViewportRect{320, 0, 1920, 1080}));  // pillarbox
+    CHECK((ComputeLetterbox(2560, 1080) == ViewportRect{0, 0, 2560, 1080}));    // a wide view: no bars
+    CHECK((ComputeLetterbox(3840, 1080) == ViewportRect{624, 0, 2592, 1080}));  // pillarbox beyond the widest
     CHECK((ComputeLetterbox(0, 0) == ViewportRect{}));
     ViewportRect box = ComputeLetterbox(1920, 1200);
     Vec2 p = DrawableToLogical(box, 1200, {960, 600});
@@ -85,6 +86,38 @@ void TestViewport() {
     p = DrawableToLogical(box, 1200, {0, 60});
     CHECK_NEAR(p.x, 0);
     CHECK_NEAR(p.y, 0);
+}
+
+// KEEP(wide-screen): a phone's screen is filled; the original's shape and taller ones have the original's view.
+void TestWideView() {
+    CHECK(ComputeViewWidth(1280, 720) == 1280);
+    CHECK(ComputeViewWidth(1024, 768) == 1280);
+    CHECK(ComputeViewWidth(1366, 768) == 1280);
+    CHECK(ComputeViewWidth(2400, 1080) == 1600);
+    CHECK(ComputeViewWidth(5000, 1080) == kWidestView);
+    CHECK(ComputeViewWidth(0, 0) == 1280);
+    const ViewportRect box = ComputeLetterbox(2400, 1080);
+    CHECK((box == ViewportRect{0, 0, 2400, 1080}));
+    CHECK_NEAR(DrawableToLogical(box, 1080, {0, 540}).x, -160);
+    CHECK_NEAR(DrawableToLogical(box, 1080, {2400, 540}).x, 1440);
+    CHECK_NEAR(DrawableToLogical(box, 1080, {1200, 540}).x, 640);
+    CHECK_NEAR(DrawableToLogical(ComputeLetterbox(2532, 1170), 1170, {2532, 0}).x, 1416);  // 1558 wide, drawn as 1552
+
+    SetViewWidth(1600);
+    CHECK_NEAR(RetViewMargin(), 160);
+    CHECK_NEAR((Projection2D() * Vec4(-160, 0, 0, 1)).x, -1);
+    CHECK_NEAR((Projection2D() * Vec4(1440, 0, 0, 1)).x, 1);
+    CHECK_NEAR((Projection2D() * Vec4(640, 0, 0, 1)).x, 0);
+    CHECK_NEAR(RetButtonMargin(), 160);
+    SetSafeInset(90, 2400, 1080);  // a camera: 60 logical pixels
+    CHECK_NEAR(RetButtonMargin(), 100);
+    SetSafeInset(600, 2400, 1080);
+    CHECK_NEAR(RetButtonMargin(), 0);
+    SetSafeInset(100, 5000, 1080);  // it only takes from the bar beside the picture
+    CHECK_NEAR(RetButtonMargin(), 160);
+    SetSafeInset(0, 2400, 1080);
+    SetViewWidth(kLogicalWidth);
+    CHECK_NEAR(RetViewMargin(), 0);
 }
 
 void TestMath() {
@@ -617,6 +650,7 @@ void TestEngineInterfaces() {
 
 int main() {
     TestViewport();
+    TestWideView();
     TestMath();
     TestRenderTreeOrdering();
     TestTransforms();

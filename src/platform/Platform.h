@@ -68,6 +68,8 @@ void* GLGetProcAddress(const char* name);
 void GLSwapWindow();
 // Size of the window's drawable in pixels (may differ from window size on HiDPI).
 void DrawableSize(int* width, int* height);
+// How much of that width a phone's camera or round corners take on either side, the larger of the two.
+int SafeInset();
 // Shows or hides the OS mouse cursor (desktop; the pad hides it).
 void SetCursorVisible(bool visible);
 // Whether key presses also arrive as text (SDL_EVENT_TEXT_INPUT).

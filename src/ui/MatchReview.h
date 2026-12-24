@@ -53,8 +53,8 @@ public:
 
     void Update(float dt);
     void TogglePage();
-    // KEEP(corner-buttons): the two prompts as buttons to press, with the names of their keys or none.
-    void SetButtons(bool buttons, const std::string& toggleKey, const std::string& continueKey);
+    // KEEP(corner-buttons): the two prompts as buttons to press.
+    void SetButtons(bool buttons, bool touch);
     bool HitToggle(float x, float y) const;
     // Where a glint appears around the picture by the heading.
     std::function<void(XBJam::CVector2)> onSparkle;
@@ -82,6 +82,7 @@ private:
     XBJam::CBitmapText* mpToggle = nullptr;
     XBJam::CBitmapText* mpContinue = nullptr;
     std::unique_ptr<CButtonPill> mpcToggle, mpcContinue;
+    SRect mToggleRect;
     CEntityText* mpWinner = nullptr;
     int miBuilt = 0;  // rows made, one a frame; then the page is filled
     int miPage = 0;

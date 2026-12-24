@@ -31,12 +31,13 @@ void CPostProcess::Release() {
 
 void CPostProcess::Init(int shadowMapSize) {
     Release();
-    mScene = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
-    mBlur = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
-    mGlow = mDevice.CreateRenderTarget(kLogicalWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
-    mResolve = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
-    mScaled = mDevice.CreateRenderTarget(kLogicalWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
-    mFinal = mDevice.CreateRenderTarget(kLogicalWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
+    miWidth = RetViewWidth();
+    mScene = mDevice.CreateRenderTarget(miWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
+    mBlur = mDevice.CreateRenderTarget(miWidth, kLogicalHeight, ETextureFormat::RGBA8, true);
+    mGlow = mDevice.CreateRenderTarget(miWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
+    mResolve = mDevice.CreateRenderTarget(miWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
+    mScaled = mDevice.CreateRenderTarget(miWidth / 4, kLogicalHeight / 4, ETextureFormat::RGBA8, false);
+    mFinal = mDevice.CreateRenderTarget(miWidth, kLogicalHeight, ETextureFormat::RGBA8, false);
     miShadowSize = shadowMapSize;
     if (shadowMapSize > 0) {
         mShadow = mDevice.CreateRenderTarget(shadowMapSize, shadowMapSize, ETextureFormat::RGBA8, true);
@@ -48,6 +49,10 @@ void CPostProcess::Init(int shadowMapSize) {
             mShadowCopies =
                 mDevice.CreateRenderTarget(shadowMapSize * 3 / 4, shadowMapSize / 2, ETextureFormat::RGBA8, false);
     }
+}
+
+void CPostProcess::FollowViewWidth() {
+    if (miWidth != 0 && miWidth != RetViewWidth()) Init(miShadowSize);
 }
 
 TextureHandle CPostProcess::RetShadowTexture() const {

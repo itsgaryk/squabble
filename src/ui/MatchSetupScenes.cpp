@@ -10,6 +10,7 @@
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
 #include "render/Texture.h"
+#include "render/Viewport.h"
 
 #include "ui/FrontEnd.h"
 #include "ui/FrontEndServices.h"
@@ -31,7 +32,8 @@ constexpr float kLevelWheelX = 450.0f;  // 0x8200787c
 constexpr float kLevelWheelY = 397.0f;  // 0x8200788c
 constexpr float kAutoStartTime = 10.0f;    // 0x82002520
 constexpr float kPromptX = 150.0f;         // 0x82006f5c: "Select" prompt home
-constexpr float kPromptHiddenX = -200.0f;  // 0x82006d28: moved off for locked levels
+// 0x82006d28: moved off for locked levels. KEEP(wide-screen): and off a wider view.
+constexpr float kPromptHiddenX = -200.0f - XBJam::kWidestMargin;
 
 bool IsPress(std::uint16_t vk) { return vk == VK_PAD_A || vk == VK_PAD_START; }
 bool IsBack(std::uint16_t vk) { return vk == VK_PAD_B || vk == VK_PAD_BACK; }
@@ -430,7 +432,7 @@ void CTimerSelectScene::OnButtonPressed(CButton* button, int user, bool* handled
 // ---- CGameReadyScene ------------------------------------------------------------
 
 namespace {
-constexpr float kOffScreenX = -200.0f;   // 0x82006d28
+constexpr float kOffScreenX = -200.0f - XBJam::kWidestMargin;  // 0x82006d28; KEEP(wide-screen)
 constexpr float kPlayerY = 485.0f;       // 0x82156d78
 constexpr float kPlayerFirstX = 200.0f;
 constexpr float kPlayerSpacing = 173.0f;
