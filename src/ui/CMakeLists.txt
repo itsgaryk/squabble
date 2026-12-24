@@ -6,8 +6,10 @@ add_library(squabble_ui STATIC
   AvatarHud.cpp
   BadgeFlight.cpp
   Button.cpp
+  ButtonPill.cpp
   CardRows.cpp
   CeremonyHud.cpp
+  CornerButtons.cpp
   EntityText.cpp
   FrontEnd.cpp
   HelpScenes.cpp

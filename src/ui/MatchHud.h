@@ -28,6 +28,7 @@
 
 #include "ui/AvatarHud.h"
 #include "ui/CardRows.h"
+#include "ui/CornerButtons.h"
 #include "ui/HudCanvas.h"
 #include "ui/HudModel.h"
 #include "ui/HudTimer.h"
@@ -63,6 +64,7 @@ private:
         CHudTimer timer;
         CCardRows cards;
         CAvatarHud avatars;
+        CCornerButtons buttons;
         XBJam::CBitmapText* pPlayPal;
     };
 

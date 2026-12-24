@@ -33,6 +33,8 @@ public:
     // page of definitions at a time (LB previous / RB next).
     void RaiseInfoBar();  // the taller bar with slots for the letters of a watching player
     void ShowInfoPages(const std::string& anagramLine, const std::vector<std::string>& pages, int yours = -1);
+    void SetButtons(bool buttons);        // CInfoBar::SetButtons
+    int HitHint(float x, float y) const;  // CInfoBar::HitHint
     void PageInfo(int delta);
     void SetPageHints(const std::string& previous, const std::string& next);
     void SetInfoColour(int owner);  // the bar takes a player's colour; -1 none

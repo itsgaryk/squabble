@@ -16,6 +16,7 @@
 #include "effects/Effects2DMore.h"
 #include "game/WordList.h"
 #include "input/GameInput.h"
+#include "input/InputKind.h"
 #include "ui/CeremonyHud.h"
 
 namespace app::match {
@@ -206,6 +207,7 @@ void UpdateCeremonyFx(float dt) {
     if (fx.awardCashBonus) CGameGlobals::PlaySound("Spoils_Added");
     if (fx.startDeaths) StartDeaths();
     if (fx.showSuddenDeathPlayers) ShowSuddenDeathPlayers();
+    h.fx->SetButtons(XBJam::RetInputKind() != XBJam::EInputKind::Pad);
     h.fx->SetPageHints(CGameGlobals::RetGameText().get("GameOption_Definitions02"),
                        CGameGlobals::RetGameText().get("GameOption_Definitions01"));
     // The bottom info bar (DECOMP-143): the anagram is revealed with the first word and the

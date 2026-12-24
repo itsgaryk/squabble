@@ -118,6 +118,11 @@ public:
     // view, 0 level with `focusHeight`, where the territory it looks at stands.
     float RetZoom(float focusHeight) const;
 
+    // KEEP(corner-buttons): eases the picture this many logical pixels to the right, so that the buttons on
+    // the left do not cover the word the squad holds up.
+    void SetScreenShift(float pixels) { mfWantedShift = pixels; }
+    float RetScreenShift() const { return mfScreenShift; }
+
     XBJam::Vec3 RetEye() const { return mvEye; }
     XBJam::Vec3 RetLookAt() const { return mvLook; }
     XBJam::Vec3 RetView() const;  // +0x90: where the camera looks, one unit long
@@ -167,6 +172,7 @@ private:
     bool mbSwing = false;
     XBJam::Vec3 mvCentre;
     float mfStartAngle = 0, mfEndAngle = 0, mfSwingRadius = 0;
+    float mfScreenShift = 0, mfWantedShift = 0;
     // Track (state 22).
     float mfTrackTime = 0;
 };

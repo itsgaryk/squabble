@@ -19,6 +19,7 @@
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
 #include "app/MatchTurn.h"
+#include "app/PlayerProfile.h"
 #include "app/QuarrelCeremony.h"
 #include "app/QuarrelScreen.h"
 #include "engine/Globals.h"
@@ -27,6 +28,8 @@
 #include "game/Game.h"
 #include "game/WordList.h"
 #include "input/FrontEndInput.h"
+#include "input/InputKind.h"
+#include "ui/CornerButtons.h"
 #include "ui/FrontEnd.h"
 #include "ui/Scene.h"
 
@@ -229,7 +232,10 @@ TEST(LocalTurnThroughTheHud) {
     // End the turn with Y: the computer plays.
     if (g->RetState() == game::EGameState::SelectingTerritory && g->RetCurrentPlayer() == 0) {
         CHECK(RunUntil([] { return app::CMatchHost::RetHud().promptEndTurn; }, 60 * 30));
-        app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+        // docs/DIFFERENCES.md, corner-buttons: its button, in the lower right corner.
+        const ui::SHudModel& hud = app::CMatchHost::RetHud();
+        CHECK(ui::pointer::HitPrompt(hud, 1140, 557) == ui::pointer::EPrompt::EndTurn);
+        app::CMatchHost::PushPointer(1140, 557, true, true);
         CHECK(RunUntil([&] { return g->RetCurrentPlayer() == 1; }, 60 * 30));
     }
     Shutdown();
@@ -513,6 +519,45 @@ TEST(HoldingBClearsTheWord) {
     CHECK_EQ(Quarrel().entry.RetWord().size(), typed - 1);
     for (int i = 0; i < 5; ++i) app::match::UpdateQuarrel(in, 1.0f / 60);
     CHECK_EQ(Quarrel().entry.RetWord().size(), typed - 2);
+    Shutdown();
+}
+
+// docs/DIFFERENCES.md, corner-buttons: one press on Concede asks, and a second soon after gives up.
+TEST(ConcedeButtonAsksFirst) {
+    if (!HaveAssets("ConcedeButtonAsksFirst")) return;
+    CHECK(Boot());
+    XBJam::SetInputKind(XBJam::EInputKind::Touch);
+    app::CPlayerProfile::RetStorage().Set(script::CPlayPalTips::kFirstTipValue + 17, 1);  // the tip about conceding
+    CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
+    CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
+    ui::SHudModel& hud = app::match::H().model;
+    hud = {};
+    hud.controls = XBJam::EInputKind::Touch;
+    hud.visible = true;
+    app::match::BuildQuarrelHud(hud);
+    CHECK(hud.promptConcede);
+    SInput press;
+    for (const ui::SCornerButton& b : ui::RetCornerButtons(hud))
+        if (b.action == ui::pointer::EPrompt::Concede) press.px = b.rect.x0 + 9, press.py = b.rect.y0 + 9;
+    CHECK(press.px > 0);
+    press.click = true;
+    const auto wait = [](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            SInput none;
+            app::match::UpdateQuarrel(none, 1.0f / 60);
+        }
+    };
+    app::match::UpdateQuarrel(press, 1.0f / 60);
+    CHECK(Quarrel().concedeAsked > 0.0f);
+    wait(60 * 4);  // too long ago
+    CHECK_EQ(Quarrel().concedeAsked, 0.0f);
+    app::match::UpdateQuarrel(press, 1.0f / 60);
+    CHECK(Quarrel().state == EQuarrelState::Selecting);
+    wait(30);
+    CHECK(!Quarrel().sides[0].answered);
+    app::match::UpdateQuarrel(press, 1.0f / 60);
+    CHECK(Quarrel().sides[0].answered);
+    XBJam::SetInputKind(XBJam::EInputKind::Computer);
     Shutdown();
 }
 

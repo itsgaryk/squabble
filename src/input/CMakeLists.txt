@@ -4,6 +4,7 @@
 add_library(squabble_input STATIC
   FrontEndInput.cpp
   GameInput.cpp
+  InputKind.cpp
   InputManager.cpp
   PointerInput.cpp
   SdlInputDevices.cpp

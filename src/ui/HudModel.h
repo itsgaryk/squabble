@@ -2,6 +2,7 @@
 // What the in-match HUD shows. The app fills an SHudModel each frame and CMatchHud
 // makes the render objects match it. Plain data plus the layout that the drawing and the
 // mouse hit tests (ui/PointerHit) share.
+#include "input/InputKind.h"
 #include "render/RenderMath.h"
 
 #include <array>
@@ -19,6 +20,9 @@ constexpr float kPromptDeselectY = 320.0f;     // 0x82006f38; confirm during a t
 constexpr float kPromptEndTurnY = 355.0f;      // 0x8200b17c
 constexpr float kPromptCancelY = 360.0f;       // 0x82006f04: cancel a transfer
 constexpr float kPromptSuddenDeathY = 390.0f;  // 0x82007a9c
+// The arrows of a transfer, on both sides of the point between the squads.
+constexpr float kTransferDistance = 150.0f;    // 0x82006f5c
+constexpr float kTransferSwing = 100.0f;       // 0x82006f7c: up and down
 // What the mouse can click is squabble's own (KEEP(mouse)): a row of text, and one card.
 constexpr float kPromptRight = 330.0f;
 constexpr float kPromptHalfHeight = 16.0f;
@@ -107,6 +111,10 @@ struct SHudModel {
     bool visible = false;
     bool paused = false;       // the pause menu covers the match
     bool matchOver = false;    // only the badges are left, under the menu that offers another match
+    // KEEP(corner-buttons): for a pad its prompts, otherwise buttons (ui/CornerButtons.h).
+    XBJam::EInputKind controls = XBJam::EInputKind::Pad;
+    float pointerX = -1.0f, pointerY = -1.0f;
+    bool promptPause = false;
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
@@ -138,6 +146,9 @@ struct SHudModel {
     std::vector<XBJam::Vec2> cardTargets;
     bool wordTossed = false;           // the onlooker's word has just been handed in
     bool promptConcede = false;        // <LT>+<RT> Surrender
+    bool watching = false;             // a quarrel of two others
+    bool playPalTalks = false;         // on the right, over the buttons of a quarrel that is watched
+    bool concedeAsked = false;         // its button was pressed once
     bool promptJumble = true, promptSubmit = true;  // the tutorial holds these back
     bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
     float promptX = 0.0f;              // where the prompts are while they slide; 0 = away

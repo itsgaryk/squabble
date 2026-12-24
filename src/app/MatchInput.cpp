@@ -5,6 +5,7 @@
 
 #include "app/MatchState.h"
 #include "input/GameInput.h"
+#include "input/InputKind.h"
 
 namespace app::match {
 
@@ -61,6 +62,11 @@ SInput ReadInput() {
     in.heldX = (in.map.bRight || down(XBJam::INPUT_BUTTON_LEFT_STICK_RIGHT) ? 1 : 0) -
                (in.map.bLeft || down(XBJam::INPUT_BUTTON_LEFT_STICK_LEFT) ? 1 : 0);
     in.enter = pressed(XBJam::INPUT_KEY_ENTER);
+    if (XBJam::RetInputKind() == XBJam::EInputKind::Computer) {
+        in.shuffle = in.x;  // Tab
+        in.clear = pressed(XBJam::INPUT_KEY_DELETE);
+        if (in.clear) in.backspace = pressed(XBJam::INPUT_KEY_BACKSPACE);
+    }
     in.hover = h.pointerMoved;
     in.click = h.pointerClicked;
     in.px = h.pointerX;
@@ -70,6 +76,7 @@ SInput ReadInput() {
     while (gate.PopTypedChar(c))
         if (c < 128 && std::isalpha(static_cast<int>(c))) in.typed.push_back(static_cast<char>(c));
     in.typed += h.injectedText;
+    in.endTurn = in.typed.find_first_of("eE") != std::string::npos;
     return in;
 }
 

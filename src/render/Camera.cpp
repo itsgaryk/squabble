@@ -38,7 +38,9 @@ Mat4 CCamera::RetViewMatrix() const { return Mat4::LookAtLH(mvEye, mvAt, mvUp); 
 Mat4 CCamera::RetProjectionMatrix() const {
     if (mbOrtho)
         return Mat4::OrthoOffCenterLH(-mfOrthoW * 0.5f, mfOrthoW * 0.5f, -mfOrthoH * 0.5f, mfOrthoH * 0.5f, mfNear, mfFar);
-    return Mat4::PerspectiveFovLH(mfFovY, CameraAspect(), mfNear, mfFar);
+    Mat4 projection = Mat4::PerspectiveFovLH(mfFovY, CameraAspect(), mfNear, mfFar);
+    projection.At(0, 2) = 2.0f * mfScreenShift / float(kLogicalWidth);
+    return projection;
 }
 
 float CCamera::RetViewDepth(Vec3 p) const { return Dot(p - mvEye, RetForward()); }

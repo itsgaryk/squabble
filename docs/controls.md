@@ -49,6 +49,19 @@ while there is an active pad.
 
 While a word is being made, Enter submits it and Space (or A) takes the letter under the cursor.
 
+During a match these keys do the same as the buttons on the screen:
+
+| Button | Key |
+| --- | --- |
+| End Turn | E |
+| Deselect, Cancel | Escape |
+| Confirm (moving troops) | Enter |
+| Submit | Enter |
+| Backspace | Backspace |
+| Shuffle, and Call Backup while it can be called | Tab |
+| Clear | Delete |
+| The other page of the match review | Tab |
+
 On the name screen (Settings, Name) the keyboard types: only the arrows and Escape act as pad
 buttons, Backspace deletes and Enter finishes. A pad or the mouse picks the keys on the screen; X
 deletes, Y is a space, Start finishes and B leaves the name as it was.
@@ -75,6 +88,13 @@ finger keeps its own id.
 
 A finger that goes down presses what it touches, as the left mouse button does: menus, prompts, territories and
 letters. A tap on a menu item both chooses and presses it. On touch screens the web page adds buttons for Back (Escape), Pause (F1) and full screen.
+
+### Buttons of the match
+
+The match shows the original's prompts (A, B, X, Y) while a controller is used. After a key, a mouse or a finger
+(`src/input/InputKind.h`) it shows buttons instead (`src/ui/CornerButtons.h`), the main one on the lower right and the
+others on the left. With a mouse or a keyboard they carry the names of their keys. Concede wants a second
+press within three seconds.
 
 ## Changing the bindings
 

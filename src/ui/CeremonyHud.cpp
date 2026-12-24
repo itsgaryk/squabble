@@ -77,6 +77,12 @@ void CCeremonyHud::PageInfo(int delta) {
     }
 }
 
+void CCeremonyHud::SetButtons(bool buttons) {
+    if (mpInfo) mpInfo->SetButtons(buttons);
+}
+
+int CCeremonyHud::HitHint(float x, float y) const { return mpInfo && mInfoExpanded ? mpInfo->HitHint(x, y) : 0; }
+
 void CCeremonyHud::SetPageHints(const std::string& previous, const std::string& next) {
     if (mpInfo) mpInfo->SetHints(previous, next);
 }

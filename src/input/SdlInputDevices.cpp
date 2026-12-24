@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "engine/System.h"
+#include "input/InputKind.h"
 #include "input/InputManager.h"
 #include "input/TextInput.h"
 
@@ -28,6 +29,14 @@ std::int16_t InvertAxis(std::int16_t v) {
 std::uint8_t TriggerByte(std::int16_t v) {
     if (v <= 0) return 0;
     return std::uint8_t((int(v) * 255 + 16383) / 32767);
+}
+
+// Whether somebody holds a button, or a stick further than it rests by itself.
+bool InUse(const SPadRawState& pad) {
+    constexpr int kStick = 16384, kTrigger = 64;
+    const auto pushed = [](std::int16_t v) { return v > kStick || v < -kStick; };
+    return pad.buttons != 0 || pad.leftTrigger > kTrigger || pad.rightTrigger > kTrigger || pushed(pad.thumbLX) ||
+           pushed(pad.thumbLY) || pushed(pad.thumbRX) || pushed(pad.thumbRY);
 }
 
 double Seconds(Uint64 timestampNS) { return double(timestampNS) / 1e9; }
@@ -268,6 +277,8 @@ void CSdlInputDevices::KeyEvent(const SDL_Event& event, bool down) {
     const int scancode = int(event.key.scancode);
     if (!down) mHeldKeys.erase(scancode);
     else if (!event.key.repeat) mHeldKeys.insert(scancode);
+    // A phone's web page has buttons that send these two, and they say nothing about a keyboard.
+    if (down && scancode != SDL_SCANCODE_ESCAPE && scancode != SDL_SCANCODE_F1) SetInputKind(EInputKind::Computer);
     if (mTextMode) return;
 
     const std::uint16_t vk = VirtualKeyFor(scancode, std::uint32_t(event.key.key));
@@ -302,6 +313,7 @@ void CSdlInputDevices::HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         if (event.button.which == SDL_TOUCH_MOUSEID) break; // synthesised from touch
         const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        SetInputKind(EInputKind::Computer);
         if (event.button.button == SDL_BUTTON_RIGHT) mMouseRightHeld = down;
         if (event.button.button == SDL_BUTTON_LEFT && mOptions.pointerEvents && mPointer) {
             float x, y;
@@ -317,6 +329,7 @@ void CSdlInputDevices::HandleEvent(const SDL_Event& event) {
         float x, y;
         if (!NormaliseMouse(event, event.motion.x, event.motion.y, x, y)) break;
         mPointer->Hover(x, y);
+        SetInputKind(EInputKind::Computer);
         if (event.motion.state & SDL_BUTTON_LMASK)
             mPointer->Move(EPointerSource::Mouse, 0, x, y, Seconds(event.motion.timestamp));
         break;
@@ -325,6 +338,7 @@ void CSdlInputDevices::HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_MOTION: {
         if (event.tfinger.touchID == SDL_MOUSE_TOUCHID || !mOptions.pointerEvents || !mPointer) break;
+        SetInputKind(EInputKind::Touch);
         const float x = std::clamp(event.tfinger.x, 0.0f, 1.0f);
         const float y = std::clamp(event.tfinger.y, 0.0f, 1.0f);
         const double t = Seconds(event.tfinger.timestamp);
@@ -381,6 +395,7 @@ bool CSdlInputDevices::GetState(int pad, SPadRawState& state) {
         connected = true;
     }
     if (!connected) return false;
+    if (InUse(s)) SetInputKind(EInputKind::Pad);
     if (keyboard) ApplyKeyboard(s);
 
     // XInput bumps the packet number whenever the state changes.

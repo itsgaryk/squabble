@@ -230,7 +230,10 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
     // prompt is its button (Y end turn / confirm, B deselect / cancel).
     bool clickedMap = false;
     if (in.hover || in.click) {
-        const int hit = ui::pointer::HitTerritory(screen, in.px, in.py);
+        // The buttons lie over the board, the pad's prompts under it.
+        const ui::pointer::EPrompt prompt = ui::pointer::HitPrompt(h.model, in.px, in.py);
+        const bool onButton = h.model.controls != XBJam::EInputKind::Pad && prompt != ui::pointer::EPrompt::None;
+        const int hit = onButton ? -1 : ui::pointer::HitTerritory(screen, in.px, in.py);
         if (select != ESelect::Transfer && hit >= 0 && hit < Game()->RetMap().RetNumTerritories()) {
             h.cursor = hit;
             h.cursorByMouse = true;
@@ -241,17 +244,21 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
             } else if (select == ESelect::Transfer && (hit == h.target || hit == h.source)) {
                 MoveTroop(hit == h.target);  // a click sends one troop to the clicked squad
             } else {
-                switch (ui::pointer::HitPrompt(h.model, in.px, in.py)) {
+                switch (prompt) {
                 case ui::pointer::EPrompt::EndTurn:
                 case ui::pointer::EPrompt::TransferConfirm: in.y = true; break;
                 case ui::pointer::EPrompt::Deselect:
                 case ui::pointer::EPrompt::TransferCancel: in.b = true; break;
+                case ui::pointer::EPrompt::TransferUp: MoveTroop(TransferUpIsOut()); break;
+                case ui::pointer::EPrompt::TransferDown: MoveTroop(!TransferUpIsOut()); break;
                 case ui::pointer::EPrompt::Select: if (h.cursor >= 0) in.a = true; break;
                 default: break;
                 }
             }
         }
     }
+    if (in.endTurn && select == ESelect::Source) in.y = true;
+    if (in.enter && select == ESelect::Transfer) in.y = true;
     if (in.mapPressed) h.human.ClearRepeat();
     if (select == ESelect::Transfer) {
         TransferTroops(in, dt);

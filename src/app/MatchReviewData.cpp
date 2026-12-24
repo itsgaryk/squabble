@@ -9,6 +9,7 @@
 #include "app/MatchState.h"
 #include "effects/Context.h"
 #include "effects/Effects2DMore.h"
+#include "input/InputKind.h"
 #include "ui/MatchReview.h"
 
 namespace app::match {
@@ -134,12 +135,16 @@ bool UpdateMatchReview(const SInput& in, float dt) {
     }
     s.review->Update(dt);
     if (!s.review->RetReady()) return false;
-    if (in.lb || in.rb) {
+    const XBJam::EInputKind kind = XBJam::RetInputKind();
+    const bool pad = kind == XBJam::EInputKind::Pad, keys = kind == XBJam::EInputKind::Computer;
+    s.review->SetButtons(!pad, keys ? Text("Squabble_Key_Tab") : "", keys ? Text("Squabble_Key_Enter") : "");
+    const bool toggled = !pad && in.click && s.review->HitToggle(in.px, in.py);
+    if (in.lb || in.rb || in.shuffle || toggled) {
         s.review->TogglePage();
         effects::PlayCue("Statistics");
     }
     if (h.autoplay) s.held += dt;
-    if (in.a || in.start || in.click || s.held > kAutoplayHold) {
+    if (in.a || in.start || (in.click && !toggled) || s.held > kAutoplayHold) {
         effects::PlayCue("Product_Option_Selected");
         CloseMatchReview();
         return true;

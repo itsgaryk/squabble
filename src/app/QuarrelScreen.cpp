@@ -70,7 +70,8 @@ constexpr float kDeleteDelay = 0.5f, kDeleteRate = 0.05f;
 constexpr float kCornerFade = 0.15f;            // 0x82007840
 constexpr float kSubmittedScale = 0.7f;         // 0x82006f74
 constexpr int kRackDealt = 3;                   // Quarrel.SetRackState: 0 to 2 are the puffs
-constexpr float kHeldCardHalfSize = 24.0f;      // what the mouse can click
+constexpr float kHeldCardHalfSize = 40.0f;      // what the mouse can click
+constexpr float kConcedeAskTime = 3.0f;         // squabble's own
 constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 0x827e42f0
 
 // Little people actions a quarrel uses (table 0x827e6300).
@@ -562,7 +563,11 @@ void HandlePointer(SInput& in) {
         case ui::pointer::EPrompt::ClearWord: in.lb = true; break;
         case ui::pointer::EPrompt::Jumble: in.rb = true; break;
         case ui::pointer::EPrompt::SubmitWord: in.enter = true; break;
-        case ui::pointer::EPrompt::Concede: in.ltHeld = in.rtHeld = true; break;
+        case ui::pointer::EPrompt::Concede:
+            // The pad needs both triggers at once; a button asks first.
+            if (h.model.controls == XBJam::EInputKind::Pad || h.quarrel.concedeAsked > 0.0f) in.ltHeld = in.rtHeld = true;
+            else h.quarrel.concedeAsked = kConcedeAskTime;
+            break;
         default: break;
         }
     }
@@ -596,6 +601,10 @@ void HandleWordEntry(SInput& in, float dt) {
     // letter under the cursor to it first.
     if (in.enter) in.a = false;
     for (char c : in.typed) AddLetter(e.AddLetter(c));
+    // The backup troop has the same key for as long as it can be called.
+    if (in.shuffle && !BackupAvailable()) in.rb = true;
+    if (in.clear) in.lb = true;
+    q.concedeAsked = std::max(0.0f, q.concedeAsked - dt);
     HandlePointer(in);
     if (HeldAgain(q.cursorRepeat, in.dx != 0, in.heldX != 0, kCursorDelay, kCursorRate, dt)) {
         if (e.MoveCursor(in.dx ? in.dx : in.heldX)) CGameGlobals::PlaySound("Letter_Indicated");
@@ -1045,9 +1054,12 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.promptBackup = BackupAvailable();
     m.backupLeft = q.backupWindow / game::CArtificialController::kPowerupWindow;
     m.promptsLow = q.multi;
+    m.watching = !q.multi && q.localSide < 0;
+    m.playPalTalks = CGameGlobals::RetGameHost().RetPlayPal().tip;
     m.promptX = q.promptX == (q.multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX) ? 0.0f : q.promptX;
     m.promptJumble = !Game()->RetOptions().bTutorial;
     m.promptSubmit = !Game()->RetOptions().bTutorial || IsTutorialWord(q.entry.RetWord());
+    m.concedeAsked = q.concedeAsked > 0.0f;
     m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial && RetConcedeKnown();
     // 0x821af3a0: a fighter's thought bubble opens as the quarrel starts, and then the cards are dealt.
     const int rackState = CGameGlobals::RetQuarrelHost().RetState().rackState;
