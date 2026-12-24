@@ -10,7 +10,10 @@
 // Vtable slots (both classes):
 //   0 dtor, 1 SetPosition, 2 SetScale, 3 MoveTo, 4 ResetColour,
 //   5 SetIsVisible, 6 Navigate, 7 Update, 8 SetState
+#include <memory>
 #include <string>
+
+#include "ui/ButtonPill.h"
 
 namespace XBJam {
 class CBitmapText;
@@ -34,6 +37,15 @@ struct SButtonDef {
     bool bar;            // +0x28 draw the bar (false for the footer prompts)
     int icon;            // +0x2c 2 = extra icon sprite (General frame 0xb2)
     const char* playPal; // +0x30 voice-over cue played on focus
+};
+
+// KEEP(menu-buttons): what a footer prompt is for whoever has no pad.
+enum class EFooter {
+    None,    // no footer: an option
+    Back,    // a grey button on the lower left
+    Main,    // a gold button under the list
+    Extra,   // a grey button beside it
+    Hidden,  // "A Select" below options: pressing an option chooses it
 };
 
 class CButton {
@@ -165,11 +177,18 @@ public:
     // Squabble addition (mouse): the clickable box, centred on the button.
     float RetWidth() const { return mfWidth; }
     float RetHeight() const { return mfHeight; }
+    // KEEP(menu-buttons): set by the scene. RetIsPill: it is drawn as a button to press, or hidden.
+    void SetFooter(EFooter footer) { meFooter = footer; }
+    EFooter RetFooter() const { return meFooter; }
+    bool RetIsPill() const;
+    SRect RetRect() const;  // where the mouse and fingers find it
+    void SetHovered(bool hovered) { mbHovered = hovered; }
     int RetBarFrame(int piece) const { return miBarFrame[piece]; }
 
 private:
     void SetBarFocused(bool focused);  // 0x8215d8a8
     void ApplyColour(float alpha);
+    void SyncPill();
 
     XBJam::CRenderTree* mpcFrontEndTree;
     XBJam::CRenderTree* mpcTree = nullptr;     // +0x8c
@@ -183,6 +202,10 @@ private:
     std::string msPlayPal;                     // +0xc0
     std::string msText;
     int miBarFrame[3] = {};
+    EFooter meFooter = EFooter::None;
+    bool mbHovered = false;
+    XBJam::CRenderTree* mpcPillTree = nullptr;
+    std::unique_ptr<CButtonPill> mpcPill;
     float mfTextScale = 0.45f;
 };
 

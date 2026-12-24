@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "input/InputKind.h"
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -22,6 +23,14 @@ constexpr int kGeneralBarFrame = 0xb2;        // bar piece / icon frame before S
 constexpr int kBarDepth = 0x21;
 constexpr int kTextDepth = 0x11;
 constexpr int kFooterDepth = 10;
+
+// The footers as buttons, as high and as wide as the match's (ui/CornerButtons.cpp).
+constexpr SRect kBackRect{16.0f, 616.0f, 246.0f, 702.0f};
+constexpr SRect kMainRect{355.0f, 616.0f, 585.0f, 702.0f};  // under the lists, whose middle is 470
+constexpr SRect kExtraRect{605.0f, 616.0f, 835.0f, 702.0f};
+constexpr float kDrop = 0.4f;
+constexpr float kHoverSize = 1.04f;
+constexpr int kPillDepth = 4;
 const char* const kGeneralTexture = "Textures/General.xbjampack";
 
 void Anchor(XBJam::CRenderObject* o, int align) {
@@ -314,6 +323,8 @@ CMenuButton::~CMenuButton() {
     for (XBJam::CSprite* s : mpcBar)
         if (s) rm->DestroySprite(s);
     if (mpcIcon) rm->DestroySprite(mpcIcon);
+    mpcPill.reset();
+    if (mpcPillTree) rm->DestroyRenderTree(mpcPillTree);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
 }
 
@@ -348,7 +359,7 @@ void CMenuButton::ResetColour() {
 void CMenuButton::SetIsVisible(bool visible) {
     if (visible == mbVisible) return;
     mbVisible = visible;
-    if (mpcTree) mpcTree->SetVisible(visible);  // Add/RemoveRenderObject on the front-end tree
+    SyncPill();
     if (visible && mbFocused && !msPlayPal.empty()) mServices.PlayPal(msPlayPal);
 }
 
@@ -369,6 +380,53 @@ void CMenuButton::Update(float dt) {
             break;
     }
     if (mbFadeOut) ApplyColour(1.0f - mfFadeTime * 6.0f);
+    SyncPill();
+}
+
+bool CMenuButton::RetIsPill() const {
+    return meFooter != EFooter::None && XBJam::RetInputKind() != XBJam::EInputKind::Pad;
+}
+
+SRect CMenuButton::RetRect() const {
+    if (!RetIsPill())
+        return {mfX - 0.5f * mfWidth, mfY - 0.5f * mfHeight, mfX + 0.5f * mfWidth, mfY + 0.5f * mfHeight};
+    if (meFooter == EFooter::Hidden) return {};
+    SRect r = meFooter == EFooter::Back ? kBackRect : meFooter == EFooter::Main ? kMainRect : kExtraRect;
+    // It slides in and out with the prompt. The prompts that leave for the left pass under the screen
+    // instead, where they do not cross the Back button.
+    float x = mfX - mfBaseX, y = mfY - mfBaseY;
+    if (meFooter != EFooter::Back && x < 0.0f) {
+        y -= kDrop * x;
+        x = 0.0f;
+    }
+    r.x0 += x;
+    r.x1 += x;
+    r.y0 += y;
+    r.y1 += y;
+    return r;
+}
+
+// Shows the prompt or the button in its place, as the device used last asks.
+void CMenuButton::SyncPill() {
+    const bool pill = RetIsPill();
+    if (mpcTree) mpcTree->SetVisible(mbVisible && !pill);  // Add/RemoveRenderObject on the front-end tree
+    if (!mbVisible || !pill || meFooter == EFooter::Hidden) {
+        if (mpcPill) mpcPill->Hide();
+        return;
+    }
+    XBJam::CRenderManager* rm = mServices.RetRenderManager();
+    if (!rm) return;
+    if (!mpcPill) {
+        mpcPillTree = rm->CreateRenderTree(mpcFrontEndTree);
+        mpcPillTree->SetDepth(kFooterDepth);
+        mpcPill = std::make_unique<CButtonPill>(rm, mpcPillTree, mServices.RetMenuFont(), mServices.RetBlackFont(), kPillDepth);
+    }
+    const bool keys = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
+    const char* key = meFooter == EFooter::Back   ? "Squabble_Key_Esc"
+                      : meFooter == EFooter::Main ? "Squabble_Key_Enter"
+                                                  : "Squabble_Key_Tab";
+    mpcPill->Show(RetRect(), meFooter == EFooter::Main ? EPillLook::Main : EPillLook::Other, WithoutPadButtons(msText),
+                  keys ? mServices.RetGameText(key) : std::string(), keys && mbHovered ? kHoverSize : 1.0f);
 }
 
 // 0x8215d8a8: unfocused bar frames 0x69/0x6a/0x6b, focused 0x64/0x65/0x66.

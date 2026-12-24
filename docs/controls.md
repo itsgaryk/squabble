@@ -96,6 +96,12 @@ The match shows the original's prompts (A, B, X, Y) while a controller is used. 
 others on the left. With a mouse or a keyboard they carry the names of their keys. Concede wants a second
 press within three seconds.
 
+### Buttons of the menus
+
+The menus do the same (`EFooter` in `src/ui/Button.h`): Back (Escape) is a button on the lower left, and there is a
+main one (Enter) only under the lists that turn and on the screen that starts a match, where Shuffle (Tab) stands
+beside it. The help pages turn with Previous and Next (Left, Right).
+
 ## Changing the bindings
 
 The defaults are the table `DefaultKeyBindings()` in

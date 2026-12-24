@@ -275,7 +275,7 @@ constexpr float kPreviewX = 250.0f, kPreviewY = 310.0f, kPreviewScale = 1.2f;
 constexpr float kPlayerFirstX = 200.0f, kPlayerSpacing = 173.0f, kPlayerY = 525.0f, kPlayerScale = 0.7f;
 constexpr float kNameOffset = -75.0f;  // CGameReadyScene's
 constexpr float kButtonsX = 575.0f;
-constexpr float kStatusY = 610.0f, kStatusWidth = 800.0f;
+constexpr float kStatusY = 588.0f, kStatusWidth = 800.0f;
 constexpr int kPreviewDepth = 0x21, kTextDepth = 0x11;
 
 constexpr SButtonDef kLobbyButtons[CGameLobbyScene::kNumButtons] = {

@@ -1,7 +1,5 @@
 #include "ui/Scene.h"
 
-#include <cmath>
-
 #include "render/BitmapText.h"
 #include "render/RenderManager.h"
 #include "render/Sprite.h"
@@ -241,12 +239,36 @@ bool CXuiScene::RetIsSelectPrompt(const CMenuButton& button) const {
     return mButtons.front()->RetHasBar() || mButtons.front()->RetWidth() <= 0.0f;
 }
 
+EFooter CXuiScene::RetFooter(const CMenuButton& button) const {
+    if (button.RetHasBar()) return EFooter::None;
+    if (&button == mpcBackButton) return EFooter::Back;
+    if (WithoutPadButtons(button.RetText()).empty()) return EFooter::Hidden;  // the shuffle of a chosen match
+    if (mButtons.front()->RetHasBar() && !RetPointerList()) return EFooter::Hidden;
+    for (const auto& b : mButtons)
+        if (!b->RetHasBar() && b.get() != mpcBackButton) return b.get() == &button ? EFooter::Main : EFooter::Extra;
+    return EFooter::Hidden;
+}
+
 // 0x8213f1e8
 bool CXuiScene::OnPointer(float x, float y, bool click) {
     if (mbBackPending || mbPressPending) return false;
     if (mbAssembling)
         for (auto& b : mButtons)
             if (!b->RetMoveToEnded()) return false;
+    // KEEP(menu-buttons): each does what its pad button does. They leave the choice of an option alone.
+    CMenuButton* footer = nullptr;
+    for (auto& b : mButtons) {
+        const bool over = b->RetVisible() && b->RetIsActive() && b->RetIsPill() && b->RetRect().Contains(x, y);
+        b->SetHovered(over);
+        if (over && b->RetFooter() != EFooter::Hidden) footer = b.get();
+    }
+    if (footer) {
+        if (!click) return true;
+        const std::uint16_t vk = footer->RetFooter() == EFooter::Back   ? VK_PAD_B
+                                 : footer->RetFooter() == EFooter::Main ? VK_PAD_A
+                                                                        : VK_PAD_X;
+        return ProcessMessage(XM_KEYDOWN, vk, 0);
+    }
     if (CSelectionList* list = RetPointerList()) {
         const int hit = list->HitTest(x, y);
         if (click && hit != CSelectionList::Hit_None) {
@@ -258,8 +280,8 @@ bool CXuiScene::OnPointer(float x, float y, bool click) {
         if (hit != CSelectionList::Hit_None) return true;
     }
     for (auto& b : mButtons) {
-        if (!b->RetVisible() || !b->RetIsActive() || b->RetWidth() <= 0.0f) continue;
-        if (std::fabs(x - b->RetX()) > 0.5f * b->RetWidth() || std::fabs(y - b->RetY()) > 0.5f * b->RetHeight()) continue;
+        if (!b->RetVisible() || !b->RetIsActive() || b->RetIsPill() || b->RetWidth() <= 0.0f) continue;
+        if (!b->RetRect().Contains(x, y)) continue;
         if (RetIsSelectPrompt(*b)) {
             // It names the A button, so a click is A on the chosen option. It is no option itself:
             // chosen and pressed, it would slide the others out and open nothing.
@@ -353,7 +375,10 @@ void CXuiScene::StartSlideIn() {
 
 // 0x8213dbf8
 void CXuiScene::Update(float dt) {
-    for (auto& b : mButtons) b->Update(dt);
+    for (auto& b : mButtons) {
+        b->SetFooter(RetFooter(*b));
+        b->Update(dt);
+    }
 
     // A sparkle somewhere over the logo every 1/15 s.
     if (mpcLogo && mbLogoAdded) {

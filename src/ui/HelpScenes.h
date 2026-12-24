@@ -2,11 +2,13 @@
 // and player statistics.
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "game/Random.h"
+#include "ui/ButtonPill.h"
 #include "ui/Scene.h"
 
 namespace XBJam {
@@ -46,6 +48,9 @@ private:
     void TurnPage(int step);
     void ShowPage();
     void DestroyContent();
+    // KEEP(menu-buttons): without a pad, buttons to turn the pages and the match's buttons on the Controls.
+    void ShowForDevice();
+    void ShowControlButtons();
     XBJam::CSprite* AddSprite(int frame, float x, float y, int align, int depth);
     XBJam::CBitmapText* AddText(XBJam::CBitmapFont* font, const std::string& key, float x, float y, int align,
                                 float scale, int depth);
@@ -58,6 +63,13 @@ private:
     std::unique_ptr<CEntityText> mpcBody;
     std::vector<XBJam::CSprite*> mPageSprites;  // controls: one per page; legals: page 1's pictures
     std::vector<XBJam::CBitmapText*> mLabels;   // controls
+    XBJam::CSprite* mpcController = nullptr;
+    XBJam::CBitmapText* mpcTurnPrompt = nullptr;
+    std::array<std::unique_ptr<CButtonPill>, 2> mTurnPills;
+    std::vector<std::unique_ptr<CButtonPill>> mControlPills;
+    std::vector<XBJam::CBitmapText*> mControlTexts;  // the first is the line above the buttons
+    int miShownFor = -1;     // the device and the page that are on the screen
+    int miHoveredPill = -1;
     game::CRandom mRandom;
 };
 
