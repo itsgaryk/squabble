@@ -111,6 +111,7 @@ void BuildCardQuads(XBJam::CBillboard3DGroup& group, const XBJam::CTexture* text
     if (letter == ' ') {
         add({}, {Aspect(texture, kPlain[who]), 1.0f}, kPlain[who]);
     } else {
+        group.SetInFocus(true);  // KEEP(sharp-letters)
         const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
         const int image = lower - 0x59; // 'a' is image 8
         const int score = std::clamp(game::CWordList::RetScoreForLetter(lower), 0, 3);

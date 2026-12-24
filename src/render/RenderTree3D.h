@@ -49,6 +49,7 @@ struct SScene3D {
     float billboardZBias = 0.0f;
     float nearBlurPlaneStart = 0.0f, nearBlurPlaneRange = 1.0f;
     float farBlurPlaneStart = 1000.0f, farBlurPlaneRange = 1000.0f;
+    bool allBlurred = false;  // the whole picture is a backdrop: nothing stays in focus
     float time = 0.0f;
 };
 

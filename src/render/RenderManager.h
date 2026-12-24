@@ -129,6 +129,8 @@ public:
     // 0x82202ad8: sharp from nearStart to farStart, fully blurred nearRange before the one and
     // farRange beyond the other.
     void SetDepthOfField(float nearStart, float nearRange, float farStart, float farRange);
+    // Everything fully blurred, also what CDynamicObject3D::SetInFocus keeps sharp.
+    void SetAllBlurred();
     const SRenderManagerConfig& RetConfig() const { return mConfig; }
     void SetPostTechnique(ETechnique t) { mePostTechnique = t; } // +0x240
 

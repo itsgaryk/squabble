@@ -326,6 +326,41 @@ TEST(SceneFollowsTheGameCamera) {
     CHECK(scene.farBlurPlaneStart + scene.farBlurPlaneRange < 0.01f);
 }
 
+// KEEP(sharp-letters)
+TEST(LettersAndFlagsStayInFocus) {
+    // A squad that shows a word is in focus, all of it, until the word is put away.
+    SPeople s;
+    const auto inFocus = [&] {
+        s.people.Update(1.0f / 60);
+        int count = 0;
+        for (const XBJam::CRenderObject3D* object : s.tree->RetTransparentObjects())
+            if (const auto* group = dynamic_cast<const XBJam::CBillboard3DGroup*>(object)) count += group->RetInFocus();
+        return count;
+    };
+    CHECK(inFocus() == 0);
+    s.people.SetPersonLetter(0, 0, 'e');
+    CHECK(inFocus() == 3);
+    s.people.SetTerritoryHoldingCards(0, false);
+    CHECK(inFocus() == 0);
+
+    // What is in focus has planes no depth reaches, but not where the whole picture is blurred.
+    XBJam::CBillboard3D sharp, plain;
+    sharp.SetInFocus(true);
+    const auto planes = [&](XBJam::CBillboard3D& billboard) {
+        XBJam::CCamera camera;
+        XBJam::CRenderContext3D ctx(s.device, s.renderer.TextureManager(), camera, s.renderer.Scene());
+        ctx.mePass = XBJam::ERenderPass3D::GlowAndBlur;
+        billboard.Render(ctx);
+        const XBJam::ShaderConstants& c = s.device.draws.back().constants;
+        return std::pair{c.nearBlurPlaneStart, c.farBlurPlaneStart};
+    };
+    s.renderer.SetDepthOfField(10.0f, 5.0f, 30.0f, 5.0f);
+    CHECK((planes(plain) == std::pair{10.0f, 30.0f}));
+    CHECK(planes(sharp).first < -1000.0f && planes(sharp).second > 1000.0f);
+    s.renderer.SetAllBlurred();
+    CHECK(planes(sharp) == planes(plain));
+}
+
 // 0x821ea450, 0x821e9d80 and 0x821ea2e0
 TEST(SelectorHopsBouncesAndDrops) {
     using E = app::CSelector::EState;

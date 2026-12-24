@@ -1291,13 +1291,19 @@ void CLittlePeopleView::Sync(const game::CMap& map, int arrival, int winner) {
 
 // 0x821b6e48: update everybody
 void CLittlePeopleView::Update(float dt) {
-    for (STerritory& t : mTerritories)
+    for (STerritory& t : mTerritories) {
         for (auto& guy : t.guys) {
             UpdateGuy(*guy, dt);
             Fall(*guy, t.raise, dt);
             if (guy->group)
                 guy->group->SetWorldMatrix(XBJam::Mat4::Translation(guy->position + XBJam::Vec3{0.0f, guy->height, 0.0f}));
         }
+        // KEEP(sharp-letters): a squad that shows a word is sharp however near the camera is, all of
+        // it, as sharp cards in blurred hands would look wrong.
+        const bool word = std::any_of(t.guys.begin(), t.guys.end(), [](const auto& guy) { return guy->letter != 0; });
+        for (auto& guy : t.guys)
+            if (guy->group) guy->group->SetInFocus(word);
+    }
 }
 
 // 0x821b5e38: a squad takes cards
