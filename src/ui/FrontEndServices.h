@@ -51,6 +51,7 @@ struct SOnlineLobby {
     bool host = false;             // this player is the host
     std::string levelName;         // "Q0_Paradise_2Player"
     std::vector<SPlayer> players;  // empty until the host has said who plays
+    bool battleForOrder = false;   // the players battle for the order of play; otherwise it is drawn
     std::string problem;           // Ended: a GameText key that says why
 
     int RetNumPeople() const {
@@ -169,6 +170,7 @@ public:
     virtual void OnlineLeave() {}
     virtual void OnlineStart() {}
     virtual void OnlineChange(int maps, int players) { (void)maps; (void)players; }
+    virtual void OnlineToggleOrder() {}
     virtual SOnlineLobby RetOnlineLobby() { return {}; }
     virtual SOnlinePause RetOnlinePause() { return {}; }
     virtual void OnlineResume() {}
