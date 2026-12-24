@@ -67,6 +67,8 @@ public:
     // B and comes from the pad layer. Coordinates are 1280x720. True = handled.
     virtual bool OnPointer(float x, float y, bool click);
     virtual bool RetIsSelectPrompt(const CMenuButton& button) const;
+    // KEEP(menu-buttons): what a footer prompt is without a pad.
+    EFooter RetFooter(const CMenuButton& button) const;
     virtual class CSelectionList* RetPointerList() const { return nullptr; }
     virtual bool MeetsSceneSigninRequirements(int user) { (void)user; return true; }  // slot 27
     virtual const char* RetClassName() const = 0;

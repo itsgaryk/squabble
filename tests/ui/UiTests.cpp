@@ -20,6 +20,7 @@
 #include "render/BitmapText.h"
 #include "render/FontGlyphs.h"
 #include "engine/Storage.h"
+#include "input/InputKind.h"
 #include "ui/EntityText.h"
 #include "ui/FrontEnd.h"
 #include "ui/HudTimer.h"
@@ -86,7 +87,7 @@ public:
 
     XBJam::CRenderManager* RetRenderManager() override { return rm; }
     XBJam::CBitmapFont* RetMenuFont() override { return nullptr; }
-    std::string RetGameText(std::string_view key) override { return "[" + std::string(key) + "]"; }
+    std::string RetGameText(std::string_view key) override { return key.empty() ? "" : "[" + std::string(key) + "]"; }
     void PlaySound(std::string_view cue) override { sounds.emplace_back(cue); }
     void PlayPal(std::string_view cue, bool) override { pals.emplace_back(cue); }
     void CrossfadeMusic(float, std::string_view cue) override { music.emplace_back(cue); }
@@ -487,8 +488,89 @@ TEST(AchievementsOpensTheList) {
     }
 }
 
+// Chooses the prompts of a pad, until the end of a test.
+struct SWithPad {
+    SWithPad() { XBJam::SetInputKind(XBJam::EInputKind::Pad); }
+    ~SWithPad() { XBJam::SetInputKind(XBJam::EInputKind::Computer); }
+};
+
+bool PointAt(CFrontEnd& fe, const CMenuButton& button, bool click) {
+    const SRect r = button.RetRect();
+    return fe.OnPointer((r.x0 + r.x1) * 0.5f, (r.y0 + r.y1) * 0.5f, click);
+}
+
+// docs/DIFFERENCES.md, menu-buttons: Back is a button on the lower left, "A Select" is gone below options, and a
+// pad has both prompts where they were.
+TEST(MenuFootersAreButtonsWithoutAPad) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    CXuiScene* menu = fe.RetCurrentScene();
+    Frames(fe, 60);
+    CHECK(menu->RetButton(7)->RetFooter() == EFooter::Hidden);
+    CHECK(!fe.OnPointer(menu->RetButton(7)->RetX(), menu->RetButton(7)->RetY(), true));
+    menu->NavigateForward("MatchTypeScene.xur");
+    Frames(fe, 60);
+    CXuiScene* types = fe.RetCurrentScene();
+    CMenuButton* back = types->RetButton(7);
+    CHECK(back->RetFooter() == EFooter::Back);
+    CHECK(back->RetRect() == (SRect{16.0f, 616.0f, 246.0f, 702.0f}));
+    {
+        SWithPad pad;
+        CHECK(!back->RetIsPill());
+        CHECK_EQ(back->RetRect().x0, back->RetX() - 0.5f * back->RetWidth());
+    }
+    // Pointing at it leaves the chosen option alone.
+    CHECK(PointAt(fe, *back, false));
+    CHECK(types->RetFocusedButton() == types->RetButton(0));
+    CHECK(PointAt(fe, *back, true));
+    Frames(fe, 60);
+    CHECK(fe.RetCurrentScene() == menu);
+}
+
+TEST(MenuButtonsUnderAList) {
+    TestServices sv;
+    CFrontEnd fe(sv);
+    RegisterGameScenes(fe);
+    CHECK(fe.NavigateFirst("MainMenuScene.xur"));
+    CXuiScene* menu = fe.RetCurrentScene();
+    menu->NavigateForward("MapSelectScene.xur");
+    Frames(fe, 90);
+    CXuiScene* maps = fe.RetCurrentScene();
+    CHECK(maps->RetButton(1)->RetFooter() == EFooter::Main);
+    CHECK(PointAt(fe, *maps->RetButton(2), false));
+    CHECK(PointAt(fe, *maps->RetButton(1), true));
+    Frames(fe, 90);
+    CHECK(fe.RetCurrentScene() != maps && fe.RetCurrentScene() != menu);
+    // The button of a locked level leaves under the screen, not across Back.
+    CMenuButton prompt(sv, nullptr, {150, 662, 108, 25, 4, "Option_Select", -1, -1, -1, -1, false, 0, nullptr});
+    prompt.SetFooter(EFooter::Main);
+    prompt.SetPosition(-200.0f, 662.0f);
+    CHECK(prompt.RetRect().y0 > 720.0f);
+    CHECK_EQ(prompt.RetRect().x0, 355.0f);
+}
+
+TEST(ShuffleButtonOfAQuickMatch) {
+    for (const bool quick : {true, false}) {
+        TestServices sv;
+        CFrontEnd fe(sv);
+        RegisterGameScenes(fe);
+        fe.State().rankedMatch = quick;
+        CHECK(fe.NavigateFirst("GameReadyScene.xur"));
+        Frames(fe, 90);
+        const CMenuButton* shuffle = fe.RetCurrentScene()->RetButton(1);
+        CHECK(shuffle->RetFooter() == (quick ? EFooter::Extra : EFooter::Hidden));
+        if (!quick) continue;
+        CHECK(PointAt(fe, *shuffle, true));
+        Frames(fe, 3);
+        CHECK(fe.RetCurrentScene()->RetButton(0)->RetX() < 150.0f);
+    }
+}
+
 // "A Select" is the A button's name: a click presses the chosen option, and hovering changes nothing.
 TEST(SelectPromptPressesTheChosenOption) {
+    SWithPad pad;
     TestServices sv;
     CFrontEnd fe(sv);
     RegisterGameScenes(fe);
@@ -543,10 +625,10 @@ TEST(NoMenuButtonIsADeadEnd) {
             // The pad cannot reach a prompt such as "A Select"; the mouse can.
             if (mouse || tap) {
                 if (mouse) {
-                    fe.OnPointer(button->RetX(), button->RetY(), false);
+                    PointAt(fe, *button, false);
                     Frames(fe, 1);
                 }
-                fe.OnPointer(button->RetX(), button->RetY(), true);
+                PointAt(fe, *button, true);
             } else if (scene->RetIsSelectPrompt(*button)) {
                 continue;
             } else {
@@ -897,6 +979,10 @@ TEST(HelpPagesTurnAndWrap) {
     CHECK_EQ(page->RetPage(), 0);
     CHECK(fe.OnPointer(700.0f, 360.0f, true));  // mouse: the right half
     CHECK_EQ(page->RetPage(), 1);
+    CHECK(fe.OnPointer(720.0f, 660.0f, true));  // Next
+    CHECK_EQ(page->RetPage(), 2);
+    CHECK(fe.OnPointer(470.0f, 660.0f, true));  // Previous
+    CHECK_EQ(page->RetPage(), 1);
 }
 
 TEST(NoPlayAgainAfterAChallenge) {
@@ -1194,7 +1280,8 @@ TEST(NameEntryKeys) {
     CHECK(scene->RetName() == U"Qw W");
     Key(fe, VK_PAD_X);
     CHECK(scene->RetName() == U"Qw ");
-    // The mouse: a click on the key itself, and on the X prompt.
+    // The mouse: a click on the key itself, and on the X prompt, which only a pad has.
+    SWithPad pad;
     const CMenuButton* p = scene->RetButton(19);
     fe.OnPointer(p->RetX(), p->RetY(), true);
     CHECK(scene->RetName() == U"Qw P");

@@ -45,6 +45,26 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Key_E", "E", "E"},
         {"Squabble_Key_Backspace", "Bksp", "R\xC3\xBC" "ck"},
         {"Squabble_Key_Delete", "Del", "Entf"},
+        {"Squabble_Button_PreviousPage", "Previous", "Vorige"},
+        {"Squabble_Button_NextPage", "Next", "N\xC3\xA4" "chste"},
+        {"Squabble_Key_Left", "Left", "Links"},
+        {"Squabble_Key_Right", "Right", "Rechts"},
+        // The Controls pages without a pad (ui/HelpScenes.cpp).
+        {"Squabble_Controls_Letters", "Tap letters to make a word.", "Tippe auf Buchstaben, um ein Wort zu bilden."},
+        {"Squabble_Controls_LettersKeys", "Type or click letters to make a word.",
+         "Tippe oder klicke Buchstaben, um ein Wort zu bilden."},
+        {"Squabble_Controls_Submit", "Hand in your word", "Dein Wort abgeben"},
+        {"Squabble_Controls_Backspace", "Take back the last letter", "Den letzten Buchstaben zur\xC3\xBC" "cknehmen"},
+        {"Squabble_Controls_Shuffle", "See your letters in a new order", "Die Buchstaben neu anordnen"},
+        {"Squabble_Controls_Clear", "Take back the whole word", "Das ganze Wort zur\xC3\xBC" "cknehmen"},
+        {"Squabble_Controls_Backup", "Call in a Backup Troop", "Verst\xC3\xA4rkung rufen"},
+        {"Squabble_Controls_Arrows", "Press the arrows to move troops.", "Dr\xC3\xBC" "cke die Pfeile, um Truppen zu bewegen."},
+        {"Squabble_Controls_Confirm", "Make the transfer", "Den Transfer ausf\xC3\xBChren"},
+        {"Squabble_Controls_Cancel", "Leave your troops where they were", "Die Truppen bleiben, wo sie waren"},
+        {"Squabble_Controls_Squads", "Press your squad, then where it should go.",
+         "Dr\xC3\xBC" "cke deinen Trupp und dann sein Ziel."},
+        {"Squabble_Controls_EndTurn", "Finish your turn", "Deine Runde beenden"},
+        {"Squabble_Controls_Deselect", "Choose another squad", "Einen anderen Trupp w\xC3\xA4hlen"},
         // Online matches (ui/OnlineScenes.h).
         {"MainMenu_XboxLiveGame", "Play Online", "Online spielen"},
         {"PlayPal_MainMenu_MultiPlayer", "Play against your friends,\nwherever they are.",
@@ -174,7 +194,12 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"TUTORIAL_QUARREL_MISS_01", "Pressing Backspace\nwill take back\nthe last letter\nadded to your\nword.."},
         {"TUTORIAL_QUARREL_MISS_02", "Pressing Clear\nwill clear the\nwhole word.."},
     };
-    if (german) return;
+    table.set(std::string(kPressText) + "PlayPal_GameReady_Prompt",
+              german ? "Dr\xC3\xBC" "cke auf Spielen!, wenn du bereit bist." : "Press Play! whenever you're ready.");
+    if (german) {
+        table.set("Option_B_Quit", "\xE2\x85\xA1 Beenden");  // the German game has no text for it
+        return;
+    }
     for (const auto& t : kPressTexts) table.set(kPressText + std::string(t.key), t.english);
 }
 
