@@ -199,7 +199,7 @@ TEST(CornerButtonsInAWideView) {
     XBJam::SetViewWidth(XBJam::kLogicalWidth);
 }
 
-TEST(TransferArrowsTakePresses) {
+TEST(TransferButtonsMoveTroops) {
     SHudModel m;
     m.visible = m.promptTransfer = m.transferArrows = m.transferUp = true;
     m.territories.resize(2);
@@ -207,13 +207,15 @@ TEST(TransferArrowsTakePresses) {
     m.territories[1].x = 700, m.territories[1].y = 400;
     m.arrowsFrom = 0;
     m.arrowsTo = {1};
-    CHECK(pointer::HitPrompt(m, 800, 350) == pointer::EPrompt::None);  // a pad has the d-pad
+    CheckButtons(m, 0);  // a pad has the arrows and the d-pad
     m.controls = XBJam::EInputKind::Touch;
-    CHECK(pointer::HitPrompt(m, 800, 350) == pointer::EPrompt::TransferUp);
-    CHECK(pointer::HitPrompt(m, 500, 350) == pointer::EPrompt::None);  // not shown
+    m.promptSelect = m.promptDeselect = true;
+    CheckButtons(m, 3);  // down is not shown
     m.transferDown = true;
-    CHECK(pointer::HitPrompt(m, 500, 350) == pointer::EPrompt::TransferDown);
-    CHECK(pointer::HitPrompt(m, 650, 350) == pointer::EPrompt::None);
+    CheckButtons(m, 4);
+    const SRect up = ButtonFor(m, pointer::EPrompt::TransferUp), down = ButtonFor(m, pointer::EPrompt::TransferDown);
+    CHECK(up.y1 < down.y0 && down.y1 < ButtonFor(m, pointer::EPrompt::TransferConfirm).y0);
+    CHECK(pointer::HitPrompt(m, 800, 350) == pointer::EPrompt::None);  // where a pad's arrow is
 }
 
 // The picture moves right as far as the first card needs to be clear of the buttons.

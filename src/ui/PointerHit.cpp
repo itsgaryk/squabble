@@ -20,17 +20,6 @@ constexpr float kCentrePromptHalfWidth = 160.0f;
 constexpr float kCentrePromptHalfHeight = 30.0f;
 
 constexpr float kButtonMargin = 4.0f;  // half of what is between two of them
-constexpr float kArrowHalfWidth = 60.0f, kArrowEnd = 60.0f;
-
-EPrompt HitTransferArrow(const SHudModel& m, float x, float y) {
-    if (!m.transferArrows || m.arrowsFrom < 0 || m.arrowsTo.empty()) return EPrompt::None;
-    const SHudTerritory &from = m.territories[m.arrowsFrom], &to = m.territories[m.arrowsTo.front()];
-    const float dx = x - (from.x + to.x) * 0.5f, dy = y - (from.y + to.y) * 0.5f;
-    if (std::fabs(dy) > hud::kTransferSwing + kArrowEnd) return EPrompt::None;
-    if (m.transferUp && std::fabs(dx - hud::kTransferDistance) <= kArrowHalfWidth) return EPrompt::TransferUp;
-    if (m.transferDown && std::fabs(dx + hud::kTransferDistance) <= kArrowHalfWidth) return EPrompt::TransferDown;
-    return EPrompt::None;
-}
 
 bool InPromptRow(float x, float y, float rowY) {
     return x >= kPromptLeft && x <= kPromptRight && std::fabs(y - rowY) <= kPromptHalfHeight;
@@ -79,7 +68,7 @@ EPrompt HitPrompt(const SHudModel& m, float x, float y) {
     if (m.controls != XBJam::EInputKind::Pad) {
         for (const SCornerButton& b : RetCornerButtons(m))
             if (b.rect.Contains(x, y, kButtonMargin)) return b.action;
-        return HitTransferArrow(m, x, y);
+        return EPrompt::None;
     }
     if (m.quarrel) {
         if (m.promptBackup && std::fabs(x - quarrel_prompts::kBackupX) <= kCentrePromptHalfWidth &&
