@@ -11,7 +11,7 @@ namespace online {
 
 namespace {
 
-// ---- to and from the server (server/README.md) ----
+// ---- to and from the server (docs/ROOM_SERVER.md) ----
 constexpr int kToEveryone = 0xff;
 constexpr int kToRoom = 0xfe;
 constexpr uint8_t kLockRoom = 1, kUnlockRoom = 2;

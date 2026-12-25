@@ -37,7 +37,7 @@ public:
 class CJoinCodeScene : public CXuiScene {
 public:
     static constexpr int kCodeLength = 6;
-    static constexpr char kLetters[] = "BCDFGHJKLMNPQRSTVWXZ";  // server/src/code.ts
+    static constexpr char kLetters[] = "BCDFGHJKLMNPQRSTVWXZ";  // docs/ROOM_SERVER.md
     // Buttons 0..19 are the letters, ten in a row; then:
     enum { Key_Delete = 20, Key_Paste, Key_Join, Footer_Delete, Footer_Back, Field, kNumButtons };
 

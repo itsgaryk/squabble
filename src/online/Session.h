@@ -2,7 +2,7 @@
 // CSession: this copy of the game in a room on the server, from creating or joining it to the end of the
 // match.
 //
-// The server (server/README.md) only passes messages on. One member is the host: the creator. The host's
+// The server (docs/ROOM_SERVER.md) only passes messages on. One member is the host: the creator. The host's
 // copy says who has which seat, runs the referee, and sends its events to everybody; the others send it
 // their requests. The host's own player goes through a CFeed like everybody else.
 //

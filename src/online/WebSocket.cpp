@@ -25,7 +25,7 @@ namespace online {
 #ifdef __EMSCRIPTEN__
 
 // The browser's own WebSocket. It does not tell why a server refuses it, so the address asks the server
-// to take the connection and close it with 4000 and the HTTP status instead (server/README.md).
+// to take the connection and close it with 4000 and the HTTP status instead (docs/ROOM_SERVER.md).
 
 struct CWebSocket::SShared {
     int id = 0;
@@ -147,7 +147,7 @@ constexpr auto kPingEvery = std::chrono::seconds(10);
 constexpr auto kLongestQuiet = std::chrono::seconds(25);
 constexpr int kWaitMs = 5;  // for something to arrive, before looking for something to send
 constexpr size_t kMaxMessage = 256 * 1024;
-constexpr char kPing[] = "ping";  // the server answers it without waking the room (server/src/room.ts)
+constexpr char kPing[] = "ping";  // the server answers it without waking the room (docs/ROOM_SERVER.md)
 
 struct SMessage {
     std::vector<uint8_t> bytes;
