@@ -9,6 +9,7 @@ add_library(squabble_ui STATIC
   ButtonPill.cpp
   CardRows.cpp
   CeremonyHud.cpp
+  ConfirmBox.cpp
   CornerButtons.cpp
   EntityText.cpp
   FrontEnd.cpp

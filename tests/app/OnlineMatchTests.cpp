@@ -8,6 +8,7 @@
 #include "AppTestHelpers.h"
 #include "../online/OnlinePeople.h"
 #include "app/OnlineMatch.h"
+#include "app/PlayerProfile.h"
 #include "engine/System.h"
 #include "online/Feed.h"
 #include "online/Referee.h"
@@ -177,6 +178,40 @@ void Play(const SPlan& plan) {
 }
 
 }  // namespace
+
+// docs/DIFFERENCES.md, confirm-box: online the referee hears of a turn's end only after the answer, and
+// its clock closes a box that nobody answers.
+TEST(OnlineEndTurnAsksFirst) {
+    if (!HaveAssets("OnlineEndTurnAsksFirst")) return;
+    for (const bool answer : {true, false}) {
+        CHECK(Boot());
+        app::CMatchHost::SetAutoplay(false);
+        app::CMatchHost::SetPacing(0.25f);
+        for (int tip = 0; tip < 24; ++tip)  // a tip would take the press
+            app::CPlayerProfile::RetStorage().Set(script::CPlayPalTips::kFirstTipValue + tip, 1);
+        STable table({.level = "Q1_Forest_2Player", .seed = 3, .delay = 5});
+        app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+        for (int i = 0; i <= table.plan.delay; ++i) table.Step();
+        CHECK(app::CMatchHost::StartOnline(table.feed));
+        const auto until = [&](const std::function<bool()>& done, int frames) {
+            return RunUntil([&] { table.Step(); return done(); }, frames);
+        };
+        const auto asking = [] { return app::CMatchHost::RetHud().confirm == ui::EConfirm::EndTurn; };
+        const game::CGame& decided = table.referee.RetMatch().RetGame();
+        const auto over = [&] { return decided.RetCurrentPlayer() != 0; };
+        RunUntil([&] { table.Step(); return false; }, 1);  // the HUD is still the last match's
+        CHECK(until([] { return app::CMatchHost::RetHud().promptEndTurn; }, 60 * 60 * 5));
+        app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+        CHECK(until(asking, 5));
+        CHECK(!until(over, 120));
+        CHECK(asking());
+        if (answer) app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
+        CHECK(until(over, answer ? 60 : 60 * 40));
+        CHECK(until([&] { return !asking(); }, 60));
+        CHECK(!table.feed->RetBroken());
+        Shutdown();
+    }
+}
 
 TEST(OnlineTwoPeople) {
     if (!HaveAssets("OnlineTwoPeople")) return;

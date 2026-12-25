@@ -15,6 +15,7 @@
 #include "app/MatchAvatars.h"
 #include "app/MatchCeremony.h"
 #include "app/MatchChests.h"
+#include "app/MatchConfirm.h"
 #include "app/MatchInput.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
@@ -232,6 +233,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     SHost& h = H();
     ui::SHudModel& m = h.model;
     m = ui::SHudModel{};
+    m.confirm = RetConfirm();
     game::CGame* g = Game();
     if (!g || paused) {
         m.visible = false;
@@ -484,7 +486,7 @@ void Step(SInput& in, const std::vector<ui::SHudTerritory>& screen, float dt) {
         }
         FollowSelection();
         if (IsLocal(g->RetCurrentPlayer())) {
-            UpdateIdleTip(dt);
+            if (RetConfirm() == ui::EConfirm::None) UpdateIdleTip(dt);
             HandleSelect(in, screen, dt);
         } else {
             UpdateArtificialTurn(dt);
@@ -547,6 +549,7 @@ void StopScripts() {
 // KEEP(corner-buttons): the buttons that work whatever the match is doing: pause, and the pages of the info bar.
 void PressAnytimeButtons(SInput& in) {
     SHost& h = H();
+    if (RetConfirm() != ui::EConfirm::None) return;
     if (ui::pointer::HitPrompt(h.model, in.px, in.py) == ui::pointer::EPrompt::Pause) {
         in.start = true;
     } else if (const int page = h.fx ? h.fx->HitHint(in.px, in.py) : 0) {
@@ -634,6 +637,7 @@ bool CMatchHost::StartMatch(const SMatchSetup& setup) {
     h.active = true;
     effects::SetGameCreated();
     h.quarrel = SQuarrelUi{};
+    h.confirm = ui::EConfirm::None;
     h.askedMove.reset();
     h.askedPause = h.waited = 0.0f;
     h.pausedOnline = false;

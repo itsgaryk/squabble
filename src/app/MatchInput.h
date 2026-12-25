@@ -3,6 +3,7 @@
 #include <string>
 
 #include "game/PlayerHuman.h"
+#include "ui/HudModel.h"
 
 namespace app::match {
 
@@ -18,6 +19,7 @@ struct SInput {
     // KEEP(corner-buttons): the keys that do what the buttons do, besides those of the pad's.
     bool endTurn = false, shuffle = false, clear = false;
     std::string typed;
+    ui::EConfirm confirmed = ui::EConfirm::None;  // the box asked, and the answer was yes (MatchConfirm.h)
     // Mouse (squabble addition): logical 1280x720 position, set when the
     // pointer moved (hover) or a left click landed this frame.
     bool hover = false, click = false;

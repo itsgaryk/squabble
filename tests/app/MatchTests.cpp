@@ -15,6 +15,7 @@
 #include "audio/GameSounds.h"
 #include "app/FrontEndHost.h"
 #include "app/GameGlobals.h"
+#include "app/MatchConfirm.h"
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
@@ -29,6 +30,7 @@
 #include "game/WordList.h"
 #include "input/FrontEndInput.h"
 #include "input/InputKind.h"
+#include "ui/ConfirmBox.h"
 #include "ui/CornerButtons.h"
 #include "ui/FrontEnd.h"
 #include "ui/Scene.h"
@@ -236,6 +238,12 @@ TEST(LocalTurnThroughTheHud) {
         const ui::SHudModel& hud = app::CMatchHost::RetHud();
         CHECK(ui::pointer::HitPrompt(hud, 1140, 557) == ui::pointer::EPrompt::EndTurn);
         app::CMatchHost::PushPointer(1140, 557, true, true);
+        Frames(2);
+        // confirm-box: it asks first.
+        CHECK(hud.confirm == ui::EConfirm::EndTurn);
+        CHECK_EQ(g->RetCurrentPlayer(), 0);
+        CHECK(ui::pointer::HitPrompt(hud, 1140, 557) == ui::pointer::EPrompt::None);
+        app::CMatchHost::PushPointer(780, 410, true, true);
         CHECK(RunUntil([&] { return g->RetCurrentPlayer() == 1; }, 60 * 30));
     }
     Shutdown();
@@ -309,7 +317,8 @@ TEST(TutorialPlaysFromTheMenus) {
                 const auto out = app::match::TransferUpIsOut() ? XBJam::INPUT_BUTTON_DPAD_UP : XBJam::INPUT_BUTTON_DPAD_DOWN;
                 app::CMatchHost::InjectButton(moved ? XBJam::INPUT_BUTTON_Y : out);
             } else if (!g->RetTutorialSuspended() && hud.promptEndTurn) {
-                app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+                const bool asked = hud.confirm == ui::EConfirm::EndTurn;
+                app::CMatchHost::InjectButton(asked ? XBJam::INPUT_BUTTON_A : XBJam::INPUT_BUTTON_Y);
             } else if (!g->RetTutorialSuspended()) {
                 for (int i = 0; i < static_cast<int>(hud.territories.size()); ++i)
                     if (hud.territories[i].flashing) {
@@ -522,42 +531,106 @@ TEST(HoldingBClearsTheWord) {
     Shutdown();
 }
 
-// docs/DIFFERENCES.md, corner-buttons: one press on Concede asks, and a second soon after gives up.
-TEST(ConcedeButtonAsksFirst) {
-    if (!HaveAssets("ConcedeButtonAsksFirst")) return;
+// docs/DIFFERENCES.md, confirm-box: Concede asks, with a button and with the pad's triggers.
+TEST(ConcedeAsksFirst) {
+    if (!HaveAssets("ConcedeAsksFirst")) return;
     CHECK(Boot());
     XBJam::SetInputKind(XBJam::EInputKind::Touch);
     app::CPlayerProfile::RetStorage().Set(script::CPlayPalTips::kFirstTipValue + 17, 1);  // the tip about conceding
     CHECK(StartQuarrel(2, [](int attacker, int) { return attacker == 0; }));
     CHECK(RunQuarrelTo(EQuarrelState::Selecting) >= 0.0f);
     ui::SHudModel& hud = app::match::H().model;
-    hud = {};
-    hud.controls = XBJam::EInputKind::Touch;
-    hud.visible = true;
-    app::match::BuildQuarrelHud(hud);
-    CHECK(hud.promptConcede);
-    SInput press;
-    for (const ui::SCornerButton& b : ui::RetCornerButtons(hud))
-        if (b.action == ui::pointer::EPrompt::Concede) press.px = b.rect.x0 + 9, press.py = b.rect.y0 + 9;
-    CHECK(press.px > 0);
-    press.click = true;
-    const auto wait = [](int frames) {
+    const auto update = [&hud](SInput in, int frames = 1) {
         for (int i = 0; i < frames; ++i) {
-            SInput none;
-            app::match::UpdateQuarrel(none, 1.0f / 60);
+            hud = {};
+            hud.controls = XBJam::EInputKind::Touch;
+            hud.visible = true;
+            hud.confirm = app::match::RetConfirm();
+            app::match::BuildQuarrelHud(hud);
+            app::match::UpdateQuarrel(in, 1.0f / 60);
         }
     };
-    app::match::UpdateQuarrel(press, 1.0f / 60);
-    CHECK(Quarrel().concedeAsked > 0.0f);
-    wait(60 * 4);  // too long ago
-    CHECK_EQ(Quarrel().concedeAsked, 0.0f);
-    app::match::UpdateQuarrel(press, 1.0f / 60);
-    CHECK(Quarrel().state == EQuarrelState::Selecting);
-    wait(30);
+    const auto press = [](const ui::SRect& r) {
+        SInput in;
+        in.click = true;
+        in.px = r.x0 + 9;
+        in.py = r.y0 + 9;
+        return in;
+    };
+    update({});
+    CHECK(hud.promptConcede);
+    ui::SRect concede;
+    for (const ui::SCornerButton& b : ui::RetCornerButtons(hud))
+        if (b.action == ui::pointer::EPrompt::Concede) concede = b.rect;
+    CHECK(concede.x0 > 0);
+    update(press(concede));
+    CHECK(app::match::RetConfirm() == ui::EConfirm::Concede);
+    // Nothing else takes the input, and the clock goes on.
+    const float elapsed = Quarrel().elapsed;
+    SInput letters;
+    letters.typed = Quarrel().rack.substr(0, 2);
+    update(letters);
+    update(press(concede), 60);
+    CHECK(Quarrel().entry.RetWord().empty());
+    CHECK(Quarrel().elapsed > elapsed + 0.9f);
+    CHECK(app::match::RetConfirm() == ui::EConfirm::Concede);
+    update(press(ui::confirm_box::kNo));
+    CHECK(app::match::RetConfirm() == ui::EConfirm::None);
     CHECK(!Quarrel().sides[0].answered);
-    app::match::UpdateQuarrel(press, 1.0f / 60);
+    // The triggers count again only after they were let go.
+    SInput triggers;
+    triggers.ltHeld = triggers.rtHeld = true;
+    update(triggers);
+    CHECK(app::match::RetConfirm() == ui::EConfirm::Concede);
+    SInput back = triggers;
+    back.b = true;
+    update(back);
+    update(triggers, 30);
+    CHECK(app::match::RetConfirm() == ui::EConfirm::None);
+    update({});
+    update(triggers);
+    CHECK(app::match::RetConfirm() == ui::EConfirm::Concede);
+    CHECK(!Quarrel().sides[0].answered);
+    update(press(ui::confirm_box::kYes));
+    CHECK(app::match::RetConfirm() == ui::EConfirm::None);
+    CHECK(Quarrel().surrendered);
     CHECK(Quarrel().sides[0].answered);
     XBJam::SetInputKind(XBJam::EInputKind::Computer);
+    Shutdown();
+}
+
+// docs/DIFFERENCES.md, confirm-box: End Turn asks, and the question goes away with the turn.
+TEST(EndTurnAsksFirst) {
+    if (!HaveAssets("EndTurnAsksFirst")) return;
+    CHECK(Boot());
+    app::SMatchSetup setup;
+    setup.level = "Q1_Forest_2Player";
+    setup.numPlayers = 2;
+    setup.timer = true;
+    setup.fixedOrder = true;
+    setup.seed = 99;
+    app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+    CHECK(app::CMatchHost::Start(setup));
+    game::CGame* g = app::CMatchHost::RetGame();
+    const auto asking = [] { return app::CMatchHost::RetHud().confirm == ui::EConfirm::EndTurn; };
+    const auto ready = [] { return app::CMatchHost::RetHud().promptEndTurn; };
+    CHECK(RunUntil(ready, 60 * 60));
+    app::CMatchHost::InjectText("e");
+    Frames(2);
+    CHECK(asking());
+    app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_B);
+    Frames(2);
+    CHECK(!asking());
+    CHECK(g->RetState() == game::EGameState::SelectingTerritory);
+    // Nobody answers: the time runs out, and the turn ends.
+    app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_Y);
+    Frames(2);
+    CHECK(asking());
+    CHECK(RunUntil([&] { return g->RetState() != game::EGameState::SelectingTerritory; }, 60 * 40));
+    Frames(1);
+    CHECK(!asking());
+    CHECK(RunUntil([&] { return g->RetCurrentPlayer() == 1; }, 60 * 30));
+    CHECK(!asking());
     Shutdown();
 }
 

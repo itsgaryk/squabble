@@ -14,6 +14,7 @@
 #include "app/MatchMap.h"
 #include "app/MatchAvatars.h"
 #include "app/MatchChests.h"
+#include "app/MatchConfirm.h"
 #include "app/MatchState.h"
 #include "app/OnlineMatch.h"
 #include "app/MatchTips.h"
@@ -71,7 +72,6 @@ constexpr float kCornerFade = 0.15f;            // 0x82007840
 constexpr float kSubmittedScale = 0.7f;         // 0x82006f74
 constexpr int kRackDealt = 3;                   // Quarrel.SetRackState: 0 to 2 are the puffs
 constexpr float kHeldCardHalfSize = 40.0f;      // what the mouse can click
-constexpr float kConcedeAskTime = 3.0f;         // squabble's own
 constexpr float kCardScales[] = {0.8f, 0.5f, 0.6f};  // 0x827e42e8, 0x827e42ec, 0x827e42f0
 
 // Little people actions a quarrel uses (table 0x827e6300).
@@ -563,11 +563,7 @@ void HandlePointer(SInput& in) {
         case ui::pointer::EPrompt::ClearWord: in.lb = true; break;
         case ui::pointer::EPrompt::Jumble: in.rb = true; break;
         case ui::pointer::EPrompt::SubmitWord: in.enter = true; break;
-        case ui::pointer::EPrompt::Concede:
-            // The pad needs both triggers at once; a button asks first.
-            if (h.model.controls == XBJam::EInputKind::Pad || h.quarrel.concedeAsked > 0.0f) in.ltHeld = in.rtHeld = true;
-            else h.quarrel.concedeAsked = kConcedeAskTime;
-            break;
+        case ui::pointer::EPrompt::Concede: in.ltHeld = in.rtHeld = true; break;
         default: break;
         }
     }
@@ -590,6 +586,10 @@ bool HeldAgain(float& left, bool pressed, bool held, float delay, float rate, fl
 void HandleWordEntry(SInput& in, float dt) {
     SHost& h = H();
     SQuarrelUi& q = h.quarrel;
+    if (in.confirmed == ui::EConfirm::Concede) {
+        Surrender();
+        return;
+    }
     if (h.autoplay && q.autoTime >= 0.0f && q.elapsed >= q.autoTime) {
         q.autoTime = -1.0f;
         in.typed += q.autoWord;
@@ -604,7 +604,6 @@ void HandleWordEntry(SInput& in, float dt) {
     // The backup troop has the same key for as long as it can be called.
     if (in.shuffle && !BackupAvailable()) in.rb = true;
     if (in.clear) in.lb = true;
-    q.concedeAsked = std::max(0.0f, q.concedeAsked - dt);
     HandlePointer(in);
     if (HeldAgain(q.cursorRepeat, in.dx != 0, in.heldX != 0, kCursorDelay, kCursorRate, dt)) {
         if (e.MoveCursor(in.dx ? in.dx : in.heldX)) CGameGlobals::PlaySound("Letter_Indicated");
@@ -623,10 +622,12 @@ void HandleWordEntry(SInput& in, float dt) {
         EnterQuarrelState(EQuarrelState::Jumble);
         return;
     }
+    const bool held = std::exchange(q.concedeHeld, in.ltHeld && in.rtHeld);
     if (in.ltHeld && in.rtHeld) {  // GameOption_Quarrel_Concede: fighters only, but an onlooker may pass
         if (q.localSide >= 0 && !h.autoplay && (h.setup.tutorial || !RetConcedeKnown())) return;  // 0x821e7488
-        if (q.localSide >= 0) Surrender();
-        else SubmitOnlooker(std::string());
+        if (q.localSide < 0) SubmitOnlooker(std::string());
+        else if (h.autoplay) Surrender();
+        else if (!held) AskFirst(ui::EConfirm::Concede);
         return;
     }
     if (in.y || in.enter) {
@@ -951,6 +952,7 @@ void UpdateQuarrel(SInput& in, float dt) {
         CGameGlobals::RetQuarrelHost().ResumeQuarrel();
         q.suspended = false;
     }
+    UpdateConfirm(in);
     MoveFaceOffBadges();
     q.scriptTime += dt;  // the ceremony scripts keep real time
     dt /= std::max(h.pacing, 0.0001f);
@@ -1058,7 +1060,6 @@ void BuildQuarrelHud(ui::SHudModel& m) {
     m.promptX = q.promptX == (q.multi ? ui::quarrel_prompts::kMultiAwayX : ui::quarrel_prompts::kAwayX) ? 0.0f : q.promptX;
     m.promptJumble = !Game()->RetOptions().bTutorial;
     m.promptSubmit = !Game()->RetOptions().bTutorial || IsTutorialWord(q.entry.RetWord());
-    m.concedeAsked = q.concedeAsked > 0.0f;
     m.promptConcede = q.localSide >= 0 && !q.multi && !Game()->RetOptions().bTutorial && RetConcedeKnown();
     // 0x821af3a0: a fighter's thought bubble opens as the quarrel starts, and then the cards are dealt.
     const int rackState = CGameGlobals::RetQuarrelHost().RetState().rackState;

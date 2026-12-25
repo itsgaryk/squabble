@@ -104,8 +104,7 @@ std::vector<SCornerButton> RetButtonsOnScreen(const SHudModel& m) {
     column(EPrompt::Backspace, "Squabble_Button_Backspace");
     if (m.promptJumble) column(EPrompt::Jumble, "Squabble_Button_Shuffle");
     column(EPrompt::ClearWord, "Squabble_Button_Clear");
-    if (m.promptConcede)
-        column(EPrompt::Concede, m.concedeAsked ? "Squabble_Button_Sure" : "Squabble_Button_Concede");
+    if (m.promptConcede) column(EPrompt::Concede, "Squabble_Button_Concede");
     if (m.promptSubmit)
         out.push_back({EPrompt::SubmitWord, right ? kRightSubmit : kSubmit, EPillLook::Main,
                        "Squabble_Button_Submit"});
