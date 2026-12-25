@@ -16,6 +16,7 @@ add_library(squabble_app STATIC
   LevelPanel.cpp
   MatchCeremony.cpp
   MatchChests.cpp
+  MatchConfirm.cpp
   MatchHost.cpp
   MatchReviewData.cpp
   MatchInput.cpp

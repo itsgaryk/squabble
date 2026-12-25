@@ -6,6 +6,7 @@
 //   MatchTurn       the local player's turn on the map
 //   OnlineMatch     what the referee of an online match decides instead
 //   MatchInput      pad, keyboard and mouse
+//   MatchConfirm    the box that asks before End Turn and Concede
 //   MatchCeremony   the Ceremony_* scripts between states
 //   MatchMap        territories on screen, raised tiles, selector arrow
 //   MatchAvatars    the players' badges: where they go
@@ -51,6 +52,7 @@ struct SHost {
     std::unique_ptr<ui::CCeremonyHud> fx;  // quarrel ceremony presentation (DECOMP-88)
     std::vector<std::string> ceremonyQueue;  // ceremonies waiting for the running one
     ui::SHudModel model;
+    ui::EConfirm confirm = ui::EConfirm::None;  // read it with RetConfirm (MatchConfirm.h)
     bool autoplay = false;
     float pacing = 1.0f;
     int matchesFinished = 0;

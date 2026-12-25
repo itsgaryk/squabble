@@ -107,6 +107,9 @@ struct SHudAvatar {
     std::array<SCopy, 4> copies;
 };
 
+// What the box in the middle of the screen asks before it is done (ui/ConfirmBox.h).
+enum class EConfirm { None, EndTurn, Concede };
+
 struct SHudModel {
     bool visible = false;
     bool paused = false;       // the pause menu covers the match
@@ -115,6 +118,7 @@ struct SHudModel {
     XBJam::EInputKind controls = XBJam::EInputKind::Pad;
     float pointerX = -1.0f, pointerY = -1.0f;
     bool promptPause = false;
+    EConfirm confirm = EConfirm::None;  // while it asks, nothing else takes a press
     std::vector<SHudAvatar> avatars;
     // ---- map ----
     std::vector<SHudTerritory> territories;
@@ -148,7 +152,6 @@ struct SHudModel {
     bool promptConcede = false;        // <LT>+<RT> Surrender
     bool watching = false;             // a quarrel of two others
     bool playPalTalks = false;         // on the right, over the buttons of a quarrel that is watched
-    bool concedeAsked = false;         // its button was pressed once
     bool promptJumble = true, promptSubmit = true;  // the tutorial holds these back
     bool promptsLow = false;           // a quarrel of all the players: the prompts stand lower, on the right
     float promptX = 0.0f;              // where the prompts are while they slide; 0 = away

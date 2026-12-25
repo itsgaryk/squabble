@@ -180,6 +180,21 @@ TEST(CornerButtonsOfAQuarrel) {
     CheckButtons(m, 1);
 }
 
+// docs/DIFFERENCES.md, confirm-box: while it asks, only its two buttons take a press.
+TEST(ConfirmBoxTakesThePresses) {
+    SHudModel m;
+    m.visible = m.promptEndTurn = m.promptPause = true;
+    m.confirm = EConfirm::EndTurn;
+    for (const auto kind : {XBJam::EInputKind::Pad, XBJam::EInputKind::Computer, XBJam::EInputKind::Touch}) {
+        m.controls = kind;
+        CHECK(pointer::HitPrompt(m, 780, 410) == pointer::EPrompt::ConfirmYes);
+        CHECK(pointer::HitPrompt(m, 500, 410) == pointer::EPrompt::ConfirmNo);
+        CHECK(pointer::HitPrompt(m, 1140, 557) == pointer::EPrompt::None);
+        CHECK(pointer::HitPrompt(m, 80, 355) == pointer::EPrompt::None);
+        CHECK(pointer::HitPrompt(m, 30, 30) == pointer::EPrompt::None);
+    }
+}
+
 // docs/DIFFERENCES.md, wide-screen.
 TEST(CornerButtonsInAWideView) {
     SHudModel m;

@@ -22,12 +22,13 @@
 // model is kept and nothing is created.
 //
 // Each part has its own file: MapHud, TerritoryFlags, QuarrelHud, CardRows, HudTimer,
-// AvatarHud. This class creates them in drawing order and keeps what is left: the
+// AvatarHud, CornerButtons, ConfirmBox. This class creates them in drawing order and keeps what is left: the
 // darkening sheet, the play pal's tip and the centre text.
 #include <memory>
 
 #include "ui/AvatarHud.h"
 #include "ui/CardRows.h"
+#include "ui/ConfirmBox.h"
 #include "ui/CornerButtons.h"
 #include "ui/HudCanvas.h"
 #include "ui/HudModel.h"
@@ -65,6 +66,7 @@ private:
         CCardRows cards;
         CAvatarHud avatars;
         CCornerButtons buttons;
+        CConfirmBox confirm;
         XBJam::CBitmapText* pPlayPal;
     };
 

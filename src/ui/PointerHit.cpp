@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "render/Viewport.h"
+#include "ui/ConfirmBox.h"
 #include "ui/CornerButtons.h"
 #include "ui/QuarrelHud.h"
 
@@ -65,6 +66,11 @@ SCardHit HitCard(const std::vector<SHudCardRow>& rows, float x, float y) {
 
 EPrompt HitPrompt(const SHudModel& m, float x, float y) {
     if (!m.visible) return EPrompt::None;
+    if (m.confirm != EConfirm::None) {
+        if (confirm_box::kYes.Contains(x, y, kButtonMargin)) return EPrompt::ConfirmYes;
+        if (confirm_box::kNo.Contains(x, y, kButtonMargin)) return EPrompt::ConfirmNo;
+        return EPrompt::None;
+    }
     if (m.controls != XBJam::EInputKind::Pad) {
         for (const SCornerButton& b : RetCornerButtons(m))
             if (b.rect.Contains(x, y, kButtonMargin)) return b.action;

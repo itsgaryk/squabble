@@ -29,6 +29,7 @@ CMatchHud::SParts::SParts(IFrontEndServices& services, XBJam::CRenderManager* re
       cards(canvas),
       avatars(canvas),
       buttons(services, renderManager, tree),
+      confirm(services, renderManager),
       pPlayPal(canvas.MakeText("", 640.0f, 640.0f, 0.35f, 5, kPromptDepth)) {
     pPaused->SetPosition(XBJam::Vec2{1168.0f, 100.0f});
     pDarken->SetPosition(XBJam::Vec2{640.0f, 360.0f});
@@ -75,6 +76,7 @@ void CMatchHud::Sync(const SHudModel& model, float dt) {
     p.timer.Sync(model, dt);
     p.avatars.Sync(model);
     p.buttons.Sync(model, dt);
+    p.confirm.Sync(model);
     CHudCanvas::SetText(p.pPlayPal, model.visible ? model.playPal : std::string());
 }
 

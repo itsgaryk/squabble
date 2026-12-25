@@ -38,7 +38,9 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Button_Shuffle", "Shuffle", "Mischen"},
         {"Squabble_Button_Clear", "Clear", "L\xC3\xB6schen"},
         {"Squabble_Button_Concede", "Concede", "Aufgeben"},
-        {"Squabble_Button_Sure", "Sure?", "Sicher?"},
+        // The box that asks first (ui/ConfirmBox.h).
+        {"Squabble_Confirm_EndTurn", "End your turn?", "Runde beenden?"},
+        {"Squabble_Confirm_Concede", "Concede this quarrel?", "Kampf aufgeben?"},
         {"Squabble_Key_Enter", "Enter", "Enter"},
         {"Squabble_Key_Esc", "Esc", "Esc"},
         {"Squabble_Key_Tab", "Tab", "Tab"},

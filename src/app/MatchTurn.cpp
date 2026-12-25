@@ -5,6 +5,7 @@
 
 #include "app/GameCamera.h"
 #include "app/GameGlobals.h"
+#include "app/MatchConfirm.h"
 #include "app/MatchHost.h"
 #include "app/MatchMap.h"
 #include "app/MatchState.h"
@@ -118,10 +119,10 @@ void SelectSource(const SInput& in) {
             RefuseTerritory(h.cursor);  // it shakes, with its sound (0x821f07f0, state 5)
             CGameGlobals::PlaySound("Territory_Selected_Unselectable");
         }
-    } else if (in.y && RetMayEndTurn()) {
-        Decide(game::EPlayerMove::EndTurn);
     } else if (h.autoplay && in.y) {
         Decide(game::EPlayerMove::EndTurn);
+    } else if (in.y && RetMayEndTurn()) {
+        AskFirst(ui::EConfirm::EndTurn);
     }
 }
 
@@ -225,6 +226,11 @@ void HandleSelect(SInput& in, const std::vector<ui::SHudTerritory>& screen, floa
     SHost& h = H();
     if (h.pendingMove) return;
     const ESelect select = RetSelect();
+    UpdateConfirm(in);
+    if (in.confirmed == ui::EConfirm::EndTurn) {
+        Decide(game::EPlayerMove::EndTurn);
+        return;
+    }
     if (h.autoplay) Autoplay(in, dt);
     // Mouse: hover moves the cursor, a click on a territory is A, a click on a
     // prompt is its button (Y end turn / confirm, B deselect / cancel).

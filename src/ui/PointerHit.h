@@ -36,6 +36,8 @@ enum class EPrompt {
     SelectLetter, Backspace, ClearWord, Jumble, SubmitWord, Concede, Backup,
     // only without a pad
     Pause, TransferUp, TransferDown,
+    // the box that asks first
+    ConfirmYes, ConfirmNo,
 };
 // The on-screen prompt under the point, for the prompts the model shows.
 EPrompt HitPrompt(const SHudModel& model, float x, float y);
