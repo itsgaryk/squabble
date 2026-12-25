@@ -39,8 +39,8 @@ the main menu, then make a match and give its code to your friends, or join one 
 * If the host leaves during a match, another player's game takes over as host.
 
 Everybody needs the same version of Squabble. Matches go through the project's own room server, which only
-passes messages on and holds no game data. The launcher can be given the address of another one, and then
-everybody in the match needs that address.
+passes messages on and holds no game data. The address of another one goes in the launcher's Server box, and then
+everybody in the match needs it. [docs/ROOM_SERVER.md](docs/ROOM_SERVER.md) describes the messages such a server passes.
 
 There is no matchmaking with strangers and there are no ranked matches or leaderboards. Achievements are
 for offline play.
