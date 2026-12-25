@@ -1,5 +1,5 @@
 #pragma once
-// The address of the room server for online matches (server/README.md): the project's own, unless the player
+// The address of the room server for online matches (docs/ROOM_SERVER.md): the project's own, unless the player
 // has given another one in the launcher or with --online-server.
 #include <string>
 #include <string_view>
