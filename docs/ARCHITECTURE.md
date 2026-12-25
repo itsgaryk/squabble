@@ -16,7 +16,7 @@ where they are known from the binary, and swaps only the console services undern
 | `src/input/` | XInput, XAM keystrokes | XBJam input manager (4 pads, edge detection, dead zones, keystrokes) over an SDL3 device layer: gamepads, keyboard and mouse as virtual pad 0, touch/mouse pointer events. Bindings: [controls.md](controls.md). |
 | `src/script/` | Lua 5.1.4 + bindings | Vendored Lua 5.1.x; reimplemented engine tables called by the game scripts (`Script`, `Game`, `Quarrel`, `EntityManager`, `GameText`, `AIData`, …). |
 | `src/game/` | Quarrel game code | Rules, territories, word validation and scoring, turns, AI players, ceremonies, challenge levels, tutorial. |
-| `src/online/` | Xbox Live matches | Online matches: the referee that decides them, the events and requests that travel between the copies of the game, and the match each copy keeps from them. And the connection to the room server (`server/`). No graphics. See [Online matches](#online-matches). |
+| `src/online/` | Xbox Live matches | Online matches: the referee that decides them, the events and requests that travel between the copies of the game, and the match each copy keeps from them. And the connection to the [room server](ROOM_SERVER.md). No graphics. See [Online matches](#online-matches). |
 | `src/ui/` | XUI (`GameProject.xzp`) | Front-end screens rebuilt from the imported XUI scene data. |
 | `tools/importer/` | — | Reads the original STFS package / zip / folder and writes open formats (PNG/KTX, WAV/OGG, JSON, Lua) to the asset folder. |
 | `tools/launcher/` | — | Windows launcher: checks and imports the game file, then starts the game in the chosen window mode and resolution. `tools/ffmpeg/` builds the sound converter it ships. |
@@ -44,7 +44,7 @@ order to its own `game::CGame` (`online/MatchCore.h`), and sends the referee its
 * The clocks of a turn and of a quarrel's words start when every screen is ready, on all of them at once
   (`SClockEvent`), and go by real time. Only the current player's own clock ends the turn; the referee steps in a little later.
 * Anything that changes an event, a request or a rule raises `kProtocolVersion`.
-* A **room server** ([server/](../server/README.md)) passes the copies' messages on. `online/Session.h` is a
+* A **room server** ([its messages](ROOM_SERVER.md)) passes the copies' messages on. `online/Session.h` is a
   copy's place in a room: the host's runs the referee. `app/OnlineRoom.h` puts its match on screen, where
   `app/OnlineMatch.h` lets the events (`online/Feed.h`) decide what a local match decides itself.
   `ui/OnlineScenes.h` has its menus: make a match, join with a code, and the lobby.

@@ -1,5 +1,5 @@
 // Tests of online::CSession: several copies of the game in a room, from joining to the end of the match. The
-// room is one in memory that does what server/src/room.ts does.
+// room is one in memory that does what the server does (docs/ROOM_SERVER.md).
 #include <algorithm>
 #include <array>
 #include <bit>
