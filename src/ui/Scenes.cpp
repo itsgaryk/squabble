@@ -168,7 +168,7 @@ void CMainMenuScene::OnInit() {
         mpcVersion->SetAnchor(XBJam::Vec2{1.0f, 0.5f});
         mpcVersion->SetDepth(0x11);
         mpcVersion->SetScale(XBJam::Vec2{0.25f, 0.25f});
-        mpcVersion->SetVisible(false);
+        // KEEP(version): the original has this text too, but hides it.
         XBJam::CTexture* general = rm->TextureManager().LoadTexture("Textures/General.xbjampack");
         mpcBackground = rm->CreateSprite(FrontEnd().RetTree(), general, 0xb4);
         mpcBackground->SetPosition(XBJam::Vec2{-XBJam::kWidestMargin, 0.0f});

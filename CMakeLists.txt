@@ -22,6 +22,7 @@ endif()
 
 include(cmake/Dependencies.cmake)
 include(cmake/WindowsManifest.cmake)
+include(cmake/Version.cmake)
 
 # Before any add_subdirectory so tests registered below src/ and tools/ count.
 if(SQUABBLE_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)

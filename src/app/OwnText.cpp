@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "app/Version.h"
+
 namespace app {
 
 namespace {
@@ -179,6 +181,7 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         {"Squabble_Achievements_Progress", "%s of %s so far.", "Bisher %s von %s."},
     };
     for (const auto& t : kTexts) table.set(t.key, german ? t.german : t.english);
+    table.set("MainMenu_Version", RetVersionLine(kVersion, kVersionDate, german));
     // The play pal's tips that name a pad's button, for the buttons on the screen (PressTextKey). The
     // German game has none of these tips. As in the game's texts, the last full stop is not shown.
     static constexpr struct {

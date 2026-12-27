@@ -46,6 +46,8 @@ std::optional<std::string> PasteText();
 void RunLoop(std::function<bool()> step, std::function<void()> done);
 // Whether the loop goes on while the page is out of sight (otherwise it stands still, and the sound with it).
 void SetRunHidden(bool on);
+// Tells the page whether a match is on, so that it can wait with what would interrupt one.
+void SetInMatch(bool on);
 
 // Seconds since Init, monotonic.
 double TimeSeconds();

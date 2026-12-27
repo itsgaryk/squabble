@@ -37,7 +37,10 @@ add_library(squabble_app STATIC
   QuarrelResult.cpp
   QuarrelScreen.cpp
   ScriptRenderer.cpp
-  Screenshot.cpp)
+  Screenshot.cpp
+  Version.cpp)
+set_source_files_properties(Version.cpp PROPERTIES COMPILE_DEFINITIONS
+  "SQUABBLE_VERSION=\"${SQUABBLE_VERSION}\";SQUABBLE_VERSION_DATE=\"${SQUABBLE_VERSION_DATE}\"")
 target_include_directories(squabble_app PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(squabble_app PUBLIC
   squabble_engine squabble_render squabble_audio squabble_script squabble_game squabble_online squabble_input squabble_ui squabble_effects squabble_platform)

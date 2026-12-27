@@ -42,7 +42,7 @@ public:
     void Update(float dt) override;                                // 0x82158880
 
 private:
-    XBJam::CBitmapText* mpcVersion = nullptr;  // +0x98 "MainMenu_Version" (hidden)
+    XBJam::CBitmapText* mpcVersion = nullptr;  // +0x98 "MainMenu_Version"
     XBJam::CSprite* mpcBackground = nullptr;   // +0x9c General frame 0xb4, 1280x720
     float mfFlash = 1.0f;                      // +0xa0 the white's opacity
     float mfFlight = 0.0f;                     // +0xac seconds the logo has flown
