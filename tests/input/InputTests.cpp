@@ -505,7 +505,7 @@ TEST(TypingAName) {
     CHECK_EQ(buttons(), int(XPAD_DPAD_LEFT));
     send(KeyEvent(false, SDL_SCANCODE_LEFT));
     send(KeyEvent(true, SDL_SCANCODE_ESCAPE));
-    CHECK_EQ(buttons(), int(XPAD_B));
+    CHECK_EQ(buttons(), int(XPAD_KEY_ESCAPE));
     send(KeyEvent(false, SDL_SCANCODE_ESCAPE));
     send(KeyEvent(true, SDL_SCANCODE_KP_ENTER));
     CHECK_EQ(text.Take(), std::string("\n"));
@@ -554,6 +554,23 @@ TEST(SdlKeyboardDrivesVirtualPadZero) {
     CHECK(r.input->IsButtonDown(INPUT_BUTTON_LEFT_TRIGGER, 0));
     CHECK(r.input->IsButtonDown(INPUT_BUTTON_DPAD_DOWN, 0));
     CHECK(r.input->RetKeyboardConnected());
+}
+
+// docs/DIFFERENCES.md, escape-key: the menus take it as B, and a match decides for itself.
+TEST(SdlEscapeIsAKeyOfItsOwn) {
+    SdlRig r;
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_ESCAPE));
+    r.input->Update();
+    CHECK(r.input->IsButtonPressed(INPUT_KEY_ESCAPE, 0));
+    CHECK(!r.input->IsButtonDown(INPUT_BUTTON_B, 0));
+    CHECK(!r.input->IsButtonDown(INPUT_BUTTON_START, 0));
+    CHECK_EQ(int(FrontEndKeyForPad(*r.input, 0)), int(VK_PAD_B));
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_ESCAPE, 0, 0, true));  // held
+    r.input->Update();
+    CHECK(!r.input->IsButtonPressed(INPUT_KEY_ESCAPE, 0));
+    r.dev->HandleEvent(KeyEvent(false, SDL_SCANCODE_ESCAPE));
+    r.input->Update();
+    CHECK(r.input->IsButtonReleased(INPUT_KEY_ESCAPE));
 }
 
 TEST(SdlMouseRightButtonIsB) {
@@ -684,9 +701,7 @@ TEST(InputKindFollowsTheLastDevice) {
     SdlRig r;
     r.dev->HandleEvent(Finger(SDL_EVENT_FINGER_DOWN, 7, 0.1f, 0.1f, 0));
     CHECK(RetInputKind() == EInputKind::Touch);
-    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_ESCAPE));  // the web page's Back button
-    CHECK(RetInputKind() == EInputKind::Touch);
-    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_Q));
+    r.dev->HandleEvent(KeyEvent(true, SDL_SCANCODE_ESCAPE));
     CHECK(RetInputKind() == EInputKind::Computer);
     SGamepadSnapshot s;
     r.dev->SetFakeGamepad(1, &s);

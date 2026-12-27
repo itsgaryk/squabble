@@ -85,13 +85,11 @@ const std::vector<SKeyBinding>& DefaultKeyBindings() {
         {SDL_SCANCODE_RETURN, XPAD_A, 0},
         {SDL_SCANCODE_KP_ENTER, XPAD_A, 0},
         {SDL_SCANCODE_SPACE, XPAD_A, 0},
-        {SDL_SCANCODE_ESCAPE, XPAD_B, 0},
+        {SDL_SCANCODE_ESCAPE, XPAD_KEY_ESCAPE, 0},
         {SDL_SCANCODE_TAB, XPAD_X, 0},
         {SDL_SCANCODE_LCTRL, XPAD_Y, 0},
         {SDL_SCANCODE_RCTRL, XPAD_Y, 0},
-        {SDL_SCANCODE_F1, XPAD_START, 0},
         {SDL_SCANCODE_PAUSE, XPAD_START, 0},
-        {SDL_SCANCODE_F2, XPAD_BACK, 0},
         {SDL_SCANCODE_MINUS, XPAD_LEFT_SHOULDER, 0},
         {SDL_SCANCODE_KP_MINUS, XPAD_LEFT_SHOULDER, 0},
         {SDL_SCANCODE_EQUALS, XPAD_RIGHT_SHOULDER, 0},
@@ -277,8 +275,7 @@ void CSdlInputDevices::KeyEvent(const SDL_Event& event, bool down) {
     const int scancode = int(event.key.scancode);
     if (!down) mHeldKeys.erase(scancode);
     else if (!event.key.repeat) mHeldKeys.insert(scancode);
-    // A phone's web page has buttons that send these two, and they say nothing about a keyboard.
-    if (down && scancode != SDL_SCANCODE_ESCAPE && scancode != SDL_SCANCODE_F1) SetInputKind(EInputKind::Computer);
+    if (down) SetInputKind(EInputKind::Computer);
     if (mTextMode) return;
 
     const std::uint16_t vk = VirtualKeyFor(scancode, std::uint32_t(event.key.key));

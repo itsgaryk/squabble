@@ -25,6 +25,7 @@ enum : std::uint16_t {
     XPAD_RIGHT_THUMB = 0x0080,
     XPAD_LEFT_SHOULDER = 0x0100,
     XPAD_RIGHT_SHOULDER = 0x0200,
+    XPAD_KEY_ESCAPE = 0x0800,  // Squabble only, no button of a pad (INPUT_KEY_ESCAPE)
     XPAD_A = 0x1000,
     XPAD_B = 0x2000,
     XPAD_X = 0x4000,

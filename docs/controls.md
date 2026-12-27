@@ -32,14 +32,18 @@ controller also sits in slot 0, both work at the same time.
 | --- | --- |
 | D-pad | Arrow keys |
 | A (confirm) | Enter, keypad Enter, Space |
-| B (back) | Escape, right mouse button |
+| B (back) | Escape (see below), right mouse button |
 | X | Tab |
 | Y | Left or right Ctrl |
-| Start | F1, Pause |
-| Back | F2 |
+| Start | Escape (see below), Pause |
+| Back | Escape |
 | Left / right shoulder | `-` / `=` (keypad `-` / `+`) |
 | Left / right trigger | `[` / `]` |
 | Left / right stick click | F3 / F4 |
+
+Escape is one key for Back and Start. In the menus it goes back. In a match it goes back from a chosen squad, a
+transfer or a box that asks, and otherwise opens the pause menu, also while a word is being made. One press never does
+both.
 
 Letter keys are never bound to pad buttons, because they are used to type
 words. As on the console with a chatpad or USB keyboard, the keyboard also
@@ -55,6 +59,7 @@ During a match these keys do the same as the buttons on the screen:
 | --- | --- |
 | End Turn | E |
 | Deselect, Cancel | Escape |
+| Pause | Escape, when there is nothing to deselect or cancel |
 | Confirm (moving troops) | Enter |
 | Submit | Enter |
 | Backspace | Backspace |

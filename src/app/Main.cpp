@@ -71,7 +71,7 @@ std::uint16_t KeyFromName(const std::string& name) {
         {"a", XBJam::VK_PAD_A},          {"b", XBJam::VK_PAD_B},           {"x", XBJam::VK_PAD_X},
         {"y", XBJam::VK_PAD_Y},          {"lb", XBJam::VK_PAD_LSHOULDER},  {"rb", XBJam::VK_PAD_RSHOULDER},
         {"up", XBJam::VK_PAD_DPAD_UP},   {"down", XBJam::VK_PAD_DPAD_DOWN}, {"left", XBJam::VK_PAD_DPAD_LEFT},
-        {"right", XBJam::VK_PAD_DPAD_RIGHT},
+        {"right", XBJam::VK_PAD_DPAD_RIGHT}, {"esc", XBJam::VK_PAD_B},
     };
     for (const auto& k : kKeys)
         if (name == k.name) return k.vk;
@@ -100,6 +100,7 @@ bool ButtonFromName(const std::string& name, XBJam::EInputButton* out) {
         {"left", XBJam::INPUT_BUTTON_DPAD_LEFT}, {"right", XBJam::INPUT_BUTTON_DPAD_RIGHT},
         {"start", XBJam::INPUT_BUTTON_START},  {"back", XBJam::INPUT_BUTTON_BACK},
         {"lt", XBJam::INPUT_BUTTON_LEFT_TRIGGER}, {"rt", XBJam::INPUT_BUTTON_RIGHT_TRIGGER},
+        {"esc", XBJam::INPUT_KEY_ESCAPE},
     };
     for (const auto& k : kButtons)
         if (name == k.name) {
