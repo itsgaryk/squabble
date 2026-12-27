@@ -1277,9 +1277,7 @@ TEST(SettingsPlayerName) {
         fe.State().inGameMenus = inGame;
         CHECK(fe.NavigateFirst("SettingsScene.xur"));
         Frames(fe, 60);
-        Key(fe, VK_PAD_DPAD_DOWN);
-        if (inGame) Key(fe, VK_PAD_DPAD_DOWN);
-        Press(fe, VK_PAD_A);
+        Press(fe, VK_PAD_A);  // the first option
         CXuiScene* scene = fe.RetCurrentScene();
         CHECK_EQ(std::string(scene->RetClassName()), std::string("CNameEntryScene"));
         CHECK(scene->WantsText());
@@ -1301,13 +1299,52 @@ TEST(SettingsPlayerName) {
     }
 }
 
+TEST(SettingsVolumes) {
+    for (const bool inGame : {false, true}) {
+        TestServices sv;
+        CFrontEnd fe(sv);
+        RegisterGameScenes(fe);
+        fe.State().inGameMenus = inGame;
+        fe.State().volumes = {10, 1};
+        CHECK(fe.NavigateFirst("SettingsScene.xur"));
+        Frames(fe, 60);
+        CXuiScene* scene = fe.RetCurrentScene();
+        const int music = inGame ? 3 : 2;
+        for (int i = 0; i < music; ++i) Key(fe, VK_PAD_DPAD_DOWN);
+        CHECK(scene->RetFocusedButton() == scene->RetButton(music));
+        Key(fe, VK_PAD_DPAD_RIGHT);  // as loud as it gets
+        CHECK_EQ(fe.State().volumes.music, 10);
+        Key(fe, VK_PAD_DPAD_LEFT);
+        CHECK_EQ(fe.State().volumes.music, 9);
+        CHECK(sv.Played("Product_Option_Changed"));
+        Key(fe, VK_PAD_A);
+        CHECK_EQ(fe.State().volumes.music, 10);
+        Key(fe, VK_PAD_A);  // from the loudest to off
+        CHECK_EQ(fe.State().volumes.music, 0);
+        CHECK_EQ(fe.State().volumes.effects, 1);
+        // The mouse, or a finger: the halves of the button.
+        const CMenuButton* effects = scene->RetButton(music + 1);
+        fe.OnPointer(effects->RetX() + 100.0f, effects->RetY(), true);
+        CHECK(scene->RetFocusedButton() == effects);
+        CHECK_EQ(fe.State().volumes.effects, 2);
+        for (int i = 0; i < 4; ++i) {
+            fe.OnPointer(effects->RetX() - 100.0f, effects->RetY(), true);
+            Frames(fe, 1);
+        }
+        CHECK_EQ(fe.State().volumes.effects, 0);
+        CHECK_EQ(fe.State().volumes.music, 0);
+        Key(fe, VK_PAD_DPAD_DOWN);  // round to the first
+        CHECK(scene->RetFocusedButton() == scene->RetButton(0));
+        CHECK_EQ(fe.RetDepth(), size_t(1));
+    }
+}
+
 TEST(NameEntryKeys) {
     TestServices sv;
     CFrontEnd fe(sv);
     RegisterGameScenes(fe);
     CHECK(fe.NavigateFirst("SettingsScene.xur"));
     Frames(fe, 60);
-    Key(fe, VK_PAD_DPAD_DOWN);
     Press(fe, VK_PAD_A);
     auto* scene = dynamic_cast<CNameEntryScene*>(fe.RetCurrentScene());
     CHECK(scene != nullptr);
@@ -1360,9 +1397,10 @@ TEST(SettingsVibrationAndHelpPages) {
     Press(fe, VK_PAD_A);
     CXuiScene* settings = fe.RetCurrentScene();
     CHECK_EQ(std::string(settings->RetClassName()), std::string("CSettingsScene"));
-    CHECK_EQ(settings->RetNumButtons(), 4);  // no camera settings outside a match
+    CHECK_EQ(settings->RetNumButtons(), 6);  // no camera settings outside a match
     Frames(fe, 60);
     CHECK(fe.State().vibration);
+    Key(fe, VK_PAD_DPAD_DOWN);  // below the name
     Press(fe, VK_PAD_A);
     CHECK(!fe.State().vibration);
     CHECK(sv.rumbles.empty());

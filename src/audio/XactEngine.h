@@ -140,6 +140,9 @@ public:
     bool HasWaveBank(std::string_view name) const;
     uint16_t GetCategory(std::string_view name) const;
     void SetVolume(uint16_t category, float linear);
+    // KEEP(volume): the player's own volume for the sounds of just this category. The game's
+    // effects are in "Global" itself, the parent of "Music", so SetVolume can't tell them apart.
+    void SetPlayerVolume(uint16_t category, float linear);
     void Pause(uint16_t category, bool paused);
     void Stop(uint16_t category, uint32_t flags);
     uint16_t GetGlobalVariableIndex(std::string_view name) const;
@@ -164,6 +167,7 @@ private:
     GlobalSettings settings_;
     std::vector<float> globals_;
     std::vector<float> categoryGain_;
+    std::vector<float> playerGain_;
     std::vector<bool> categoryPaused_;
     std::unordered_map<std::string, std::shared_ptr<WaveBankData>> waveBanks_;
     std::list<std::shared_ptr<Cue>> cues_; // live cues (playing or stopping)

@@ -329,6 +329,24 @@ TEST(XactCategoryVolumePauseAndStop) {
     CHECK_EQ(music->GetState(), uint32_t(audio::xact::kCueStopped));
 }
 
+TEST(XactPlayerVolumeIsNotInherited) {
+    EngineFixture f;
+    auto music = f.bank->Play(f.bank->GetCueIndex("Music"));
+    f.engine->SetPlayerVolume(f.engine->GetCategory("Global"), 0.0f);  // the effects off
+    auto out = f.Run(0.1);
+    CHECK(Near(Peak(out, 0.05), 0.25, 0.01));
+    f.engine->SetPlayerVolume(f.engine->GetCategory("Music"), 0.5f);
+    out = f.Run(0.1);
+    CHECK(Near(Peak(out, 0.05), 0.125, 0.006));
+    f.engine->SetVolume(f.engine->GetCategory("Music"), 0.5f);  // the game's own fades still count
+    out = f.Run(0.1);
+    CHECK(Near(Peak(out, 0.05), 0.0625, 0.004));
+    f.engine->SetPlayerVolume(f.engine->GetCategory("Music"), 0.0f);
+    out = f.Run(0.1);
+    CHECK(Peak(out, 0.05) < 1e-4f);
+    CHECK_EQ(music->GetState(), uint32_t(audio::xact::kCuePlaying));  // silent, but it goes on
+}
+
 TEST(XactStopReleaseUsesFadeOut) {
     EngineFixture f;
     auto cue = f.bank->Play(f.bank->GetCueIndex("Fading"));

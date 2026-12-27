@@ -36,6 +36,7 @@ struct SButtonDef {
     int navUp, navDown, navLeft, navRight;  // +0x18..0x24 button indices, -1 = none
     bool bar;            // +0x28 draw the bar (false for the footer prompts)
     int icon;            // +0x2c 2 = extra icon sprite (General frame 0xb2)
+                         // KEEP(volume): 3 = an arrow at either end
     const char* playPal; // +0x30 voice-over cue played on focus
 };
 
@@ -169,6 +170,7 @@ public:
     float RetTextWidth(const std::string& text) const;
     void SetKeySize(float width, float height);
     void SetPlayPal(const std::string& cue) { msPlayPal = cue; }  // 0x8215d420
+    void SetArrows(bool left, bool right);  // squabble: which of the arrows (icon 3) show
     void SetIconPressed(bool pressed);                             // 0x8215d4c8
 
     const std::string& RetText() const { return msText; }
@@ -194,6 +196,7 @@ private:
     XBJam::CRenderTree* mpcTree = nullptr;     // +0x8c
     XBJam::CSprite* mpcBar[3] = {};            // +0x90 left, +0x94 middle, +0x98 right
     XBJam::CSprite* mpcIcon = nullptr;         // +0xa8
+    XBJam::CSprite* mpcArrow[2] = {};
     XBJam::CBitmapText* mpcText = nullptr;     // +0xac
     bool mbBar = false;                        // +0xb0
     float mfWidth = 0;                         // +0xb4

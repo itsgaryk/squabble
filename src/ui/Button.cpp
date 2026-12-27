@@ -21,6 +21,8 @@ constexpr float kFocusWobbleTime = 1.0f / 6.0f; // 0x3e2aaaab
 constexpr float kPulseAmount = 0.033333335f;
 constexpr float kFadeTime = 1.0f / 6.0f;      // 0.16666667
 constexpr int kGeneralBarFrame = 0xb2;        // bar piece / icon frame before SetBarFocused
+constexpr int kArrowFrame = 0x57;             // the lists' arrow, pointing left
+constexpr float kArrowScale = 0.5f;
 constexpr int kBarDepth = 0x21;
 constexpr int kTextDepth = 0x11;
 constexpr int kFooterDepth = 10;
@@ -311,6 +313,17 @@ CMenuButton::CMenuButton(IFrontEndServices& services, XBJam::CRenderTree* frontE
         mpcIcon->SetScale(XBJam::Vec2{h * 0.015625f, h * 0.015625f});
     }
 
+    if (miIcon == 3 && rm) {
+        XBJam::CTexture* general = rm->TextureManager().LoadTexture(kGeneralTexture);
+        for (int i = 0; i < 2; ++i) {
+            mpcArrow[i] = rm->CreateSprite(mpcTree, general, kArrowFrame);
+            mpcArrow[i]->SetPosition(XBJam::Vec2{(i ? 0.5f : -0.5f) * w, 0.0f});
+            Anchor(mpcArrow[i], 5);
+            mpcArrow[i]->SetDepth(kTextDepth);
+            mpcArrow[i]->SetScale(XBJam::Vec2{i ? -kArrowScale : kArrowScale, kArrowScale});
+        }
+    }
+
     SetBarFocused(false);
     SetNavigation(def.navUp, def.navDown, def.navLeft, def.navRight);
     if (def.playPal) msPlayPal = def.playPal;
@@ -324,6 +337,8 @@ CMenuButton::~CMenuButton() {
     for (XBJam::CSprite* s : mpcBar)
         if (s) rm->DestroySprite(s);
     if (mpcIcon) rm->DestroySprite(mpcIcon);
+    for (XBJam::CSprite* s : mpcArrow)
+        if (s) rm->DestroySprite(s);
     mpcPill.reset();
     if (mpcPillTree) rm->DestroyRenderTree(mpcPillTree);
     if (mpcTree) rm->DestroyRenderTree(mpcTree);
@@ -347,6 +362,8 @@ void CMenuButton::ApplyColour(float alpha) {
         for (XBJam::CSprite* s : mpcBar)
             if (s) s->SetColour(c);
     if (miIcon == 2 && mpcIcon) mpcIcon->SetColour(c);
+    for (XBJam::CSprite* s : mpcArrow)
+        if (s) s->SetColour(c);
     if (mpcText) mpcText->SetColour(c);
 }
 
@@ -426,6 +443,11 @@ void CMenuButton::SyncPill() {
     const bool mouse = XBJam::RetInputKind() == XBJam::EInputKind::Computer;
     mpcPill->Show(RetRect(), meFooter == EFooter::Main ? EPillLook::Main : EPillLook::Other, WithoutPadButtons(msText),
                   mouse && mbHovered ? kHoverSize : 1.0f);
+}
+
+void CMenuButton::SetArrows(bool left, bool right) {
+    if (mpcArrow[0]) mpcArrow[0]->SetVisible(left);
+    if (mpcArrow[1]) mpcArrow[1]->SetVisible(right);
 }
 
 // 0x8215d8a8: unfocused bar frames 0x69/0x6a/0x6b, focused 0x64/0x65/0x66.

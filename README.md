@@ -21,6 +21,7 @@ in each case, is in [docs/DIFFERENCES.md](docs/DIFFERENCES.md).
 * **Wide screens**: the picture fills screens wider than 16:9, up to 2.4:1, instead of having black bars.
 * **Sharper letters**: letters and troop numbers stay sharp whatever the camera looks at.
 * **Your own name** in the game, set in the Settings menu or the Windows launcher.
+* **Music and effects volume** in the Settings menu.
 * **Offline achievements**: the original's twelve, earned by its own rules and kept on your computer.
 * **Quicker to the menu**: the opening logos are skipped (`--intro` plays them).
 * **A Windows launcher** that checks and imports your game file, and sets the resolution and window mode.

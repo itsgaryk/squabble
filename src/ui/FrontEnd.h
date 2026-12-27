@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/SoundVolumes.h"
 #include "ui/FrontEndServices.h"
 #include "ui/Xui.h"
 #include "ui/XuiTypes.h"
@@ -66,6 +67,7 @@ struct SFrontEndState {
     std::vector<int> progressBefore;
     bool vibration = true;             // profile setting 1 (SettingsScene)
     std::string playerName;            // squabble: empty = "Player 1" (engine/PlayerName.h)
+    XBJam::SSoundVolumes volumes;      // squabble: music and effects (SettingsScene)
     bool inGameMenus = false;          // 0x8284b6a3: Settings offers the camera settings
 };
 

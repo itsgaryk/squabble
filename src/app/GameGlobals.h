@@ -38,6 +38,7 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/SoundVolumes.h"
 #include "engine/data/LevelData.h"
 #include "engine/data/StringTable.h"
 #include "game/AIData.h"
@@ -129,9 +130,9 @@ public:
 
     // Plays a cue on the UI sound bank (the game's PlaySound(name) calls).
     static int PlaySound(std::string_view cue);
-    // Options screen volume (CAudioManager engine categories "Global",
-    // "Default", "Music"); linear 0..1.
-    static void SetCategoryVolume(std::string_view category, float linear);
+    // KEEP(volume): the player's volumes. Music is the XACT category "Music", with the jingles;
+    // everything else counts as an effect.
+    static void SetSoundVolumes(const XBJam::SSoundVolumes& volumes);
 
     // ---- levels ----------------------------------------------------------
     // Loads Levels/<name>.json: builds the CGame map (game/EngineData.h) and,

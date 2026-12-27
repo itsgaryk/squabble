@@ -655,10 +655,12 @@ int CGameGlobals::PlaySound(std::string_view cue) {
     return bank ? bank->PlaySound(cue) : -1;
 }
 
-void CGameGlobals::SetCategoryVolume(std::string_view category, float linear) {
+void CGameGlobals::SetSoundVolumes(const XBJam::SSoundVolumes& volumes) {
     if (XBJam::CAudioManager* audio = Audio()) {
         audio::xact::Engine& engine = audio->RetEngine();
-        engine.SetVolume(engine.GetCategory(category), linear);
+        engine.SetPlayerVolume(engine.GetCategory("Music"), XBJam::RetVolumeGain(volumes.music));
+        for (const char* category : {"Global", "Default"})
+            engine.SetPlayerVolume(engine.GetCategory(category), XBJam::RetVolumeGain(volumes.effects));
     }
 }
 
