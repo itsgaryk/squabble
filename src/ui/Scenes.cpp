@@ -33,6 +33,17 @@ void ScaleTexts(CXuiScene& scene, int first, int last, float scale) {
 
 void Action(CXuiScene& scene, EFrontEndAction action) { scene.Services().OnAction(action); }
 
+// Takes an option out of a menu: it goes off screen, and the ones under it, up to `count`, move up a row.
+void LeaveOut(SButtonDef* defs, int option, int count) {
+    constexpr float kRow = 55.0f;
+    const int up = defs[option].navUp, down = defs[option].navDown;
+    defs[up].navDown = down;
+    defs[down].navUp = up;
+    for (int i = option + 1; i < count; ++i)
+        if (defs[i].y > defs[option].y) defs[i].y -= kRow;
+    defs[option].y = -100.0f;
+}
+
 }  // namespace
 
 // 0x827e1600 (MainMenu, "Title_ModeSelect")
@@ -146,6 +157,7 @@ void CMainMenuScene::OnInit() {
         defs[4].navDown = 6;
         defs[6].navUp = 4;
     }
+    LeaveOut(defs, 2, 7);  // KEEP(no-leaderboards)
     CreateBasicSetup("Title_ModeSelect", 8, defs, 8);
     SetCues(RetButton(0), "Single_Player_Selected", "Product_Option_Indicated_Single_Player");
     SetCues(RetButton(1), "Multiplayer_Selected", "Product_Option_Indicated_Multiplayer");
@@ -158,6 +170,7 @@ void CMainMenuScene::OnInit() {
     for (int i = 0; i < 6; ++i) RetButton(i)->SetSelectSound("Product_Option_Selected");
     RetButton(6)->SetSelectSound("Back");
     if (!trial) RetButton(5)->SetIsActive(false);
+    RetButton(2)->SetIsActive(false);
     ScaleTexts(*this, 0, 7, 0.8f);
     ScaleTexts(*this, 7, 7, 0.7f);
 
@@ -281,7 +294,6 @@ void CMainMenuScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     switch (pressed) {
         case 0: NavigateForward("MatchTypeScene.xur"); break;
         case 1: NavigateForward(Services().RetIsTrial() ? "UpsellScene.xur" : "MultiPlayerScene.xur"); break;
-        case 2: NavigateForward("LeaderboardScene.xur"); break;
         case 3: NavigateForward("AchievementsScene.xur"); break;  // the console's own screen, 0x82483b78
         case 4: NavigateForward("HelpOptionsScene.xur"); break;
         case 5: Action(*this, EFrontEndAction::ShowMarketplace); break;    // 0x82483b80
@@ -426,10 +438,12 @@ void CPauseScene::OnInit() {
         defs[1].navDown = 3;
         defs[3].navUp = 1;
     }
+    LeaveOut(defs, 3, 7);  // KEEP(no-leaderboards)
     CreateBasicSetup("Title_Paused", 9, defs, 8);
     ScaleTexts(*this, 0, 8, 0.8f);
     ScaleTexts(*this, 7, 8, 0.7f);
     if (!trial) RetButton(2)->SetIsActive(false);
+    RetButton(3)->SetIsActive(false);
     SetCues(RetButton(0), nullptr, "Product_Option_Indicated_Single_Player");
     SetCues(RetButton(1), nullptr, "Product_Option_Indicated_Multiplayer");
     SetCues(RetButton(3), nullptr, "Product_Option_Indicated_Leaderboards");
@@ -484,7 +498,6 @@ void CPauseScene::OnButtonPressed(CButton* button, int user, bool* handled) {
             NavigateForward("PlayAgainScene.xur");
             break;
         case 2: Action(*this, EFrontEndAction::ShowMarketplace); break;
-        case 3: NavigateForward("LeaderboardScene.xur"); break;
         case 4: NavigateForward("AchievementsScene.xur"); break;
         case 5: NavigateForward("HelpOptionsScene.xur"); break;
         case 6:

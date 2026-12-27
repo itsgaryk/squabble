@@ -461,6 +461,39 @@ TEST(UnlockFullGameLeavesTheMenuUp) {
     }
 }
 
+// docs/DIFFERENCES.md, no-leaderboards: the option is gone, the others stand in even rows, and the pad goes
+// through them down and up.
+TEST(NoLeaderboardsInTheMenus) {
+    for (const bool trial : {false, true}) {
+        for (const bool paused : {false, true}) {
+            TestServices sv;
+            sv.trial = trial;
+            CFrontEnd fe(sv);
+            RegisterGameScenes(fe);
+            CHECK(fe.NavigateFirst(paused ? "GamePlayScene.xur" : "MainMenuScene.xur"));
+            if (paused) fe.RetCurrentScene()->NavigateForward("PauseScene.xur");
+            CXuiScene* menu = fe.RetCurrentScene();
+            Frames(fe, 60);
+            const int leaderboards = paused ? 3 : 2, unlock = paused ? 2 : 5;
+            CHECK(!menu->RetButton(leaderboards)->RetIsActive());
+            CHECK(menu->RetButton(leaderboards)->RetY() < 0.0f);
+            std::vector<int> rows;
+            for (int i = 0; i < 7; ++i)
+                if (i != leaderboards && (trial || i != unlock)) rows.push_back(i);
+            for (size_t i = 0; i < rows.size(); ++i) {
+                CHECK(menu->RetFocusedButton() == menu->RetButton(rows[i]));
+                CHECK_EQ(menu->RetButton(rows[i])->RetY(), menu->RetButton(0)->RetY() + 55.0f * float(i));
+                Key(fe, VK_PAD_DPAD_DOWN);
+            }
+            CHECK(menu->RetFocusedButton() == menu->RetButton(0));
+            for (size_t i = rows.size(); i-- > 0;) {
+                Key(fe, VK_PAD_DPAD_UP);
+                CHECK(menu->RetFocusedButton() == menu->RetButton(rows[i]));
+            }
+        }
+    }
+}
+
 // Achievements opens the list from both menus, and Back returns to a menu that works.
 TEST(AchievementsOpensTheList) {
     for (const bool paused : {false, true}) {
@@ -689,8 +722,8 @@ TEST(PauseQuitThroughConfirm) {
     CXuiScene* pause = fe.RetCurrentScene();
     CHECK_EQ(std::string(pause->RetClassName()), std::string("CPauseScene"));
     CHECK(fe.State().gamePaused);
-    // Full game: the unlock option is gone and the rest move up 55.
-    CHECK(Near(pause->RetButton(6)->RetBaseY(), 480.0f));
+    // Full game: the unlock option and Leaderboards are gone and the rest move up 110.
+    CHECK(Near(pause->RetButton(6)->RetBaseY(), 425.0f));
     Frames(fe, 60);
     Key(fe, VK_PAD_DPAD_UP);  // Resume wraps to Exit
     CHECK(pause->RetFocusedButton() == pause->RetButton(6));
