@@ -219,16 +219,6 @@ bool MayPause(EGameState state) {
            state != EGameState::Leaving && state != EGameState::Left && state != EGameState::Finished;
 }
 
-// On touch screens the web page has a pause button beside the picture.
-bool PageHasPause(XBJam::EInputKind kind) {
-#ifdef __EMSCRIPTEN__
-    return kind == XBJam::EInputKind::Touch;
-#else
-    (void)kind;
-    return false;
-#endif
-}
-
 void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     SHost& h = H();
     ui::SHudModel& m = h.model;
@@ -246,7 +236,7 @@ void BuildHud(const std::vector<ui::SHudTerritory>& screen, bool paused) {
     m.controls = XBJam::RetInputKind();
     m.pointerX = h.pointerX;
     m.pointerY = h.pointerY;
-    m.promptPause = !PageHasPause(m.controls) && h.phase == EMatchPhase::Playing && MayPause(g->RetState());
+    m.promptPause = h.phase == EMatchPhase::Playing && MayPause(g->RetState());
     m.territories = screen;
     m.darken = CGameGlobals::RetGameHost().RetDarken();
     BuildAvatarHud(m);
