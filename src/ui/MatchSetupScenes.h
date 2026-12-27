@@ -227,8 +227,10 @@ public:
     bool HandlePress(CButton* button, int user) override;
 
 private:
-    // The buttons after Vibration (and Camera Settings, in a match): Name, Music, Effects, Select, Back.
-    int RetNameIndex() const;
+    // Name comes first because the owner wants it above Vibration. Camera Settings is there only in a
+    // match; then come Music, Effects, Select and Back.
+    enum { kName, kVibration, kCamera };
+    int RetMusicIndex() const;
     void ShowName();
     void ShowVolumes();
     int* RetVolume(const CButton* button) const;  // null when the button is not a volume

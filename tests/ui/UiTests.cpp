@@ -1277,9 +1277,7 @@ TEST(SettingsPlayerName) {
         fe.State().inGameMenus = inGame;
         CHECK(fe.NavigateFirst("SettingsScene.xur"));
         Frames(fe, 60);
-        Key(fe, VK_PAD_DPAD_DOWN);
-        if (inGame) Key(fe, VK_PAD_DPAD_DOWN);
-        Press(fe, VK_PAD_A);
+        Press(fe, VK_PAD_A);  // the first option
         CXuiScene* scene = fe.RetCurrentScene();
         CHECK_EQ(std::string(scene->RetClassName()), std::string("CNameEntryScene"));
         CHECK(scene->WantsText());
@@ -1347,7 +1345,6 @@ TEST(NameEntryKeys) {
     RegisterGameScenes(fe);
     CHECK(fe.NavigateFirst("SettingsScene.xur"));
     Frames(fe, 60);
-    Key(fe, VK_PAD_DPAD_DOWN);
     Press(fe, VK_PAD_A);
     auto* scene = dynamic_cast<CNameEntryScene*>(fe.RetCurrentScene());
     CHECK(scene != nullptr);
@@ -1403,6 +1400,7 @@ TEST(SettingsVibrationAndHelpPages) {
     CHECK_EQ(settings->RetNumButtons(), 6);  // no camera settings outside a match
     Frames(fe, 60);
     CHECK(fe.State().vibration);
+    Key(fe, VK_PAD_DPAD_DOWN);  // below the name
     Press(fe, VK_PAD_A);
     CHECK(!fe.State().vibration);
     CHECK(sv.rumbles.empty());
