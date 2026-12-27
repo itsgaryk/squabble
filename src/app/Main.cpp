@@ -290,7 +290,9 @@ int main(int argc, char** argv) {
 #ifdef SDL_PLATFORM_EMSCRIPTEN
     app->SetPump([] {
         // Others wait for this copy in an online match, so it goes on when its tab is out of sight.
-        platform::SetRunHidden(app::COnlineRoom::RetSession() != nullptr);
+        const bool online = app::COnlineRoom::RetSession() != nullptr;
+        platform::SetRunHidden(online);
+        platform::SetInMatch(online || app::CMatchHost::RetActive());
         return platform::PumpEvents();
     });
     if (!app->Begin()) {

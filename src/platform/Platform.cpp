@@ -201,6 +201,12 @@ void SetRunHidden(bool on) {
     if (on == std::exchange(now, on)) return;
     EM_ASM({ Module.runHidden = $0; Module.setHidden?.(); }, on);
 }
+
+void SetInMatch(bool on) {
+    static bool now = false;
+    if (on == std::exchange(now, on)) return;
+    EM_ASM({ Module.onMatch?.(!!$0); }, on);
+}
 #endif
 
 double TimeSeconds() {

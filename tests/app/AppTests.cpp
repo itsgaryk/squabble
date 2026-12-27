@@ -15,6 +15,7 @@
 #include "app/OwnText.h"
 #include "app/PlayerProfile.h"
 #include "app/SpoilsMeter.h"
+#include "app/Version.h"
 #include "engine/PlayerName.h"
 #include "engine/Storage.h"
 #include "engine/TitleStorage.h"
@@ -594,4 +595,15 @@ TEST(AchievementTexts) {
             for (const std::string& k : {key, key + "_How"}) CHECK(!table.get(k).empty() && table.get(k) != k);
         }
     }
+}
+
+TEST(VersionLine) {
+    CHECK_EQ(app::RetVersionLine("1.252", "2026-12-07", false), std::string("Version 1.252 - 7 Dec 2026"));
+    CHECK_EQ(app::RetVersionLine("1.252", "2026-12-07", true), std::string("Version 1.252 - 7.12.2026"));
+    CHECK_EQ(app::RetVersionLine("1.252", "", false), std::string("Version 1.252"));
+    CHECK_EQ(app::RetVersionLine("", "", false), std::string());  // a build that doesn't know it shows nothing
+    engine::data::StringTable table;
+    table.set("MainMenu_Version", "the original's");
+    app::AddOwnText(table, false);
+    CHECK_EQ(table.get("MainMenu_Version"), app::RetVersionLine(app::kVersion, app::kVersionDate, false));
 }
