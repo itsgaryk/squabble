@@ -369,6 +369,7 @@ Engine::Engine(Mixer& mixer, GlobalSettings settings, uint32_t randomSeed)
     globals_.resize(settings_.variables.size());
     for (size_t i = 0; i < settings_.variables.size(); ++i) globals_[i] = settings_.variables[i].initial;
     categoryGain_.assign(settings_.categories.size(), 1.0f);
+    playerGain_ = categoryGain_;
     categoryPaused_.assign(settings_.categories.size(), false);
 }
 
@@ -401,6 +402,12 @@ uint16_t Engine::GetCategory(std::string_view name) const {
 void Engine::SetVolume(uint16_t category, float linear) {
     if (category >= categoryGain_.size()) return;
     categoryGain_[category] = std::max(0.0f, linear);
+    for (const auto& c : cues_) c->Refresh();
+}
+
+void Engine::SetPlayerVolume(uint16_t category, float linear) {
+    if (category >= playerGain_.size() || playerGain_[category] == linear) return;
+    playerGain_[category] = std::max(0.0f, linear);
     for (const auto& c : cues_) c->Refresh();
 }
 
@@ -456,7 +463,7 @@ float Engine::CategoryVolumeDb(int category) const {
 }
 
 float Engine::CategoryGain(int category) const {
-    float g = 1;
+    float g = category >= 0 && size_t(category) < playerGain_.size() ? playerGain_[size_t(category)] : 1.0f;
     for (int c = category, guard = 0; c >= 0 && size_t(c) < categoryGain_.size() && guard < 32; ++guard) {
         g *= categoryGain_[size_t(c)];
         c = settings_.categories[size_t(c)].parent;

@@ -27,8 +27,8 @@ extern const SButtonDef kMapSelectButtons[3];       // 0x827e2b98
 extern const SButtonDef kTimerSelectButtons[4];     // 0x827e3948
 extern const SButtonDef kGameReadyButtons[3];       // 0x827e2f10
 extern const SButtonDef kCupSelectButtons[2];       // 0x827e2fb8 (also 0x827e3328, 0x827e35d8)
-extern const SButtonDef kSettingsButtons[4];        // 0x827e21d0
-extern const SButtonDef kSettingsInGameButtons[5];  // 0x827e20f0
+extern const SButtonDef kSettingsButtons[6];        // 0x827e21d0
+extern const SButtonDef kSettingsInGameButtons[7];  // 0x827e20f0
 extern const SButtonDef kBackOnlyButtons[1];        // 0x827e13ec (and the other help pages)
 
 extern const SListEntry kOpponentList[10];     // 0x827e2748
@@ -213,7 +213,8 @@ private:
 };
 
 // vtable 0x820030e8 "Title_Settings": vibration, and camera settings when
-// opened from the pause menu. There are no volume options in the retail game.
+// opened from the pause menu. There are no volume options in the retail game:
+// KEEP(volume) adds Music and Effects, changed with left and right, the arrows on them, or A.
 class CSettingsScene : public CXuiScene {
 public:
     using CXuiScene::CXuiScene;
@@ -221,9 +222,17 @@ public:
     void OnInit() override;                                                     // 0x82148860
     void OnButtonPressed(CButton* button, int user, bool* handled) override;    // 0x821489f8
     void OnNavReturn(bool* handled) override;
+    void OnKeyDown(std::uint16_t vk, int user, bool* handled) override;
+    bool OnPointer(float x, float y, bool click) override;
+    bool HandlePress(CButton* button, int user) override;
 
 private:
+    // The buttons after Vibration (and Camera Settings, in a match): Name, Music, Effects, Select, Back.
+    int RetNameIndex() const;
     void ShowName();
+    void ShowVolumes();
+    int* RetVolume(const CButton* button) const;  // null when the button is not a volume
+    void SetVolume(int* volume, int step);
     bool mbVibration = true;  // +0x98
 };
 

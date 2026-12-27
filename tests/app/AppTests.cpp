@@ -404,6 +404,31 @@ TEST(PlayerNameCharacters) {
     CHECK(XBJam::CleanPlayerName(" ").empty());
 }
 
+TEST(SoundVolumesAreSaved) {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "squabble_app_test_volumes";
+    fs::remove_all(folder);
+    app::CPlayerProfile::Install(folder);
+    ui::SFrontEndState state;
+    state.volumes = {1, 1};
+    app::CPlayerProfile::Apply(state);
+    CHECK((state.volumes == XBJam::SSoundVolumes{10, 10}));  // a new profile is as loud as the original
+    state.volumes = {0, 7};
+    app::CPlayerProfile::Collect(state);
+    app::CPlayerProfile::Install(folder);
+    CHECK((app::CPlayerProfile::RetSoundVolumes() == XBJam::SSoundVolumes{0, 7}));
+    const XBJam::CTitleStorage files(folder);
+    for (const auto& [text, music, effects] : {std::tuple{"-3 99", 0, 10}, {"4", 10, 10}, {"loud", 10, 10}}) {
+        const std::string bytes = text;
+        CHECK(files.Write(0, XBJam::CTitleStorage::kVolumeSlot, {bytes.begin(), bytes.end()}));
+        CHECK((XBJam::LoadSoundVolumes(files) == XBJam::SSoundVolumes{music, effects}));
+    }
+    CHECK_EQ(XBJam::RetVolumeGain(0), 0.0f);
+    CHECK_EQ(XBJam::RetVolumeGain(10), 1.0f);
+    fs::remove_all(folder);
+    app::CGameGlobals::Uninstall();
+}
+
 TEST(PlayerNameIsSaved) {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / "squabble_app_test_name";

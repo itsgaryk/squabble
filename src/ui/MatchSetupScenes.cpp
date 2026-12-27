@@ -67,16 +67,21 @@ const SButtonDef kGameReadyButtons[3] = {FOOTER(150, 25, "Option_ConfirmSetup"),
                                          FOOTER(350, 25, "Option_Back")};
 const SButtonDef kCupSelectButtons[2] = {FOOTER(150, 25, "Option_Select"), FOOTER(350, 25, "Option_Back")};
 // KEEP(player-name): the original has no name to set, the console had the gamertag.
-const SButtonDef kSettingsButtons[4] = {
+// KEEP(volume): nor volumes.
+const SButtonDef kSettingsButtons[6] = {
     {460, 205, 290, 48, 5, "Settings_Vibration", 1, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
-    {460, 260, 290, 48, 5, "", 0, 0, -1, -1, true, 0, "Squabble_Name_PlayPal"},
+    {460, 260, 290, 48, 5, "", 0, 2, -1, -1, true, 0, "Squabble_Name_PlayPal"},
+    {460, 315, 290, 48, 5, "", 1, 3, -1, -1, true, 3, "Squabble_Music_PlayPal"},
+    {460, 370, 290, 48, 5, "", 2, 0, -1, -1, true, 3, "Squabble_Effects_PlayPal"},
     FOOTER(150, 48, "Option_Select"),
     FOOTER(350, 48, "Option_Back"),
 };
-const SButtonDef kSettingsInGameButtons[5] = {
-    {460, 205, 350, 48, 5, "Settings_Vibration", 2, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
+const SButtonDef kSettingsInGameButtons[7] = {
+    {460, 205, 350, 48, 5, "Settings_Vibration", 4, 1, -1, -1, true, 2, "PlayPal_Settings_Vibration"},
     {460, 260, 350, 48, 5, "Settings_CameraSettings", 0, 2, -1, -1, true, 0, "PlayPal_Settings_CameraSettings"},
-    {460, 315, 350, 48, 5, "", 1, 0, -1, -1, true, 0, "Squabble_Name_PlayPal"},
+    {460, 315, 350, 48, 5, "", 1, 3, -1, -1, true, 0, "Squabble_Name_PlayPal"},
+    {460, 370, 350, 48, 5, "", 2, 4, -1, -1, true, 3, "Squabble_Music_PlayPal"},
+    {460, 425, 350, 48, 5, "", 3, 0, -1, -1, true, 3, "Squabble_Effects_PlayPal"},
     FOOTER(150, 48, "Option_Select"),
     FOOTER(350, 48, "Option_Back"),
 };
@@ -1163,32 +1168,94 @@ void CSettingsScene::OnInit() {
     mbDisassembleOnPress = false;  // +0x80 = 0
     const bool inGame = FrontEnd().State().inGameMenus;  // 0x8284b6a3
     if (!inGame) {
-        CreateBasicSetup("Title_Settings", 4, kSettingsButtons, 3);
+        CreateBasicSetup("Title_Settings", 6, kSettingsButtons, 5);
         RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
         ScaleTexts(*this, kOptionScale);
     } else {
-        CreateBasicSetup("Title_Settings", 5, kSettingsInGameButtons, 4);
+        CreateBasicSetup("Title_Settings", 7, kSettingsInGameButtons, 6);
         RetButton(0)->SetIndicateSound("Product_Option_Indicated_Single_Player");
         RetButton(1)->SetIndicateSound("Product_Option_Indicated_Multiplayer");
         ScaleTexts(*this, kOptionScale);
     }
-    const int footer = inGame ? 3 : 2;
+    const int footer = RetNameIndex() + 3;
     RetButton(footer)->SetTextScale(kFooterScale, kFooterScale);
     RetButton(footer + 1)->SetTextScale(kFooterScale, kFooterScale);
     ShowName();
+    ShowVolumes();
     // Profile setting 1 (0x821ee378): vibration on or off, shown by the
     // option's tick icon.
     mbVibration = FrontEnd().State().vibration;
     RetButton(0)->SetIconPressed(mbVibration);
 }
 
+int CSettingsScene::RetNameIndex() const { return FrontEnd().State().inGameMenus ? 2 : 1; }
+
 void CSettingsScene::ShowName() {
     const SFrontEndState& s = FrontEnd().State();
     std::string label = Services().RetGameText("Squabble_Name");
     const std::string name = s.playerName.empty() ? Services().RetPlayerTypeName(kSlotLocalHuman, 0) : s.playerName;
     if (const size_t at = label.find("%s"); at != std::string::npos) label.replace(at, 2, name);
-    CMenuButton* button = RetButton(s.inGameMenus ? 2 : 1);
+    CMenuButton* button = RetButton(RetNameIndex());
     button->SetText(label, button->RetWidth() + 16.0f);  // inside the bar's round ends
+}
+
+int* CSettingsScene::RetVolume(const CButton* button) const {
+    XBJam::SSoundVolumes& v = FrontEnd().State().volumes;
+    const int first = RetNameIndex() + 1;
+    return button == RetButton(first) ? &v.music : button == RetButton(first + 1) ? &v.effects : nullptr;
+}
+
+void CSettingsScene::ShowVolumes() {
+    static constexpr const char* kLabels[2] = {"Squabble_Music", "Squabble_Effects"};
+    for (int i = 0; i < 2; ++i) {
+        CMenuButton* button = RetButton(RetNameIndex() + 1 + i);
+        const int step = *RetVolume(button);
+        std::string label = Services().RetGameText(kLabels[i]);
+        if (const size_t at = label.find("%s"); at != std::string::npos)
+            label.replace(at, 2, step ? std::to_string(step) : Services().RetGameText("Squabble_Volume_Off"));
+        button->SetText(label, button->RetWidth() - 60.0f);  // between the arrows
+        button->SetArrows(step > 0, step < XBJam::SSoundVolumes::kMax);
+    }
+}
+
+// Heard at once: the profile passes the volumes on in every update. The sound is an effect.
+void CSettingsScene::SetVolume(int* volume, int step) {
+    *volume = step;
+    ShowVolumes();
+    Services().PlaySound("Product_Option_Changed");
+}
+
+void CSettingsScene::OnKeyDown(std::uint16_t vk, int user, bool* handled) {
+    if (int* volume = RetVolume(mpcFocused); volume && !mbAssembling && !mbBackPending && !mbPressPending) {
+        const int by = vk == VK_PAD_DPAD_LEFT || vk == VK_PAD_LTHUMB_LEFT     ? -1
+                       : vk == VK_PAD_DPAD_RIGHT || vk == VK_PAD_LTHUMB_RIGHT ? 1
+                                                                              : 0;
+        if (by && *volume + by >= 0 && *volume + by <= XBJam::SSoundVolumes::kMax) {
+            SetVolume(volume, *volume + by);
+            *handled = true;
+            return;
+        }
+    }
+    CXuiScene::OnKeyDown(vk, user, handled);
+}
+
+// A turns it up, and from the loudest to off.
+bool CSettingsScene::HandlePress(CButton* button, int user) {
+    int* volume = RetVolume(button);
+    if (!volume) return CXuiScene::HandlePress(button, user);
+    SetVolume(volume, (*volume + 1) % (XBJam::SSoundVolumes::kMax + 1));
+    return true;
+}
+
+// The left half of a volume turns it down, the right half up.
+bool CSettingsScene::OnPointer(float x, float y, bool click) {
+    if (click && !mbAssembling && !mbBackPending && !mbPressPending)
+        for (auto& b : mButtons) {
+            if (!RetVolume(b.get()) || !b->RetRect().Contains(x, y)) continue;
+            if (b.get() != mpcFocused) SetFocusedButtonAnimated(b.get());
+            return ProcessMessage(XM_KEYDOWN, x < b->RetX() ? VK_PAD_DPAD_LEFT : VK_PAD_DPAD_RIGHT, 0);
+        }
+    return CXuiScene::OnPointer(x, y, click);
 }
 
 void CSettingsScene::OnNavReturn(bool* handled) {
@@ -1201,8 +1268,7 @@ void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
     CXuiScene::OnButtonPressed(button, user, handled);
     if (*handled) return;
     SFrontEndState& s = FrontEnd().State();
-    const int backIndex = s.inGameMenus ? 4 : 3;
-    if (button == RetButton(backIndex)) {
+    if (button == RetBackButton()) {
         // The profile is written (0x821eee28) as the scene closes.
         s.vibration = mbVibration;
         NavigateBack();
@@ -1218,7 +1284,7 @@ void CSettingsScene::OnButtonPressed(CButton* button, int user, bool* handled) {
         Services().OnAction(EFrontEndAction::ResumeGame);  // 0x821d29d8
         NavigateForward("SettingsCameraScene.xur");
     }
-    if (button == RetButton(s.inGameMenus ? 2 : 1)) NavigateForward("NameEntryScene.xur");
+    if (button == RetButton(RetNameIndex())) NavigateForward("NameEntryScene.xur");
     *handled = true;
 }
 

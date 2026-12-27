@@ -17,9 +17,10 @@ namespace XBJam {
 
 class CTitleStorage {
 public:
-    static constexpr int kSlotCount = 3;          // TITLE_SPECIFIC1..3
+    static constexpr int kSlotCount = 4;          // TITLE_SPECIFIC1..3, and squabble's own:
+    static constexpr int kVolumeSlot = 3;         // engine/SoundVolumes.h
     static constexpr std::size_t kSlotSize = 1000; // XPROFILE_SETTING_MAX_SIZE
-    static constexpr std::uint32_t kSlotSettingId[kSlotCount] = {0x63E83FFF, 0x63E83FFE, 0x63E83FFD};
+    static constexpr std::uint32_t kSlotSettingId[3] = {0x63E83FFF, 0x63E83FFE, 0x63E83FFD};
 
     // Folder for save files; defaults to <PrefPath>/save.
     explicit CTitleStorage(std::filesystem::path folder = {});

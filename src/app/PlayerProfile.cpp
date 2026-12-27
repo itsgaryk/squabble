@@ -16,6 +16,7 @@ namespace {
 struct SProfile {
     XBJam::CStorage storage;
     std::string name;  // empty = none chosen
+    XBJam::SSoundVolumes volumes;
     std::unique_ptr<XBJam::CTitleStorage> files;
     std::unique_ptr<CAchievements> achievements;
     const ui::CFrontEnd* frontEnd = nullptr;  // the one the settings were copied into
@@ -44,6 +45,7 @@ void Update() {
         else CPlayerProfile::Collect(frontEnd->State());
     }
     p.frontEnd = frontEnd;
+    CGameGlobals::SetSoundVolumes(p.volumes);
 
     const game::CGame* game = CGameGlobals::RetGame();
     const bool finished = game && game->RetChallengeResult().bValid;
@@ -69,6 +71,7 @@ void CPlayerProfile::Install(std::filesystem::path folder) {
     p.files = std::make_unique<XBJam::CTitleStorage>(std::move(folder));
     p.storage.Load(*p.files);
     p.name = XBJam::LoadPlayerName(*p.files);
+    p.volumes = XBJam::LoadSoundVolumes(*p.files);
     p.achievements = std::make_unique<CAchievements>(p.storage, p.files.get());
     CGameGlobals::AddUpdateStep([](float) { Update(); });
 }
@@ -87,6 +90,7 @@ bool CPlayerProfile::Save() { return P().files && P().storage.Save(*P().files); 
 void CPlayerProfile::Apply(ui::SFrontEndState& state) {
     state.vibration = P().storage.Get(XBJam::CStorage::kVibration) != 0;
     state.playerName = P().name;
+    state.volumes = P().volumes;
 }
 
 std::string CPlayerProfile::RetPlayerName(int slot) {
@@ -94,6 +98,8 @@ std::string CPlayerProfile::RetPlayerName(int slot) {
 }
 
 const std::string& CPlayerProfile::RetChosenName() { return P().name; }
+
+const XBJam::SSoundVolumes& CPlayerProfile::RetSoundVolumes() { return P().volumes; }
 
 std::string CPlayerProfile::RetOnlineRoom() {
     const auto data = P().files ? P().files->Read(0, kOnlineRoomSlot) : std::nullopt;
@@ -108,6 +114,10 @@ void CPlayerProfile::Collect(const ui::SFrontEndState& state) {
     if (SProfile& p = P(); state.playerName != p.name) {
         p.name = state.playerName;
         if (p.files) XBJam::SavePlayerName(*p.files, p.name);
+    }
+    if (SProfile& p = P(); state.volumes != p.volumes) {
+        p.volumes = state.volumes;
+        if (p.files) XBJam::SaveSoundVolumes(*p.files, p.volumes);
     }
     const int vibration = state.vibration ? 1 : 0;
     if (P().storage.Get(XBJam::CStorage::kVibration) == vibration) return;

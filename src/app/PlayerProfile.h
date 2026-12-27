@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "engine/SoundVolumes.h"
 #include "engine/Storage.h"
 #include "game/Game.h"
 
@@ -29,6 +30,7 @@ public:
     // KEEP(player-name): the chosen name, or "Player 1" (by slot 0..3).
     static std::string RetPlayerName(int slot);
     static const std::string& RetChosenName();  // empty without one
+    static const XBJam::SSoundVolumes& RetSoundVolumes();
 
     // The room of the last online match, to come back to it: what COnlineRoom makes of it.
     static std::string RetOnlineRoom();

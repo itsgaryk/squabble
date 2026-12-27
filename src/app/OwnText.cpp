@@ -21,6 +21,11 @@ void AddOwnText(engine::data::StringTable& table, bool german) {
         const char *key, *english, *german;
     } kTexts[] = {
         {"Squabble_Name", "Name: %s", "Name: %s"},
+        {"Squabble_Music", "Music: %s", "Musik: %s"},
+        {"Squabble_Effects", "Effects: %s", "Effekte: %s"},
+        {"Squabble_Volume_Off", "Off", "Aus"},
+        {"Squabble_Music_PlayPal", "How loud should the music be?", "Wie laut soll die Musik sein?"},
+        {"Squabble_Effects_PlayPal", "How loud should everything else be?", "Wie laut soll alles andere sein?"},
         {"Squabble_Name_Title", "YOUR NAME", "DEIN NAME"},
         {"Squabble_Name_Space", "Space", "Leer"},
         {"Squabble_Name_Delete", "Delete", "L\xC3\xB6" "schen"},

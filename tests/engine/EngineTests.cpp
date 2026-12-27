@@ -475,7 +475,7 @@ void TestTitleStorage() {
     CHECK(storage.Write(0, 0, data));
     CHECK(storage.Read(0, 0) == data);
     CHECK(!storage.Read(1, 0).has_value()); // other profile
-    CHECK(!storage.Write(0, 3, data));      // only 3 slots
+    CHECK(!storage.Write(0, XBJam::CTitleStorage::kSlotCount, data));      // no such slot
     CHECK(!storage.Write(0, 1, std::vector<std::uint8_t>(1001)));
     CHECK(storage.Write(0, 2, std::vector<std::uint8_t>(1000, 7)));
     CHECK(storage.Read(0, 2)->size() == 1000);
