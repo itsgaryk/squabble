@@ -3,11 +3,25 @@
 #include <algorithm>
 #include <cctype>
 
+#include "app/MatchConfirm.h"
 #include "app/MatchState.h"
+#include "app/MatchTurn.h"
 #include "input/GameInput.h"
 #include "input/InputKind.h"
 
 namespace app::match {
+
+namespace {
+
+// KEEP(escape-key): whether Escape has something to go back from. If not, it pauses.
+bool EscapeGoesBack() {
+    const SHost& h = H();
+    if (RetConfirm() != ui::EConfirm::None) return true;
+    const game::CGame* g = Game();
+    return g && !h.setup.tutorial && RetSelect() != ESelect::Source && IsLocal(g->RetCurrentPlayer());
+}
+
+}  // namespace
 
 SInput ReadInput() {
     SHost& h = H();
@@ -24,6 +38,7 @@ SInput ReadInput() {
     in.lb = pressed(XBJam::INPUT_BUTTON_LEFT_SHOULDER);
     in.rb = pressed(XBJam::INPUT_BUTTON_RIGHT_SHOULDER);
     in.start = pressed(XBJam::INPUT_BUTTON_START);
+    if (pressed(XBJam::INPUT_KEY_ESCAPE)) (EscapeGoesBack() ? in.b : in.start) = true;
     in.ltHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_LEFT_TRIGGER) ||
                 std::find(h.injected.begin(), h.injected.end(), XBJam::INPUT_BUTTON_LEFT_TRIGGER) != h.injected.end();
     in.rtHeld = gate.IsButtonDown(XBJam::INPUT_BUTTON_RIGHT_TRIGGER) ||

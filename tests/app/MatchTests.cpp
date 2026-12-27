@@ -4,6 +4,8 @@
 #include "AppTestHelpers.h"
 #include "support/Check.h"
 
+#include <SDL3/SDL.h>
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -631,6 +633,93 @@ TEST(EndTurnAsksFirst) {
     CHECK(!asking());
     CHECK(RunUntil([&] { return g->RetCurrentPlayer() == 1; }, 60 * 30));
     CHECK(!asking());
+    Shutdown();
+}
+
+// docs/DIFFERENCES.md, escape-key, with the key itself: one press goes back or pauses, never both.
+TEST(EscapeGoesBackOrPauses) {
+    if (!HaveAssets("EscapeGoesBackOrPauses")) return;
+    CHECK(Boot());
+    app::SMatchSetup setup;
+    setup.level = "Q1_Forest_2Player";
+    setup.numPlayers = 2;
+    setup.fixedOrder = true;
+    setup.seed = 99;
+    app::CFrontEndHost::RetFrontEnd()->NavigateFirst("GamePlayScene.xur");
+    CHECK(app::CMatchHost::Start(setup));
+    game::CGame* g = app::CMatchHost::RetGame();
+    const auto send = [](bool down) {
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.scancode = SDL_SCANCODE_ESCAPE;
+        e.key.key = SDLK_ESCAPE;
+        e.key.down = down;
+        SDL_PushEvent(&e);  // false without a queue, but the game has seen it
+    };
+    // Held for a second, longer than the pause menu takes to open.
+    const auto escape = [&] {
+        send(true);
+        Frames(60);
+        send(false);
+        Frames(60);
+    };
+    const auto pauseAndResume = [&] {
+        escape();
+        CHECK_EQ(CurrentScene(), std::string("CPauseScene"));
+        escape();
+        CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));
+    };
+    CHECK(RunUntil([] { return app::CMatchHost::RetHud().promptEndTurn; }, 60 * 60));
+    pauseAndResume();
+    CHECK(g->RetState() == game::EGameState::SelectingTerritory);
+
+    app::CMatchHost::InjectText("e");
+    Frames(2);
+    CHECK(app::CMatchHost::RetHud().confirm == ui::EConfirm::EndTurn);
+    escape();
+    CHECK(app::CMatchHost::RetHud().confirm == ui::EConfirm::None);
+    CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));
+
+    const game::CMap& map = g->RetMap();
+    int from = -1, to = -1;
+    for (int i = 0; i < map.RetNumTerritories() && from < 0; ++i)
+        for (int j = 0; j < map.RetNumTerritories(); ++j)
+            if (map.IsSelectable(i, 0) && g->CanAttack(i, j)) {
+                from = i;
+                to = j;
+                break;
+            }
+    CHECK(from >= 0);
+    if (from < 0) return Shutdown();
+    const auto click = [](int territory) {
+        const ui::SHudTerritory spot = app::CMatchHost::RetHud().territories[static_cast<size_t>(territory)];
+        app::CMatchHost::PushPointer(spot.x, spot.y, true, true);
+        Frames(60);
+    };
+    click(from);
+    CHECK(g->RetState() == game::EGameState::SelectingTargetTerritory);
+    escape();
+    CHECK(g->RetState() == game::EGameState::SelectingTerritory);
+    CHECK_EQ(CurrentScene(), std::string("CGamePlayScene"));
+
+    // In a quarrel it pauses, and the letters stay.
+    click(from);
+    click(to);
+    CHECK(RunUntil([] { return app::CMatchHost::RetHud().quarrel && app::CMatchHost::RetHud().quarrelPrompts; },
+                   60 * 20));
+    // The first quarrel may bring a tip, which takes the presses until it is read.
+    Frames(60);
+    CHECK(RunUntil([] {
+        const bool tip = app::CGameGlobals::RetGameHost().RetPlayPal().tip;
+        if (tip) app::CMatchHost::InjectButton(XBJam::INPUT_BUTTON_A);
+        return !tip;
+    }, 60 * 10));
+    app::CMatchHost::InjectText(app::CMatchHost::RetHud().rows.at(0).letters.substr(0, 1));
+    Frames(2);
+    const std::string letters = app::CMatchHost::RetHud().rows.at(1).letters;
+    CHECK(!letters.empty());
+    pauseAndResume();
+    CHECK_EQ(app::CMatchHost::RetHud().rows.at(1).letters, letters);
     Shutdown();
 }
 

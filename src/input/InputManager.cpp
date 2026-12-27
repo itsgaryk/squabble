@@ -200,6 +200,7 @@ void CInputManager::ReadPad(int pad, const SPadRawState& raw) {
     b[INPUT_BUTTON_RIGHT_TRIGGER] = rt > kInputDigitalThreshold;
     b[INPUT_BUTTON_LEFT_THUMB] = (w & XPAD_LEFT_THUMB) != 0;
     b[INPUT_BUTTON_RIGHT_THUMB] = (w & XPAD_RIGHT_THUMB) != 0;
+    b[INPUT_KEY_ESCAPE] = (w & XPAD_KEY_ESCAPE) != 0;
 
     // 0x82215eb8 builds each vector from the two dead-zoned axes; 0x82200be8
     // is its squared length.
@@ -220,6 +221,7 @@ void CInputManager::ClearPadButtons(int pad) {
     }
     b[INPUT_BUTTON_LEFT_THUMB] = false;
     b[INPUT_BUTTON_RIGHT_THUMB] = false;
+    b[INPUT_KEY_ESCAPE] = false;
 }
 
 // 0x82215b28. The original clears only pad 0's block (memset 0xa0 bytes at

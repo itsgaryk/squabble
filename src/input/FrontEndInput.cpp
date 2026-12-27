@@ -12,6 +12,7 @@ std::uint16_t FrontEndKeyForPad(IInputManager& input, int pad) {
     if (down(INPUT_BUTTON_LEFT_STICK_RIGHT) || down(INPUT_BUTTON_DPAD_RIGHT)) return VK_PAD_DPAD_RIGHT;
     if (pressed(INPUT_BUTTON_A) || pressed(INPUT_BUTTON_START)) return VK_PAD_A;
     if (pressed(INPUT_BUTTON_B) || pressed(INPUT_BUTTON_BACK)) return VK_PAD_B;
+    if (pressed(INPUT_KEY_ESCAPE)) return VK_PAD_B;
     if (pressed(INPUT_BUTTON_X)) return VK_PAD_X;
     if (pressed(INPUT_BUTTON_Y)) return VK_PAD_Y;
     if (pressed(INPUT_BUTTON_LEFT_SHOULDER)) return VK_PAD_LSHOULDER;

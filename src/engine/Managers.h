@@ -108,7 +108,8 @@ enum EInputButton : int {
     INPUT_KEY_RIGHT = 0x20,
     INPUT_BUTTON_LEFT_THUMB = 0x21,
     INPUT_BUTTON_RIGHT_THUMB = 0x22,
-    INPUT_BUTTON_COUNT = 0x23,
+    INPUT_KEY_ESCAPE = 0x23,               // Squabble only: Back and Start in one key
+    INPUT_BUTTON_COUNT = 0x24,
 };
 
 // Dead-zoned analog values, -1..1 for the sticks (+y is up), 0..1 for triggers.
